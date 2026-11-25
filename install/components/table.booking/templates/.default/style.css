@@ -1,10 +1,51 @@
-.restaurant-booking { max-width: 760px; font-family: Arial, sans-serif; }
-.restaurant-booking label { display: block; margin: 12px 0; }
-.restaurant-booking label input, .restaurant-booking label select, .restaurant-booking textarea { display: block; width: 100%; max-width: 340px; margin-top: 5px; }
-.restaurant-booking-map { display: block; width: 100%; border: 1px solid #ddd; border-radius: 8px; }
-.restaurant-booking-map g { cursor: pointer; }
-.restaurant-booking-map circle { stroke: #555; stroke-width: .5; }
-.restaurant-booking-map .is-free { fill: #8fd39a; }
-.restaurant-booking-map .is-selected { fill: #50a8e7; }
-.restaurant-booking-map .is-busy { fill: #ccc; }
-.restaurant-booking-map text { font-size: 2px; pointer-events: none; }
+.restaurant-booking {
+    max-width: 760px;
+    font-family: Arial, sans-serif;
+}
+
+.restaurant-booking label {
+    display: block;
+    margin: 12px 0;
+}
+
+.restaurant-booking label input,
+.restaurant-booking label select,
+.restaurant-booking textarea {
+    display: block;
+    width: 100%;
+    max-width: 340px;
+    margin-top: 5px;
+}
+
+.restaurant-booking-map {
+    display: block;
+    width: 100%;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+
+.restaurant-booking-map g {
+    cursor: pointer;
+}
+
+.restaurant-booking-map circle {
+    stroke: #555;
+    stroke-width: .5;
+}
+
+.restaurant-booking-map .is-free {
+    fill: #8fd39a;
+}
+
+.restaurant-booking-map .is-selected {
+    fill: #50a8e7;
+}
+
+.restaurant-booking-map .is-busy {
+    fill: #ccc;
+}
+
+.restaurant-booking-map text {
+    font-size: 2px;
+    pointer-events: none;
+}

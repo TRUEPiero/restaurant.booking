@@ -17,23 +17,31 @@ try {
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->getPost('action');
     $hallId = (int)$request->getPost('hall_id');
-    if ($action === 'availability') {
-        $start = ReservationService::parseStart($request->getPost('start_at'));
-        $result = array('busy_table_ids' => ReservationService::busyTableIds($hallId, $start));
-    } elseif ($action === 'create') {
-        $ids = $request->getPost('table_ids');
-        if (!is_array($ids)) {
-            throw new \InvalidArgumentException('Выберите столики.');
-        }
-        $result = array('reservation_id' => ReservationService::create(
-            $GLOBALS['USER']->GetID(),
-            $hallId,
-            $ids,
-            $request->getPost('start_at'),
-            $request->getPost('comment')
-        ));
-    } else {
-        throw new \InvalidArgumentException('Неизвестное действие.');
+
+    switch ($action) {
+        case "availability":
+            $start = ReservationService::parseStart($request->getPost('start_at'));
+            $result = array('busy_table_ids' => ReservationService::busyTableIds($hallId, $start));
+            break;
+        
+        case "create":
+
+            $ids = $request->getPost('table_ids');
+            if (!is_array($ids)) {
+                throw new \InvalidArgumentException('Выберите столики.');
+            }
+            $result = array('reservation_id' => ReservationService::create(
+                $GLOBALS['USER']->GetID(),
+                $hallId,
+                $ids,
+                $request->getPost('start_at'),
+                $request->getPost('comment')
+            ));
+
+            break;
+
+        default:
+            throw new \InvalidArgumentException('Неизвестное действие.');
     }
     echo json_encode(array('success' => true, 'data' => $result), JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $error) {
