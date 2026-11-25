@@ -2,18 +2,18 @@
 namespace Restaurant\Booking\Repo;
 use Bitrix\Main\Entity;
 
-class TableRepository extends Entity\DataManager 
+class TableRepositoryTable extends Entity\DataManager
 {
     public static function getFilePath()
 	{
 		return __FILE__;
 	}
     
-    public function getTableName () {
+    public static function getTableName () {
         return 'booking_table';
     } 
 
-    public function getMap() {
+    public static function getMap() {
         return array(
             new Entity\IntegerField('ID', array(
                 'primary' => true,
@@ -22,9 +22,12 @@ class TableRepository extends Entity\DataManager
             new Entity\StringField('CODE'),
             new Entity\StringField('NAME'),
             new Entity\IntegerField('HALL_ID'),
+            new Entity\IntegerField('CAPACITY'),
+            new Entity\IntegerField('POS_X'),
+            new Entity\IntegerField('POS_Y'),
             new Entity\ReferenceField(
                 'HALL',
-                'Restaurant\Booking\Hall',
+                HallRepositoryTable::class,
                 array('=this.HALL_ID' => 'ref.ID')
             ),
             new Entity\BooleanField('ACTIVE', array('values' => array('N', 'Y'))),

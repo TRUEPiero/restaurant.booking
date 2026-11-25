@@ -1,0 +1,56 @@
+<?php
+namespace Restaurant\Booking\Repo;
+
+use Bitrix\Main\Entity;
+
+class ReservationRepositoryTable extends Entity\DataManager
+{
+    const STATUS_NEW = 1;
+    const STATUS_CANCELED = 2;
+    const STATUS_APPROVED = 3;
+    const STATUS_SUCCESS = 4;
+    const STATUS_FAILED = 5;
+
+    public static function getTableName()
+    {
+        return 'booking_reservation';
+    }
+
+    public static function getMap()
+    {
+        return array(
+            new Entity\IntegerField('ID', array('primary' => true, 'autocomplete' => true)),
+            new Entity\IntegerField('USER_ID', array('required' => true)),
+            new Entity\ReferenceField(
+                'USER',
+                'Bitrix\Main\User',
+                array('=this.USER_ID' => 'ref.ID')
+            ),
+            new Entity\IntegerField('HALL_ID', array('required' => true)),
+            new Entity\ReferenceField(
+                'HALL',
+                HallRepositoryTable::class,
+                array('=this.HALL_ID' => 'ref.ID')
+            ),
+            new Entity\DatetimeField('START_AT', array('required' => true)),
+            new Entity\DatetimeField('END_AT', array('required' => true)),
+            new Entity\EnumField(
+                'STATUS', 
+                array(
+                    'values' => array(
+                        self::STATUS_NEW, 
+                        self::STATUS_CANCELED, 
+                        self::STATUS_APPROVED,
+                        self::STATUS_SUCCESS,
+                        self::STATUS_FAILED,
+                    ), 
+                    'default_value' => self::STATUS_NEW
+                )
+            ),
+
+
+            new Entity\TextField('COMMENT_TEXT'),
+            new Entity\DatetimeField('CREATED_AT', array('required' => true)),
+        );
+    }
+}

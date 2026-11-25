@@ -14,8 +14,9 @@ if($APPLICATION->GetGroupRight('restaurant.booking') > 'D') {
     );
 
     $items = [
-        ["NAME" => 'Hall', "LINK" => 'booking_hall_list.php'],
-        ["NAME" => 'Table', "LINK" => 'booking_table_list.php'],
+        ["NAME" => 'Залы', "LINK" => 'booking_hall_list.php'],
+        ["NAME" => 'Столы', "LINK" => 'booking_table_list.php'],
+        ["NAME" => 'Брони', "LINK" => 'booking_reservation_list.php'],
     ];
 
     foreach ($items  as $value) {
