@@ -69,7 +69,7 @@ if (
         'CODE' => trim($_POST['CODE'] ?? ''),
         'NAME' => trim($_POST['NAME'] ?? ''),
         'HALL_ID' => trim($_POST['HALL_ID'] ?? ''),
-        'MAP' => $_POST['MAP'] ?? '',
+        'CAPACITY' => min(100, max(1, (int)($_POST['CAPACITY'] ?? 1))),
         'ACTIVE' => ($_POST['ACTIVE'] ?? 'N') === 'Y' ? 'Y' : 'N',
     ];
 
@@ -129,7 +129,7 @@ if (
 $data = [
     'CODE' => '',
     'NAME' => '',
-    'MAP' => '',
+    'CAPACITY' => 2,
     'ACTIVE' => 'Y',
 ];
 
@@ -288,6 +288,11 @@ if ($message) {
                 size="50"
             >
         </td>
+    </tr>
+
+    <tr>
+        <td>Количество мест:</td>
+        <td><input type="number" name="CAPACITY" min="1" max="100" value="<?= (int)$data['CAPACITY'] ?>"></td>
     </tr>
 
     <tr>

@@ -12,6 +12,8 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\ReservationService' => 'lib/services/reservation.php',
     'Restaurant\\Booking\\ReservationTableService' => 'lib/services/reservationtable.php',
     'Restaurant\\Booking\\SchemaMigrator' => 'lib/schema.php',
+    'Restaurant\\Booking\\HallMapDocument' => 'lib/services/hallmapdocument.php',
+    'Restaurant\\Booking\\HallMapService' => 'lib/services/hallmap.php',
 ));
 
 \Restaurant\Booking\SchemaMigrator::upgrade();

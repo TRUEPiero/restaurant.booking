@@ -70,18 +70,34 @@ $config = htmlspecialcharsbx(json_encode(
 
                 <!-- Схема зала -->
                 <summary class=" piero">Выбрать место</summary>
-                <svg class="restaurant-booking-map" viewBox="0 0 100 100" role="group" aria-label="Схема зала">
-                    <rect x="0" y="0" width="100" height="100" fill="#f8f5ef" />
+                <svg class="restaurant-booking-map" :class="{'is-custom': hall.HAS_CUSTOM_MAP}" v-bind:view-box.camel="hall.HAS_CUSTOM_MAP ? '0 0 1000 700' : '0 0 100 100'" role="group" aria-label="Схема зала">
+                    <rect x="0" y="0" :width="hall.HAS_CUSTOM_MAP ? 1000 : 100" :height="hall.HAS_CUSTOM_MAP ? 700 : 100" fill="#f8f5ef" />
 
-                    <g v-for="table in activeTables" :key="table.ID" :aria-label="'Столик ' + table.NAME"
+                    <g v-for="item in mapObjects" :key="item.key" aria-hidden="true">
+                        <rect v-if="item.type === 'room'" :x="item.x" :y="item.y" :width="item.width" :height="item.height" class="restaurant-map-room" />
+                        <rect v-else :x="item.x" :y="item.y" :width="item.width" :height="item.height" :class="'restaurant-map-' + item.type" />
+                    </g>
+
+                    <g v-for="table in visibleTables" :key="table.ID" :aria-label="'Столик ' + table.NAME"
                         :aria-pressed="isSelected(table)"
                         :aria-disabled="!availabilityLoaded || loadingAvailability || submitting || isBusy(table)"
                         role="button" tabindex="0" @click="choose(table)" @keydown.enter.prevent="choose(table)"
                         @keydown.space.prevent="choose(table)">
 
-                        <circle :cx="Number(table.POS_X)" :cy="Number(table.POS_Y)" r="7" :class="tableClass(table)" />
+                        <circle v-if="!hall.HAS_CUSTOM_MAP"
+                            :cx="Number(table.POS_X)" :cy="Number(table.POS_Y)"
+                            r="7" :class="tableClass(table)" />
+                        <ellipse v-else-if="table.type === 'table-round'"
+                            :cx="Number(table.x) + Number(table.width) / 2"
+                            :cy="Number(table.y) + Number(table.height) / 2"
+                            :rx="Number(table.width) / 2" :ry="Number(table.height) / 2"
+                            :class="tableClass(table)" />
+                        <rect v-else :x="table.x" :y="table.y" :width="table.width" :height="table.height"
+                            :class="tableClass(table)" />
 
-                        <text :x="Number(table.POS_X)" :y="Number(table.POS_Y) + 1" text-anchor="middle"
+                        <text :x="hall.HAS_CUSTOM_MAP ? Number(table.x) + Number(table.width) / 2 : Number(table.POS_X)"
+                            :y="hall.HAS_CUSTOM_MAP ? Number(table.y) + Number(table.height) / 2 : Number(table.POS_Y) + 1"
+                            text-anchor="middle"
                             dominant-baseline="middle">
                             {{ table.NAME }}
                         </text>

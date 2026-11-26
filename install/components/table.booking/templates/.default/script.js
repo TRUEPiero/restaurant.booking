@@ -60,6 +60,28 @@ window.addEventListener('load', () => {
                 return this.hall.TABLES.filter(
                     table => table.ACTIVE === 'Y'
                 );
+            },
+
+            mapObjects() {
+                return this.hall && this.hall.HAS_CUSTOM_MAP
+                    ? this.hall.MAP_OBJECTS.filter(item => !item.type.startsWith('table-'))
+                    : [];
+
+            },
+
+            visibleTables() {
+                if (!this.hall) return [];
+                if (!this.hall.HAS_CUSTOM_MAP) {
+                    return this.activeTables.map(table => ({
+                        ...table, x: Number(table.POS_X), y: Number(table.POS_Y),
+                        width: 14, height: 14, type: 'table-round'
+                    }));
+                }
+                const byId = new Map(this.activeTables.map(table => [Number(table.ID), table]));
+                return this.hall.MAP_OBJECTS
+                    .filter(item => item.type.startsWith('table-') && byId.has(Number(item.tableId)))
+                    .map(item => ({...byId.get(Number(item.tableId)), ...item,
+                        ID: Number(item.tableId)}));
             }
         },
 

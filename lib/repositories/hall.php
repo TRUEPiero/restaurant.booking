@@ -21,7 +21,8 @@ class HallRepositoryTable extends Entity\DataManager
             )),
             new Entity\StringField('CODE'),
             new Entity\StringField('NAME'),
-            new Entity\StringField('MAP'),
+            new Entity\TextField('MAP'),
+            new Entity\IntegerField('MAP_REV'),
             new Entity\BooleanField('ACTIVE', array('values' => array('N', 'Y'))),
         );
     }

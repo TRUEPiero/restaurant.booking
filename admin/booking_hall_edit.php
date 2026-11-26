@@ -1,7 +1,11 @@
 <?php
 
 use Bitrix\Main\Loader;
+use Bitrix\Main\Page\Asset;
 use Restaurant\Booking\Repo\HallRepositoryTable;
+use Restaurant\Booking\HallMapDocument;
+use Restaurant\Booking\HallMapService;
+use Restaurant\Booking\TableService;
 
 require_once $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_before.php';
@@ -15,6 +19,13 @@ if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
 $ID = (int)($_REQUEST['ID'] ?? 0);
 $message = null;
 $bVarsFromForm = false;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !check_bitrix_sessid()) {
+    $message = new CAdminMessage([
+        'MESSAGE' => 'Сессия истекла. Обновите страницу и повторите действие.',
+        'TYPE' => 'ERROR',
+    ]);
+}
 
 // Вкладки
 $aTabs = [
@@ -73,45 +84,28 @@ if (
     $arFields = [
         'CODE' => trim($_POST['CODE'] ?? ''),
         'NAME' => trim($_POST['NAME'] ?? ''),
-        'MAP' => $_POST['MAP'] ?? '',
         'ACTIVE' => ($_POST['ACTIVE'] ?? 'N') === 'Y' ? 'Y' : 'N',
     ];
 
     try {
-        if ($ID > 0) {
-            // Обновление
-            $result = HallRepositoryTable::update($ID, $arFields);
+        $ID = HallMapService::save(
+            $ID,
+            $arFields,
+            (string)($_POST['MAP'] ?? ''),
+            (int)($_POST['MAP_REV'] ?? 0),
+            array_map('intval', (array)($_POST['KNOWN_TABLE_IDS'] ?? []))
+        );
+
+        if (!empty($_POST['apply'])) {
+            LocalRedirect(
+                'booking_hall_edit.php?ID=' . $ID
+                . '&mess=ok&lang=' . LANGUAGE_ID
+                . '&' . $tabControl->ActiveTabParam()
+            );
         } else {
-            // Добавление
-            $result = HallRepositoryTable::add($arFields);
-        }
-
-        if ($result->isSuccess()) {
-
-            if ($ID === 0) {
-                $ID = (int)$result->getId();
-            }
-
-            if (!empty($_POST['apply'])) {
-                LocalRedirect(
-                    'booking_hall_edit.php?ID=' . $ID
-                    . '&mess=ok&lang=' . LANGUAGE_ID
-                    . '&' . $tabControl->ActiveTabParam()
-                );
-            } else {
-                LocalRedirect(
-                    'booking_hall_list.php?lang=' . LANGUAGE_ID
-                );
-            }
-
-        } else {
-            $message = new CAdminMessage([
-                'MESSAGE' => 'Ошибка сохранения',
-                'DETAILS' => implode('; ', $result->getErrorMessages()),
-                'TYPE' => 'ERROR',
-            ]);
-
-            $bVarsFromForm = true;
+            LocalRedirect(
+                'booking_hall_list.php?lang=' . LANGUAGE_ID
+            );
         }
 
     } catch (\Throwable $e) {
@@ -134,6 +128,7 @@ $data = [
     'CODE' => '',
     'NAME' => '',
     'MAP' => '',
+    'MAP_REV' => 0,
     'ACTIVE' => 'Y',
 ];
 
@@ -151,6 +146,17 @@ if ($ID > 0) {
 
 if ($bVarsFromForm) {
     $data = array_merge($data, $arFields);
+    $data['MAP'] = (string)($_POST['MAP'] ?? '');
+    $data['MAP_REV'] = (int)($_POST['MAP_REV'] ?? 0);
+}
+
+$tables = $ID > 0 ? TableService::getByHall($ID) : [];
+try {
+    $mapDocument = $bVarsFromForm && $data['MAP'] !== ''
+        ? HallMapDocument::decode($data['MAP'])
+        : HallMapService::forHall($data, $tables);
+} catch (\Throwable $error) {
+    $mapDocument = HallMapService::initialDocument($tables);
 }
 
 
@@ -163,6 +169,9 @@ $APPLICATION->SetTitle(
         ? 'Редактирование зала #' . $ID
         : 'Добавление зала'
 );
+
+Asset::getInstance()->addJs('/bitrix/js/restaurant.booking/hall-editor.js');
+Asset::getInstance()->addCss('/bitrix/js/restaurant.booking/hall-editor.css');
 
 require $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_after.php';
@@ -232,6 +241,10 @@ if ($message) {
     <input type="hidden" name="ID" value="<?= $ID ?>">
     <input type="hidden" name="lang" value="<?= LANGUAGE_ID ?>">
     <input type="hidden" name="action" value="">
+    <input type="hidden" name="MAP_REV" value="<?= (int)$data['MAP_REV'] ?>">
+    <?php foreach ($tables as $table): ?>
+        <input type="hidden" name="KNOWN_TABLE_IDS[]" value="<?= (int)$table['ID'] ?>">
+    <?php endforeach; ?>
 
     <?php $tabControl->Begin(); ?>
 
@@ -294,15 +307,8 @@ if ($message) {
 
     <tr>
         <td colspan="2">
-            <textarea
-                name="MAP"
-                rows="25"
-                style="
-                    width: 100%;
-                    box-sizing: border-box;
-                    font-family: monospace;
-                "
-            ><?= htmlspecialcharsbx($data['MAP']) ?></textarea>
+            <textarea name="MAP" id="hall-map-data" hidden><?= htmlspecialcharsbx(HallMapDocument::encode($mapDocument)) ?></textarea>
+            <div id="hall-map-editor" data-editor-url="/bitrix/js/restaurant.booking/drawio/index.html?embed=1&amp;proto=json&amp;ui=kennedy&amp;lang=ru&amp;gapi=0&amp;od=0&amp;ms365=0&amp;gh=0&amp;gl=0&amp;plugins=0&amp;noExitBtn=1&amp;noSaveBtn=1"></div>
         </td>
     </tr>
 

@@ -49,3 +49,15 @@
     font-size: 2px;
     pointer-events: none;
 }
+
+.restaurant-booking-map.is-custom text { font-size: 20px; }
+.restaurant-booking-map.is-custom circle,
+.restaurant-booking-map.is-custom ellipse,
+.restaurant-booking-map.is-custom rect.is-free,
+.restaurant-booking-map.is-custom rect.is-selected,
+.restaurant-booking-map.is-custom rect.is-busy { stroke: #555; stroke-width: 3; }
+.restaurant-map-room { fill: none; stroke: #596579; stroke-width: 5; }
+.restaurant-map-entrance { fill: #b7e4c7; stroke: #40916c; stroke-width: 2; }
+.restaurant-map-window { fill: #a8dadc; stroke: #457b9d; stroke-width: 2; }
+.restaurant-map-partition { fill: #9aa5b1; stroke: #596579; }
+.restaurant-map-interior { fill: #e9c46a; stroke: #b38636; stroke-width: 2; }
