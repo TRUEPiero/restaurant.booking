@@ -2,9 +2,38 @@
 
 use Bitrix\Main\Loader;
 use Restaurant\Booking\Repo\HallRepositoryTable;
+use Restaurant\Booking\Repo\TableRepositoryTable;
 
 require_once $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_before.php';
+
+\CJSCore::RegisterExt('restaurant_booking_vue', [
+    'js' => '/local/js/restaurant.booking/vue.min.js',
+]);
+\CJSCore::RegisterExt('restaurant_booking_konva', [
+    'js' => '/local/js/restaurant.booking/konva.min.js',
+]);
+\CJSCore::RegisterExt('restaurant_booking_elements', [
+    'js' => [
+        '/local/js/restaurant.booking/admin/elements/BaseElements.js',
+        '/local/js/restaurant.booking/admin/elements/CircleTable.js',
+        '/local/js/restaurant.booking/admin/elements/RectangleTable.js',
+        '/local/js/restaurant.booking/admin/elements/ElementFactory.js',
+    ],
+    'rel' => [
+        'restaurant_booking_konva',
+    ],
+]);
+
+\CJSCore::RegisterExt('restaurant_booking_editor', [
+    'js' => '/local/js/restaurant.booking/admin/map-editor.js',
+    'rel' => [
+        'restaurant_booking_vue',
+        'restaurant_booking_elements',
+    ],
+]);
+
+\CJSCore::Init(['restaurant_booking_editor']);
 
 IncludeModuleLangFile(__FILE__);
 
@@ -73,51 +102,88 @@ if (
     $arFields = [
         'CODE' => trim($_POST['CODE'] ?? ''),
         'NAME' => trim($_POST['NAME'] ?? ''),
-        'MAP' => $_POST['MAP'] ?? '',
+        'MAP' => trim($_POST['MAP'] ?? ''),
         'ACTIVE' => ($_POST['ACTIVE'] ?? 'N') === 'Y' ? 'Y' : 'N',
     ];
+    
+    $decodedMap = json_decode($_POST['MAP']);
+    $newTables = json_decode($_POST['NEW_TABLES']);
 
     try {
-        if ($ID > 0) {
-            // Обновление
-            $result = HallRepositoryTable::update($ID, $arFields);
-        } else {
+        if ($ID <= 0) {
             // Добавление
             $result = HallRepositoryTable::add($arFields);
+
+            if ($result->isSuccess()) {
+                if ($ID === 0) 
+                    $ID = (int)$result->getId();
+
+            } else {
+                $message = new CAdminMessage([
+                    'MESSAGE' => 'Ошибка создания ',
+                    'DETAILS' => implode('; ', $result->getErrorMessages()),
+                    'TYPE' => 'ERROR',
+                ]);
+
+                $bVarsFromForm = true;
+            }
+        } 
+
+        foreach ($newTables as $index => $table) {
+            $tableData = [
+                'HALL_ID' => $ID,
+                'NAME' => $table->name,
+                "CODE" => $table->uuid,
+                "CAPACITY" => $table->capacity,
+                "ACTIVE" => $table->active ? 'Y' : 'N',
+            ];
+
+            $result = TableRepositoryTable::add($tableData);
+            if (!$result->isSuccess()) {
+                $message = new CAdminMessage([
+                    'MESSAGE' => 'Ошибка создания стола ',
+                    'DETAILS' => implode('; ', $result->getErrorMessages()),
+                    'TYPE' => 'ERROR',
+                ]);
+
+                $bVarsFromForm = true;
+            }
+
+            $tableId = (int)$result->getId();
+            foreach ($decodedMap->children as $layer) {
+                foreach ($layer->children as $item) {
+
+                    if (isset($item->attrs->uuid) && $item->attrs->uuid === $table->uuid) {
+                        $item->attrs->tableId = $tableId;
+                        break 2;
+                    }
+                }
+            }
         }
 
-        if ($result->isSuccess()) {
+        $updated = HallRepositoryTable::update($ID, ['MAP' => json_encode($decodedMap)]);
+        $message = new CAdminMessage([
+            'MESSAGE' => 'Ошибка обновления ',
+            'DETAILS' => implode('; ', $updated->getErrorMessages()),
+            'TYPE' => 'ERROR',
+        ]);
 
-            if ($ID === 0) {
-                $ID = (int)$result->getId();
-            }
-
-            if (!empty($_POST['apply'])) {
-                LocalRedirect(
-                    'booking_hall_edit.php?ID=' . $ID
-                    . '&mess=ok&lang=' . LANGUAGE_ID
-                    . '&' . $tabControl->ActiveTabParam()
-                );
-            } else {
-                LocalRedirect(
-                    'booking_hall_list.php?lang=' . LANGUAGE_ID
-                );
-            }
-
+        if (!empty($_POST['apply'])) {
+            LocalRedirect(
+                'booking_hall_edit.php?ID=' . $ID
+                . '&mess=ok&lang=' . LANGUAGE_ID
+                . '&' . $tabControl->ActiveTabParam()
+            );
         } else {
-            $message = new CAdminMessage([
-                'MESSAGE' => 'Ошибка сохранения',
-                'DETAILS' => implode('; ', $result->getErrorMessages()),
-                'TYPE' => 'ERROR',
-            ]);
-
-            $bVarsFromForm = true;
+            LocalRedirect(
+                'booking_hall_list.php?lang=' . LANGUAGE_ID
+            );
         }
 
     } catch (\Throwable $e) {
         $message = new CAdminMessage([
             'MESSAGE' => 'Ошибка сохранения',
-            'DETAILS' => $e->getMessage(),
+            'DETAILS' => $e,
             'TYPE' => 'ERROR',
         ]);
 
@@ -134,6 +200,7 @@ $data = [
     'CODE' => '',
     'NAME' => '',
     'MAP' => '',
+    'NEW_TABLES' => '',
     'ACTIVE' => 'Y',
 ];
 
@@ -296,13 +363,58 @@ if ($message) {
         <td colspan="2">
             <textarea
                 name="MAP"
-                rows="25"
-                style="
-                    width: 100%;
-                    box-sizing: border-box;
-                    font-family: monospace;
-                "
+                hidden
             ><?= htmlspecialcharsbx($data['MAP']) ?></textarea>
+
+            <textarea
+                name="NEW_TABLES"
+                hidden
+            ><?= htmlspecialcharsbx($data['NEW_TABLES']) ?></textarea>
+
+            <div id="restaurant-editor">
+                <div class="editor-action-bar">
+                    <input type="button" value="Бар" @click="addElement('bar')">
+                    <input type="button" value="Окно" @click="addElement('window')">
+                    <input type="button" value="Вход" @click="addElement('exit')">
+                    <input type="button" value="Квадратный стол" @click="addTable('rectangleTable')">
+                    <input type="button" value="Круглый стол" @click="addTable('circleTable')">
+                </div>
+                <div id="canvas"></div>
+                <div v-if="activeElement" class="element-editor">
+                    <p>ID:{{ activeElement.tableId }}</p>
+
+                    <label>
+                        Элемент:
+                        <input type="text" v-model="activeElement.name">
+                    </label>
+                    <label v-if="activeElement.capacity">
+                        Вместимость:
+                        <input type="number" v-model.number="activeElement.capacity">
+                    </label>
+                    <label v-if="activeElement.active !== undefined">
+                        Активность:
+                        <input type="checkbox" v-model="activeElement.active">
+                    </label>
+                    <label v-if="activeElement.width !== undefined">
+                        Ширина:
+                        <input type="number" v-model.number="activeElement.width">
+                    </label>
+                    <label v-if="activeElement.height !== undefined">
+                        Высота:
+                        <input type="number" v-model.number="activeElement.height">
+                    </label>
+
+                    <label v-if="activeElement.fill !== undefined">
+                        Фон:
+                        <input type="color" v-model="activeElement.fill">
+                    </label>
+                    <label v-if="activeElement.stroke !== undefined">
+                        Обводка:
+                        <input type="color" v-model="activeElement.stroke">
+                    </label>
+                    <!-- <pre v-text="JSON.stringify(activeElement, null, 4)"></pre> -->
+                </div>
+            </div>
         </td>
     </tr>
 
@@ -336,6 +448,24 @@ if ($message) {
         form.submit();
     }
 </script>
+
+<style>
+    #restaurant-editor {
+        display: flex;
+    }
+
+    .editor-action-bar {
+        display: flex;
+        flex-direction: column;
+    }
+
+    #canvas {
+        width: 1000px;
+        height: auto;
+        border: 1px solid #ccc;
+        background: #f8f9fa;
+    }
+</style>
 
 <?php
 

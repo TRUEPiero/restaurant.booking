@@ -5,9 +5,17 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 }
 
 \CJSCore::RegisterExt('restaurant_booking_vue', [
-    'js' => '/bitrix/js/restaurant.booking/vue.min.js',
+    'js' => '/local/js/restaurant.booking/vue.min.js',
 ]);
-\CJSCore::Init(['restaurant_booking_vue']);
+
+\CJSCore::RegisterExt('restaurant_booking_konva', [
+    'js' => '/local/js/restaurant.booking/konva.min.js',
+]);
+
+\CJSCore::Init([
+    'restaurant_booking_vue',
+    'restaurant_booking_konva',
+]);
 
 $data = [
     'halls' => $arResult['HALLS'],
@@ -19,7 +27,11 @@ $data = [
 
 $config = htmlspecialcharsbx(json_encode(
     $data,
-    JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    JSON_UNESCAPED_UNICODE
+    | JSON_HEX_TAG
+    | JSON_HEX_AMP
+    | JSON_HEX_APOS
+    | JSON_HEX_QUOT
 ));
 
 ?>
@@ -28,11 +40,17 @@ $config = htmlspecialcharsbx(json_encode(
     <template v-if="success && !error">
         Бронь успешно создана
     </template>
+
     <template v-else>
-        <div v-if="!halls.length">Нет доступных залов.</div>
+
+        <div v-if="!halls.length">
+            Нет доступных залов.
+        </div>
 
         <div v-else>
-            <!-- Персональный данные -->
+
+            <!-- Персональные данные -->
+
             <label>
                 Ваше имя
                 <input type="text" v-model="userName" :disabled="submitting" required>
@@ -40,27 +58,39 @@ $config = htmlspecialcharsbx(json_encode(
 
             <label>
                 Телефон для связи
-                <input type="phone" v-model="userPhone" :disabled="submitting" required>
+                <input type="tel" v-model="userPhone" :disabled="submitting" required>
             </label>
 
             <label>
                 Количество гостей
-                <input type="number" v-model="guestsCount" :disabled="submitting" required>
+                <input type="number" v-model.number="guestsCount" :disabled="submitting" min="1" required>
             </label>
 
             <!-- Дата и время -->
+
             <label>
                 Дата и время
-                <input type="datetime-local" v-model="startAt" :disabled="submitting" @change="loadAvailability" required>
+                <input type="datetime-local" v-model="startAt" :disabled="submitting" @change="loadAvailability"
+                    required>
             </label>
 
             <p>Продолжительность брони: 2 часа.</p>
-            <p v-if="loadingAvailability">Проверяем доступность столиков...</p>
+
+            <p v-if="loadingAvailability">
+                Проверяем доступность столиков...
+            </p>
 
             <!-- Выбор зала -->
-            <details class="">
+
+            <details @toggle="onMapToggle">
+
+                <summary class="piero">
+                    Выбрать место
+                </summary>
+
                 <label>
                     Зал
+
                     <select v-model.number="hallId" :disabled="submitting" @change="changeHall">
                         <option v-for="hall in halls" :key="hall.ID" :value="Number(hall.ID)">
                             {{ hall.NAME }}
@@ -68,55 +98,127 @@ $config = htmlspecialcharsbx(json_encode(
                     </select>
                 </label>
 
-                <!-- Схема зала -->
-                <summary class=" piero">Выбрать место</summary>
-                <svg class="restaurant-booking-map" viewBox="0 0 100 100" role="group" aria-label="Схема зала">
-                    <rect x="0" y="0" width="100" height="100" fill="#f8f5ef" />
+                <!-- Карта зала Konva -->
 
-                    <g v-for="table in activeTables" :key="table.ID" :aria-label="'Столик ' + table.NAME"
-                        :aria-pressed="isSelected(table)"
-                        :aria-disabled="!availabilityLoaded || loadingAvailability || submitting || isBusy(table)"
-                        role="button" tabindex="0" @click="choose(table)" @keydown.enter.prevent="choose(table)"
-                        @keydown.space.prevent="choose(table)">
+                <div class="booking-map-wrapper">
 
-                        <circle :cx="Number(table.POS_X)" :cy="Number(table.POS_Y)" r="7" :class="tableClass(table)" />
+                    <div ref="mapContainer" class="booking-map"></div>
 
-                        <text :x="Number(table.POS_X)" :y="Number(table.POS_Y) + 1" text-anchor="middle"
-                            dominant-baseline="middle">
-                            {{ table.NAME }}
-                        </text>
-                    </g>
-                </svg>
+                    <!-- Подсказка при наведении -->
 
-                <!-- Информация о столике -->
-                <div v-if="focused">
-                    <strong>{{ focused.NAME }}</strong> · {{ focused.CAPACITY }} мест ·
-                    <span v-if="!availabilityLoaded">Доступность не проверена</span>
-                    <span v-else-if="isBusy(focused)">Занят</span>
-                    <span v-else-if="isSelected(focused)">Выбран</span>
-                    <span v-else>Свободен</span>
+                    <div v-if="hoveredTable" class="booking-map-tooltip" :style="{
+                            left: tooltipX + 'px',
+                            top: tooltipY + 'px'
+                        }">
+                        <strong>
+                            {{ hoveredTable.NAME }}
+                        </strong>
+
+                        <div>
+                            Вместимость:
+                            {{ hoveredTable.CAPACITY }} мест
+                        </div>
+
+                        <div>
+                            {{ tableStatus(hoveredTable) }}
+                        </div>
+                    </div>
+
                 </div>
 
-                <p>Выбрано столиков: {{ selected.length }}</p>
+                <p v-if="mapError" class="booking-map-error">
+                    {{ mapError }}
+                </p>
+
+                <!-- Легенда -->
+
+                <!-- <div class="booking-map-legend">
+                    <span class="legend-free">
+                        Свободен
+                    </span>
+
+                    <span class="legend-busy">
+                        Занят
+                    </span>
+
+                    <span class="legend-selected">
+                        Выбран
+                    </span>
+
+                    <span class="legend-unknown">
+                        Не проверен
+                    </span>
+                </div> -->
+
+                <!-- Информация о выбранном столике -->
+
+                <div v-if="focused" class="booking-table-info">
+
+                    <strong>{{ focused.NAME }}</strong>
+
+                    · {{ focused.CAPACITY }} мест ·
+
+                    {{ tableStatus(focused) }}
+
+                </div>
+
+                <!-- Доступный с клавиатуры список столиков -->
+
+                <!-- <div class="booking-table-list">
+
+                    <button v-for="table in activeTables" :key="table.ID" type="button" :class="tableClass(table)"
+                        :aria-pressed="isSelected(table)" :aria-disabled="
+                            !availabilityLoaded
+                            || loadingAvailability
+                            || submitting
+                            || isBusy(table)
+                        " @click="choose(table)">
+                        {{ table.NAME }}
+                        · {{ table.CAPACITY }} мест
+                        · {{ tableStatus(table) }}
+                    </button>
+
+                </div> -->
+
+                <p>
+                    Выбрано столиков: {{ selected.length }}
+                </p>
+
             </details>
 
             <!-- Комментарий -->
+
             <label>
                 Комментарий
+
                 <textarea v-model="comment" :disabled="submitting" maxlength="2000"></textarea>
             </label>
 
-            <p v-if="message" role="status">{{ message }}</p>
+            <p v-if="message" role="status">
+                {{ message }}
+            </p>
 
             <!-- Бронирование -->
-            <a v-if="!authorized" :href="loginUrl">Войти для бронирования</a>
 
-            <button v-else type="button"
-                :disabled="submitting || loadingAvailability || !availabilityLoaded || !hallId || !startAt || !selected.length"
-                @click="submit">
-                {{ submitting ? 'Бронирование...' : 'Забронировать' }}
+            <a v-if="!authorized" :href="loginUrl">
+                Войти для бронирования
+            </a>
+
+            <button v-else type="button" :disabled="
+                    submitting
+                    || loadingAvailability
+                    || !availabilityLoaded
+                    || !hallId
+                    || !startAt
+                    || !selected.length
+                " @click="submit">
+                {{ submitting
+                ? 'Бронирование...'
+                : 'Забронировать'
+                }}
             </button>
-        </div>
-    </template>
 
+        </div>
+
+    </template>
 </div>

@@ -129,7 +129,7 @@ class restaurant_booking extends CModule
 
         CopyDirFiles(
             __DIR__ . "/../include/js",
-            $_SERVER["DOCUMENT_ROOT"] . "/bitrix/js/restaurant.booking",
+            $_SERVER["DOCUMENT_ROOT"] . "/local/js/restaurant.booking",
             true,
             true
         );
@@ -148,7 +148,7 @@ class restaurant_booking extends CModule
         DeleteDirFilesEx('/local/components/restaurant/map');
         DeleteDirFilesEx('/local/components/restaurant/table.booking');
 
-        DeleteDirFilesEx('/bitrix/js/restaurant.booking');
+        DeleteDirFilesEx('/local/js/restaurant.booking');
 
 		return true;
 	}

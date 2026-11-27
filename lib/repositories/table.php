@@ -21,10 +21,8 @@ class TableRepositoryTable extends Entity\DataManager
             )),
             new Entity\StringField('CODE'),
             new Entity\StringField('NAME'),
-            new Entity\IntegerField('HALL_ID'),
+            new Entity\IntegerField('HALL_ID', array('required' => true)),
             new Entity\IntegerField('CAPACITY'),
-            new Entity\IntegerField('POS_X'),
-            new Entity\IntegerField('POS_Y'),
             new Entity\ReferenceField(
                 'HALL',
                 HallRepositoryTable::class,

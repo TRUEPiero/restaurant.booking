@@ -20,13 +20,13 @@ class ReservationRepositoryTable extends Entity\DataManager
     {
         return array(
             new Entity\IntegerField('ID', array('primary' => true, 'autocomplete' => true)),
-            new Entity\IntegerField('USER_ID', array('required' => true)),
+            new Entity\IntegerField('USER_ID'),
             new Entity\ReferenceField(
                 'USER',
                 'Bitrix\Main\User',
                 array('=this.USER_ID' => 'ref.ID')
             ),
-            new Entity\IntegerField('HALL_ID', array('required' => true)),
+            new Entity\IntegerField('HALL_ID'),
             new Entity\ReferenceField(
                 'HALL',
                 HallRepositoryTable::class,

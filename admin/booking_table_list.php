@@ -135,9 +135,7 @@ if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
             case "delete":
                 @set_time_limit(0);
 
-                ReservationTableService::deleteByTableId($ID);
                 $result = TableRepositoryTable::delete($ID);
-
                 if (!$result->isSuccess()) {
                     $lAdmin->AddGroupError(
                         implode('; ', $result->getErrorMessages()),
