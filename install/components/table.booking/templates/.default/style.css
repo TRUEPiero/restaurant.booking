@@ -51,11 +51,29 @@
 }
 .booking-map-controls {
     display: flex;
+    flex-direction: column;
     gap: 6px;
-    margin-bottom: 8px;
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    z-index: 1;
+    transform: translateY(-50%);
 }
 
 .booking-map-controls button {
-    min-width: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid #bac9c0;
+    border-radius: 4px;
+    background: #fff;
     cursor: pointer;
+}
+
+.booking-map-wrapper {
+    position: relative;
+    overflow: hidden;
 }

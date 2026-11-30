@@ -249,27 +249,28 @@ window.addEventListener('load', () => {
 
             renderBackground(background) {
                 const layer = new Konva.Layer({listening: false});
-                const width = this.mapWidth;
-                const height = this.mapHeight;
-                layer.add(new Konva.Rect({width, height, fill: background.color || '#ffffff', listening: false}));
+                const x = -this.mapWidth;
+                const y = -this.mapHeight;
+                const width = this.mapWidth * 3;
+                const height = this.mapHeight * 3;
+                layer.add(new Konva.Rect({x, y, width, height, fill: background.color || '#ffffff', listening: false}));
                 if (background.kind === 'tiles') {
-                    for (let x = 0; x < width; x += 80) {
-                        for (let y = 0; y < height; y += 80) {
-                            if ((x + y) / 80 % 2 === 0) {
-                                layer.add(new Konva.Rect({
-                                    x, y, width: 80, height: 80, fill: '#e5e9e5', opacity: 0.45, listening: false
-                                }));
-                            }
-                        }
-                    }
+                    const tile = document.createElement('canvas');
+                    tile.width = tile.height = 96;
+                    const context = tile.getContext('2d');
+                    context.fillStyle = '#e5e9e5';
+                    context.globalAlpha = 0.45;
+                    context.fillRect(0, 0, 48, 48);
+                    context.fillRect(48, 48, 48, 48);
+                    layer.add(new Konva.Rect({x, y, width, height, fillPatternImage: tile, listening: false}));
                 }
                 if (background.kind === 'grid') {
-                    const spacing = 40;
-                    for (let x = spacing; x < width; x += spacing) {
-                        layer.add(new Konva.Line({points: [x, 0, x, height], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
+                    const spacing = 24;
+                    for (let lineX = x; lineX <= x + width; lineX += spacing) {
+                        layer.add(new Konva.Line({points: [lineX, y, lineX, y + height], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
                     }
-                    for (let y = spacing; y < height; y += spacing) {
-                        layer.add(new Konva.Line({points: [0, y, width, y], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
+                    for (let lineY = y; lineY <= y + height; lineY += spacing) {
+                        layer.add(new Konva.Line({points: [x, lineY, x + width, lineY], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
                     }
                 }
                 if (background.kind === 'image' && this.hall.BACKGROUND_URL) {
@@ -279,7 +280,13 @@ window.addEventListener('load', () => {
                             return;
                         }
                         layer.destroyChildren();
-                        layer.add(new Konva.Image({image, width, height, listening: false}));
+                        layer.add(new Konva.Rect({
+                            x, y, width, height,
+                            fillPatternImage: image,
+                            fillPatternScaleX: this.mapWidth * 0.75 / image.width,
+                            fillPatternScaleY: this.mapHeight * 0.75 / image.height,
+                            listening: false
+                        }));
                         layer.batchDraw();
                     };
                     image.src = this.hall.BACKGROUND_URL;
@@ -326,7 +333,10 @@ window.addEventListener('load', () => {
                 }
                 const target = pointer || {x: this.stage.width() / 2, y: this.stage.height() / 2};
                 const previous = this.stage.scaleX();
-                const zoom = Math.max(0.6, Math.min(3, this.mapZoom * factor));
+                const zoom = Math.max(1, Math.min(2, this.mapZoom * factor));
+                if (zoom === this.mapZoom) {
+                    return;
+                }
                 const scale = previous * zoom / this.mapZoom;
                 const point = {
                     x: (target.x - this.stage.x()) / previous,
@@ -363,6 +373,9 @@ window.addEventListener('load', () => {
                     return node.draggable();
                 }).forEach(node => {
                     node.draggable(false);
+                });
+                this.stage.find(node => node.getAttr('objectType') === 'room').forEach(node => {
+                    node.listening(false);
                 });
             },
 

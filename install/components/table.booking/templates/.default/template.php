@@ -105,7 +105,12 @@ $config = htmlspecialcharsbx(json_encode(
                     <div class="booking-map-controls">
                         <button type="button" @click="zoomBy(1.2)" aria-label="Приблизить карту">+</button>
                         <button type="button" @click="zoomBy(1 / 1.2)" aria-label="Отдалить карту">−</button>
-                        <button type="button" @click="centerMap">По центру</button>
+                        <button type="button" @click="centerMap" aria-label="Отцентровать карту" title="Отцентровать карту">
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                                <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
+                                <path d="M12 1v5m0 12v5M1 12h5m12 0h5" fill="none" stroke="currentColor" stroke-width="2"/>
+                            </svg>
+                        </button>
                     </div>
 
                     <div ref="mapContainer" class="booking-map"></div>

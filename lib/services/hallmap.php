@@ -10,7 +10,7 @@ class HallMap
 
     private const CLASSES = ['Stage', 'Layer', 'Group', 'Circle', 'Rect', 'Ellipse', 'Line', 'Text'];
     private const TYPES = [
-        'table', 'bar', 'stairs', 'partition', 'wall', 'door', 'window', 'exit',
+        'table', 'bar', 'stairs', 'partition', 'wall', 'room', 'door', 'window', 'exit',
         'plant', 'chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool', 'label', 'hostess',
     ];
     private const VARIANTS = [
@@ -24,7 +24,8 @@ class HallMap
         'strokeWidth', 'cornerRadius', 'opacity', 'visible', 'listening', 'draggable',
         'name', 'uuid', 'tableId', 'objectType', 'variant', 'capacity', 'active',
         'text', 'fontSize', 'fontFamily', 'fontStyle', 'align', 'verticalAlign',
-        'padding', 'lineCap', 'lineJoin', 'closed', 'dash', 'background',
+        'padding', 'lineCap', 'lineJoin', 'closed', 'dash', 'tension', 'background',
+        'roomVertices', 'cornerRadii',
     ];
 
     public static function decode(string $json): array
@@ -120,6 +121,9 @@ class HallMap
             if ($name === 'opacity' && (!is_numeric($value) || (float)$value < 0 || (float)$value > 1)) {
                 throw new \DomainException('Некорректная прозрачность объекта.');
             }
+            if ($name === 'tension' && (!is_numeric($value) || (float)$value < 0 || (float)$value > 0.4)) {
+                throw new \DomainException('Некорректное скругление контура.');
+            }
             if ($name === 'tableId' && (!is_numeric($value) || (int)$value < 0)) {
                 throw new \DomainException('Некорректный идентификатор стола.');
             }
@@ -138,15 +142,31 @@ class HallMap
             if ($name === 'background') {
                 self::validateBackground($value);
             }
-            if (in_array($name, ['points', 'dash'], true)
-                && (!is_array($value) || count($value) > 100 || array_filter($value, function ($number) {
+            if (in_array($name, ['points', 'dash', 'roomVertices'], true)
+                && (!is_array($value)
+                    || count($value) > ($name === 'points' && ($attrs['objectType'] ?? '') === 'room' ? 500 : 100)
+                    || array_filter($value, function ($number) {
                     return !is_numeric($number) || abs((float)$number) > 10000;
                 }))) {
                 throw new \DomainException('Некорректная линия на карте.');
             }
-            if (is_array($value) && !in_array($name, ['points', 'dash', 'background'], true)) {
+            if ($name === 'cornerRadii'
+                && (!is_array($value) || count($value) > 50 || array_filter($value, function ($radius) {
+                    return !is_numeric($radius) || (float)$radius < 0 || (float)$radius > 100;
+                }))) {
+                throw new \DomainException('Некорректное скругление контура.');
+            }
+            if (is_array($value) && !in_array($name, ['points', 'dash', 'background', 'roomVertices', 'cornerRadii'], true)) {
                 throw new \DomainException('Некорректное свойство объекта карты.');
             }
+        }
+        if (isset($attrs['roomVertices']) !== isset($attrs['cornerRadii'])
+            || (isset($attrs['roomVertices'], $attrs['cornerRadii'])
+                && (($attrs['objectType'] ?? '') !== 'room'
+                || count($attrs['roomVertices']) < 6
+                || count($attrs['roomVertices']) % 2 !== 0
+                || count($attrs['roomVertices']) / 2 !== count($attrs['cornerRadii'])))) {
+            throw new \DomainException('Некорректные углы зала.');
         }
 
         $children = $node['children'] ?? [];

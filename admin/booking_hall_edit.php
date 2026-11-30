@@ -324,6 +324,9 @@ if ($message) {
                     <button type="button" @click="addElement('plant')">Растение</button>
 
                     <h3>Помещение</h3>
+                    <button type="button" v-if="!drawingRoom" @click="startRoom">Нарисовать зал</button>
+                    <button type="button" v-if="drawingRoom" @click="finishRoom">Завершить контур</button>
+                    <button type="button" v-if="drawingRoom" @click="cancelRoom">Отмена</button>
                     <button type="button" @click="addElement('wall')">Стена</button>
                     <button type="button" @click="addElement('partition')">Перегородка</button>
                     <button type="button" @click="addElement('stairs')">Лестница</button>
@@ -386,8 +389,16 @@ if ($message) {
                         <label v-if="selected.objectType === 'label'">Текст
                             <input type="text" v-model="selected.text" @input="changeProperty('text', selected.text)">
                         </label>
+                        <label v-if="selected.objectType === 'room'">Цвет зала
+                            <input type="color" v-model="selected.fill" @input="changeProperty('fill', selected.fill)">
+                        </label>
+                        <label v-if="selected.objectType === 'room' && selectedCorner !== null">Скругление угла {{ selectedCorner + 1 }}
+                            <input type="range" min="0" max="100" step="5" v-model.number="selectedCornerRadius" @input="setRoomCornerRadius(selectedCornerRadius)">
+                        </label>
+                        <p v-if="selected.objectType === 'room'">Выберите маркер угла для скругления. Перетаскивайте маркеры, чтобы изменить форму зала.</p>
                         <button type="button" @click="removeSelected">Удалить объект</button>
                     </template>
+                    <p v-if="drawingRoom">Кликайте по углам зала. Удерживайте Ctrl для углов с шагом 45°. Двойной клик или кнопка завершит контур.</p>
                     <p v-if="error" class="hall-editor__error" role="alert">{{ error }}</p>
                     <p>Колесо мыши — масштаб. Выделите объект для изменения размера и поворота.</p>
                 </div>
@@ -437,10 +448,8 @@ if ($message) {
     }
 
     #canvas {
-        width: 1000px;
-        height: auto;
-        border: 1px solid #ccc;
-        background: #f8f9fa;
+        width: 100%;
+        height: 700px;
     }
 </style>
 
