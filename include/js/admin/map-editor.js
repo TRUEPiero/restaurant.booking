@@ -114,7 +114,7 @@ BX.ready(function () {
                 }
             },
 
-            addTable(shape) {
+            addTable() {
                 try {
                     const uuid = crypto.randomUUID();
 
@@ -125,7 +125,7 @@ BX.ready(function () {
                         capacity: 1,
                         active: true
                     }
-                    const element = this.addElement(shape, table);
+                    const element = this.addElement('table', table);
 
                     if(element) {
                         this.newTables.push(table);

@@ -3,8 +3,7 @@ class ElementFactory {
         // bar: ,
         // window: ,
         // exit: ,
-        rectangleTable: RectangleTable,
-        circleTable: CircleTable,
+        table: Table,
     }
 
     static create(type, options = {}) {

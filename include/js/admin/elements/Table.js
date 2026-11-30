@@ -1,8 +1,8 @@
-class CircleTable extends BaseElement {
+class Table extends BaseElement {
      create() {
         return new Konva.Circle({
             name: 'table',
-            objectType: 'circleTable',
+            objectType: 'table',
             radius: 50,
             fill: '#ddd',
             stroke: '#333',

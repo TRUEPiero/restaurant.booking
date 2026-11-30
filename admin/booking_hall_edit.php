@@ -16,8 +16,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 \CJSCore::RegisterExt('restaurant_booking_elements', [
     'js' => [
         '/local/js/restaurant.booking/admin/elements/BaseElements.js',
-        '/local/js/restaurant.booking/admin/elements/CircleTable.js',
-        '/local/js/restaurant.booking/admin/elements/RectangleTable.js',
+        '/local/js/restaurant.booking/admin/elements/Table.js',
         '/local/js/restaurant.booking/admin/elements/ElementFactory.js',
     ],
     'rel' => [
@@ -376,8 +375,7 @@ if ($message) {
                     <input type="button" value="Бар" @click="addElement('bar')">
                     <input type="button" value="Окно" @click="addElement('window')">
                     <input type="button" value="Вход" @click="addElement('exit')">
-                    <input type="button" value="Квадратный стол" @click="addTable('rectangleTable')">
-                    <input type="button" value="Круглый стол" @click="addTable('circleTable')">
+                    <input type="button" value="Круглый стол" @click="addTable()">
                 </div>
                 <div id="canvas"></div>
                 <div v-if="activeElement" class="element-editor">
