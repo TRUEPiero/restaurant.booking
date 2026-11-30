@@ -6,7 +6,6 @@ IncludeModuleLangFile(__FILE__);
 CModule::IncludeModule("restaurant.booking");
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
-use Restaurant\Booking\ReservationTableService;
 
 
 if (!$USER->IsAdmin()) {

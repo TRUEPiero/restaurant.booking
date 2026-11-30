@@ -2,6 +2,7 @@
 namespace Restaurant\Booking\Repo;
 
 use Bitrix\Main\Entity;
+use Restaurant\Booking\ReservationTableService;
 
 class ReservationRepositoryTable extends Entity\DataManager
 {
@@ -14,6 +15,15 @@ class ReservationRepositoryTable extends Entity\DataManager
     public static function getTableName()
     {
         return 'booking_reservation';
+    }
+
+    public static function OnBeforeDelete(Entity\Event $event) {
+        $result = new Entity\EventResult;
+        $data = $event->getParameter("primary");
+
+        ReservationTableService::deleteByReservationId($data['ID']);
+
+        return $result;
     }
 
     public static function getMap()

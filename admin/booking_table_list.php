@@ -4,9 +4,7 @@ require_once $_SERVER["DOCUMENT_ROOT"] . "/bitrix/modules/main/include/prolog_ad
 // подключим языковой файл
 IncludeModuleLangFile(__FILE__);
 CModule::IncludeModule("restaurant.booking");
-use Bitrix\Main\Type\DateTime;
 use Restaurant\Booking\Repo\TableRepositoryTable;
-use Restaurant\Booking\ReservationTableService;
 
 if (!$USER->IsAdmin()) {
     $APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
