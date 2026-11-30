@@ -115,6 +115,8 @@ window.addEventListener('load', () => {
             // Исходные размеры планировки.
             this.mapWidth = 0;
             this.mapHeight = 0;
+            this.mapZoom = 1;
+            this.panPointer = null;
 
             this.$nextTick(() => {
                 const container = this.$refs.mapContainer;
@@ -210,6 +212,8 @@ window.addEventListener('load', () => {
                         y: 1
                     });
 
+                    this.renderBackground(json.attrs.background || {});
+
                     // Удаляем элементы управления редактора.
                     this.stage.find('Transformer').forEach(node => {
                         node.destroy();
@@ -220,6 +224,7 @@ window.addEventListener('load', () => {
 
                     // Добавляем обработчики столиков.
                     this.bindTableEvents();
+                    this.bindMapZoom();
 
                     // Устанавливаем цвета столиков.
                     this.updateTableColors();
@@ -240,6 +245,108 @@ window.addEventListener('load', () => {
                         error
                     );
                 }
+            },
+
+            renderBackground(background) {
+                const layer = new Konva.Layer({listening: false});
+                const width = this.mapWidth;
+                const height = this.mapHeight;
+                layer.add(new Konva.Rect({width, height, fill: background.color || '#ffffff', listening: false}));
+                if (background.kind === 'tiles') {
+                    for (let x = 0; x < width; x += 80) {
+                        for (let y = 0; y < height; y += 80) {
+                            if ((x + y) / 80 % 2 === 0) {
+                                layer.add(new Konva.Rect({
+                                    x, y, width: 80, height: 80, fill: '#e5e9e5', opacity: 0.45, listening: false
+                                }));
+                            }
+                        }
+                    }
+                }
+                if (background.kind === 'grid') {
+                    const spacing = 40;
+                    for (let x = spacing; x < width; x += spacing) {
+                        layer.add(new Konva.Line({points: [x, 0, x, height], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
+                    }
+                    for (let y = spacing; y < height; y += spacing) {
+                        layer.add(new Konva.Line({points: [0, y, width, y], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
+                    }
+                }
+                if (background.kind === 'image' && this.hall.BACKGROUND_URL) {
+                    const image = new Image();
+                    image.onload = () => {
+                        if (!this.stage || layer.getStage() !== this.stage) {
+                            return;
+                        }
+                        layer.destroyChildren();
+                        layer.add(new Konva.Image({image, width, height, listening: false}));
+                        layer.batchDraw();
+                    };
+                    image.src = this.hall.BACKGROUND_URL;
+                }
+                this.stage.add(layer);
+                layer.moveToBottom();
+            },
+
+            bindMapZoom() {
+                this.stage.on('wheel.booking', event => {
+                    event.evt.preventDefault();
+                    const pointer = this.stage.getPointerPosition();
+                    const direction = event.evt.deltaY > 0 ? 1 / 1.1 : 1.1;
+                    this.zoomBy(direction, pointer);
+                });
+                this.stage.on('mousedown.booking touchstart.booking', event => {
+                    if (event.target === this.stage) {
+                        this.panPointer = this.stage.getPointerPosition();
+                    }
+                });
+                this.stage.on('mousemove.booking touchmove.booking', () => {
+                    if (!this.panPointer) {
+                        return;
+                    }
+                    const pointer = this.stage.getPointerPosition();
+                    if (!pointer) {
+                        return;
+                    }
+                    this.stage.position({
+                        x: this.stage.x() + pointer.x - this.panPointer.x,
+                        y: this.stage.y() + pointer.y - this.panPointer.y
+                    });
+                    this.panPointer = pointer;
+                    this.stage.batchDraw();
+                });
+                this.stage.on('mouseup.booking touchend.booking mouseleave.booking', () => {
+                    this.panPointer = null;
+                });
+            },
+
+            zoomBy(factor, pointer = null) {
+                if (!this.stage) {
+                    return;
+                }
+                const target = pointer || {x: this.stage.width() / 2, y: this.stage.height() / 2};
+                const previous = this.stage.scaleX();
+                const zoom = Math.max(0.6, Math.min(3, this.mapZoom * factor));
+                const scale = previous * zoom / this.mapZoom;
+                const point = {
+                    x: (target.x - this.stage.x()) / previous,
+                    y: (target.y - this.stage.y()) / previous
+                };
+                this.mapZoom = zoom;
+                this.stage.scale({x: scale, y: scale});
+                this.stage.position({x: target.x - point.x * scale, y: target.y - point.y * scale});
+                this.stage.batchDraw();
+            },
+
+            centerMap() {
+                if (!this.stage) {
+                    return;
+                }
+                this.panPointer = null;
+                this.mapZoom = 1;
+                this.stage.scale({x: this.stage.width() / this.mapWidth, y: this.stage.width() / this.mapWidth});
+                this.stage.position({x: 0, y: 0});
+                this.stage.batchDraw();
             },
 
             /**
@@ -270,7 +377,8 @@ window.addEventListener('load', () => {
                 this.tableNodes.clear();
 
                 const nodes = this.stage.find(node => {
-                    return node.getAttr('tableId') != null;
+                    return node.getAttr('objectType') === 'table'
+                        || node.getAttr('tableId') != null;
                 });
 
                 nodes.forEach(node => {
@@ -278,8 +386,10 @@ window.addEventListener('load', () => {
                         node.getAttr('tableId')
                     );
 
-                    const table = this.activeTables.find(
-                        item => Number(item.ID) === tableId
+                    const uuid = node.getAttr('uuid');
+                    const table = this.activeTables.find(item =>
+                        (tableId > 0 && Number(item.ID) === tableId)
+                        || (uuid && item.CODE === uuid)
                     );
 
                     // Столик отсутствует в БД или неактивен.
@@ -290,15 +400,17 @@ window.addEventListener('load', () => {
                         return;
                     }
 
+                    const resolvedId = Number(table.ID);
+
                     node.draggable(false);
                     node.listening(true);
 
                     // Сохраняем ссылку на объект Konva.
-                    if (!this.tableNodes.has(tableId)) {
-                        this.tableNodes.set(tableId, []);
+                    if (!this.tableNodes.has(resolvedId)) {
+                        this.tableNodes.set(resolvedId, []);
                     }
 
-                    this.tableNodes.get(tableId).push(node);
+                    this.tableNodes.get(resolvedId).push(node);
 
                     // Удаляем ранее назначенные обработчики.
                     node.off('.booking');
@@ -531,17 +643,25 @@ window.addEventListener('load', () => {
                     return;
                 }
 
-                const scale = width / this.mapWidth;
+                const previousWidth = this.stage.width();
+                const scale = width / this.mapWidth * this.mapZoom;
 
                 this.stage.size({
                     width: width,
-                    height: this.mapHeight * scale
+                    height: this.mapHeight * width / this.mapWidth
                 });
 
                 this.stage.scale({
                     x: scale,
                     y: scale
                 });
+
+                if (previousWidth > 0 && previousWidth !== width) {
+                    this.stage.position({
+                        x: this.stage.x() * width / previousWidth,
+                        y: this.stage.y() * width / previousWidth
+                    });
+                }
 
                 this.stage.batchDraw();
             },
@@ -580,6 +700,8 @@ window.addEventListener('load', () => {
 
                 this.mapWidth = 0;
                 this.mapHeight = 0;
+                this.mapZoom = 1;
+                this.panPointer = null;
             },
 
             // =============================================
@@ -643,7 +765,6 @@ window.addEventListener('load', () => {
                 const requestId = ++this.availabilityRequest;
 
                 this.busy = [];
-                this.selected = [];
                 this.availabilityLoaded = false;
                 this.loadingAvailability = false;
 
@@ -667,6 +788,7 @@ window.addEventListener('load', () => {
                     }
 
                     this.busy = data.busy_table_ids.map(Number);
+                    this.selected = this.selected.filter(id => !this.busy.includes(id));
                     this.availabilityLoaded = true;
 
                 } catch (error) {
@@ -702,11 +824,8 @@ window.addEventListener('load', () => {
                 return Boolean(
                     table &&
                     table.ACTIVE === 'Y' &&
-                    this.startAt &&
-                    !this.loadingAvailability &&
-                    this.availabilityLoaded &&
                     !this.submitting &&
-                    !this.isBusy(table)
+                    (!this.availabilityLoaded || !this.isBusy(table))
                 );
             },
 

@@ -8,6 +8,7 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\Repo\\ReservationRepositoryTable' => 'lib/repositories/reservation.php',
     'Restaurant\\Booking\\Repo\\ReservationTableRepositoryTable' => 'lib/repositories/reservationtable.php',
     'Restaurant\\Booking\\HallService' => 'lib/services/hall.php',
+    'Restaurant\\Booking\\HallMap' => 'lib/services/hallmap.php',
     'Restaurant\\Booking\\TableService' => 'lib/services/table.php',
     'Restaurant\\Booking\\ReservationService' => 'lib/services/reservation.php',
     'Restaurant\\Booking\\ReservationTableService' => 'lib/services/reservationtable.php',

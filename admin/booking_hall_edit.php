@@ -1,8 +1,8 @@
 <?php
 
 use Bitrix\Main\Loader;
+use Restaurant\Booking\HallService;
 use Restaurant\Booking\Repo\HallRepositoryTable;
-use Restaurant\Booking\Repo\TableRepositoryTable;
 
 require_once $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_before.php';
@@ -26,6 +26,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 
 \CJSCore::RegisterExt('restaurant_booking_editor', [
     'js' => '/local/js/restaurant.booking/admin/map-editor.js',
+    'css' => '/local/css/restaurant.booking/admin/map-editor.css',
     'rel' => [
         'restaurant_booking_vue',
         'restaurant_booking_elements',
@@ -96,7 +97,6 @@ if (
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && ($_POST['action'] ?? '') !== 'delete'
-    && check_bitrix_sessid()
 ) {
     $arFields = [
         'CODE' => trim($_POST['CODE'] ?? ''),
@@ -104,68 +104,11 @@ if (
         'MAP' => trim($_POST['MAP'] ?? ''),
         'ACTIVE' => ($_POST['ACTIVE'] ?? 'N') === 'Y' ? 'Y' : 'N',
     ];
-    
-    $decodedMap = json_decode($_POST['MAP']);
-    $newTables = json_decode($_POST['NEW_TABLES']);
-
     try {
-        if ($ID <= 0) {
-            // Добавление
-            $result = HallRepositoryTable::add($arFields);
-
-            if ($result->isSuccess()) {
-                if ($ID === 0) 
-                    $ID = (int)$result->getId();
-
-            } else {
-                $message = new CAdminMessage([
-                    'MESSAGE' => 'Ошибка создания ',
-                    'DETAILS' => implode('; ', $result->getErrorMessages()),
-                    'TYPE' => 'ERROR',
-                ]);
-
-                $bVarsFromForm = true;
-            }
-        } 
-
-        foreach ($newTables as $index => $table) {
-            $tableData = [
-                'HALL_ID' => $ID,
-                'NAME' => $table->name,
-                "CODE" => $table->uuid,
-                "CAPACITY" => $table->capacity,
-                "ACTIVE" => $table->active ? 'Y' : 'N',
-            ];
-
-            $result = TableRepositoryTable::add($tableData);
-            if (!$result->isSuccess()) {
-                $message = new CAdminMessage([
-                    'MESSAGE' => 'Ошибка создания стола ',
-                    'DETAILS' => implode('; ', $result->getErrorMessages()),
-                    'TYPE' => 'ERROR',
-                ]);
-
-                $bVarsFromForm = true;
-            }
-
-            $tableId = (int)$result->getId();
-            foreach ($decodedMap->children as $layer) {
-                foreach ($layer->children as $item) {
-
-                    if (isset($item->attrs->uuid) && $item->attrs->uuid === $table->uuid) {
-                        $item->attrs->tableId = $tableId;
-                        break 2;
-                    }
-                }
-            }
+        if (!check_bitrix_sessid()) {
+            throw new \DomainException('Сессия истекла. Обновите страницу.');
         }
-
-        $updated = HallRepositoryTable::update($ID, ['MAP' => json_encode($decodedMap)]);
-        $message = new CAdminMessage([
-            'MESSAGE' => 'Ошибка обновления ',
-            'DETAILS' => implode('; ', $updated->getErrorMessages()),
-            'TYPE' => 'ERROR',
-        ]);
+        $ID = HallService::save($ID, $arFields, $arFields['MAP'], $_FILES['BACKGROUND_IMAGE'] ?? []);
 
         if (!empty($_POST['apply'])) {
             LocalRedirect(
@@ -182,7 +125,7 @@ if (
     } catch (\Throwable $e) {
         $message = new CAdminMessage([
             'MESSAGE' => 'Ошибка сохранения',
-            'DETAILS' => $e,
+            'DETAILS' => $e instanceof \DomainException ? $e->getMessage() : 'Не удалось сохранить зал и карту.',
             'TYPE' => 'ERROR',
         ]);
 
@@ -199,7 +142,6 @@ $data = [
     'CODE' => '',
     'NAME' => '',
     'MAP' => '',
-    'NEW_TABLES' => '',
     'ACTIVE' => 'Y',
 ];
 
@@ -218,6 +160,10 @@ if ($ID > 0) {
 if ($bVarsFromForm) {
     $data = array_merge($data, $arFields);
 }
+
+$mapSettings = json_decode((string)$data['MAP'], true);
+$backgroundId = (int)($mapSettings['attrs']['background']['imageId'] ?? 0);
+$backgroundUrl = $backgroundId > 0 ? (string)\CFile::GetPath($backgroundId) : '';
 
 
 // ******************************************************************** //
@@ -288,6 +234,7 @@ if ($message) {
 
 <form
     method="POST"
+    enctype="multipart/form-data"
     action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>"
     name="post_form"
     id="post_form"
@@ -365,52 +312,84 @@ if ($message) {
                 hidden
             ><?= htmlspecialcharsbx($data['MAP']) ?></textarea>
 
-            <textarea
-                name="NEW_TABLES"
-                hidden
-            ><?= htmlspecialcharsbx($data['NEW_TABLES']) ?></textarea>
+            <div id="restaurant-editor" class="hall-editor" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>">
+                <div class="hall-editor__palette">
+                    <h3>Столы</h3>
+                    <button type="button" @click="addElement('table')">Стол</button>
 
-            <div id="restaurant-editor">
-                <div class="editor-action-bar">
-                    <input type="button" value="Бар" @click="addElement('bar')">
-                    <input type="button" value="Окно" @click="addElement('window')">
-                    <input type="button" value="Вход" @click="addElement('exit')">
-                    <input type="button" value="Круглый стол" @click="addTable()">
+                    <h3>Мебель</h3>
+                    <button type="button" @click="addElement('chair')">Стул</button>
+                    <button type="button" @click="addElement('bar')">Барная стойка</button>
+                    <button type="button" @click="addElement('hostess')">Стойка хостеса</button>
+                    <button type="button" @click="addElement('plant')">Растение</button>
+
+                    <h3>Помещение</h3>
+                    <button type="button" @click="addElement('wall')">Стена</button>
+                    <button type="button" @click="addElement('partition')">Перегородка</button>
+                    <button type="button" @click="addElement('stairs')">Лестница</button>
+                    <button type="button" @click="addElement('door')">Дверь</button>
+                    <button type="button" @click="addElement('window')">Окно</button>
+                    <button type="button" @click="addElement('label')">Надпись</button>
                 </div>
-                <div id="canvas"></div>
-                <div v-if="activeElement" class="element-editor">
-                    <p>ID:{{ activeElement.tableId }}</p>
 
-                    <label>
-                        Элемент:
-                        <input type="text" v-model="activeElement.name">
-                    </label>
-                    <label v-if="activeElement.capacity">
-                        Вместимость:
-                        <input type="number" v-model.number="activeElement.capacity">
-                    </label>
-                    <label v-if="activeElement.active !== undefined">
-                        Активность:
-                        <input type="checkbox" v-model="activeElement.active">
-                    </label>
-                    <label v-if="activeElement.width !== undefined">
-                        Ширина:
-                        <input type="number" v-model.number="activeElement.width">
-                    </label>
-                    <label v-if="activeElement.height !== undefined">
-                        Высота:
-                        <input type="number" v-model.number="activeElement.height">
-                    </label>
+                <div class="hall-editor__canvas">
+                    <div class="hall-editor__view-controls">
+                        <button type="button" @click="zoomBy(1.2)" aria-label="Приблизить карту">+</button>
+                        <button type="button" @click="zoomBy(1 / 1.2)" aria-label="Отдалить карту">−</button>
+                        <button type="button" @click="centerMap" aria-label="Отцентровать карту" title="Отцентровать карту">
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                                <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
+                                <path d="M12 1v5m0 12v5M1 12h5m12 0h5" fill="none" stroke="currentColor" stroke-width="2"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div id="canvas"></div>
+                </div>
 
-                    <label v-if="activeElement.fill !== undefined">
-                        Фон:
-                        <input type="color" v-model="activeElement.fill">
-                    </label>
-                    <label v-if="activeElement.stroke !== undefined">
-                        Обводка:
-                        <input type="color" v-model="activeElement.stroke">
-                    </label>
-                    <!-- <pre v-text="JSON.stringify(activeElement, null, 4)"></pre> -->
+                <div class="hall-editor__settings">
+                    <div v-show="!selected" class="hall-editor__background-settings">
+                        <h3>Фон зала</h3>
+                        <label>Тип фона
+                            <select v-model="background.kind" @change="renderBackground">
+                                <option value="color">Цвет</option>
+                                <option value="grid">Сетка</option>
+                                <option value="tiles">Плитка</option>
+                                <option value="image">Изображение</option>
+                            </select>
+                        </label>
+                        <label>Цвет <input type="color" v-model="background.color" @input="renderBackground"></label>
+                        <label>Изображение <input type="file" name="BACKGROUND_IMAGE" accept="image/png,image/jpeg,image/webp" @change="onBackgroundFile"></label>
+                    </div>
+
+                    <template v-if="selected">
+                        <h3>Объект</h3>
+                        <p v-if="selected.tableId">Стол №{{ selected.tableId }}</p>
+                        <label v-if="selected.objectType === 'table'">Название
+                            <input type="text" v-model="selected.name" @input="changeProperty('name', selected.name)">
+                        </label>
+                        <label v-if="selected.objectType === 'table'">Вид стола
+                            <select v-model="selected.variant" @change="changeVariant(selected.variant)">
+                                <option v-for="variant in tableVariants" :key="variant.value" :value="variant.value">{{ variant.label }}</option>
+                            </select>
+                        </label>
+                        <label v-if="['chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool'].includes(selected.objectType)">Вид сиденья
+                            <select v-model="selected.variant" @change="changeVariant(selected.variant)">
+                                <option v-for="variant in seatVariants" :key="variant.value" :value="variant.value">{{ variant.label }}</option>
+                            </select>
+                        </label>
+                        <label v-if="selected.objectType === 'table'">Вместимость
+                            <input type="number" min="1" max="100" v-model.number="selected.capacity" @input="changeProperty('capacity', selected.capacity)">
+                        </label>
+                        <label v-if="selected.objectType === 'table'">Активен
+                            <input type="checkbox" v-model="selected.active" @change="changeProperty('active', selected.active)">
+                        </label>
+                        <label v-if="selected.objectType === 'label'">Текст
+                            <input type="text" v-model="selected.text" @input="changeProperty('text', selected.text)">
+                        </label>
+                        <button type="button" @click="removeSelected">Удалить объект</button>
+                    </template>
+                    <p v-if="error" class="hall-editor__error" role="alert">{{ error }}</p>
+                    <p>Колесо мыши — масштаб. Выделите объект для изменения размера и поворота.</p>
                 </div>
             </div>
         </td>

@@ -102,6 +102,12 @@ $config = htmlspecialcharsbx(json_encode(
 
                 <div class="booking-map-wrapper">
 
+                    <div class="booking-map-controls">
+                        <button type="button" @click="zoomBy(1.2)" aria-label="Приблизить карту">+</button>
+                        <button type="button" @click="zoomBy(1 / 1.2)" aria-label="Отдалить карту">−</button>
+                        <button type="button" @click="centerMap">По центру</button>
+                    </div>
+
                     <div ref="mapContainer" class="booking-map"></div>
 
                     <!-- Подсказка при наведении -->

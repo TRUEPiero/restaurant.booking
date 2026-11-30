@@ -134,6 +134,13 @@ class restaurant_booking extends CModule
             true
         );
 
+        CopyDirFiles(
+            __DIR__ . "/../include/css",
+            $_SERVER["DOCUMENT_ROOT"] . "/local/css/restaurant.booking",
+            true,
+            true
+        );
+
         return true;
 	}
 
@@ -149,6 +156,7 @@ class restaurant_booking extends CModule
         DeleteDirFilesEx('/local/components/restaurant/table.booking');
 
         DeleteDirFilesEx('/local/js/restaurant.booking');
+        DeleteDirFilesEx('/local/css/restaurant.booking');
 
 		return true;
 	}

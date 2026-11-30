@@ -49,3 +49,13 @@
     font-size: 2px;
     pointer-events: none;
 }
+.booking-map-controls {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.booking-map-controls button {
+    min-width: 36px;
+    cursor: pointer;
+}

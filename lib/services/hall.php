@@ -1,16 +1,210 @@
 <?php
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Application;
+use Bitrix\Main\Web\Json;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
 
 class HallService {
+    public static function save(int $hallId, array $fields, string $mapJson, array $backgroundFile = []): int
+    {
+        $map = HallMap::decode($mapJson);
+        $tables = HallMap::tables($map);
+        $existingHall = $hallId > 0 ? HallRepositoryTable::getById($hallId)->fetch() : null;
+        if ($hallId > 0 && !$existingHall) {
+            throw new \DomainException('Зал не найден.');
+        }
+
+        $existingTables = [];
+        if ($hallId > 0) {
+            $rows = TableRepositoryTable::getList([
+                'select' => ['ID', 'CODE'],
+                'filter' => ['=HALL_ID' => $hallId],
+            ]);
+            while ($row = $rows->fetch()) {
+                $existingTables[(int)$row['ID']] = $row;
+            }
+        }
+
+        $seenIds = [];
+        foreach ($tables as $table) {
+            if ($table['ID'] === 0) {
+                continue;
+            }
+            if (!isset($existingTables[$table['ID']]) || isset($seenIds[$table['ID']])) {
+                throw new \DomainException('Стол не принадлежит залу или повторяется на карте.');
+            }
+            $seenIds[$table['ID']] = true;
+        }
+
+        $oldMap = [];
+        if ($existingHall && $existingHall['MAP']) {
+            try {
+                $oldMap = Json::decode($existingHall['MAP']);
+                if (!is_array($oldMap)) {
+                    $oldMap = [];
+                }
+            } catch (\Throwable $exception) {
+                // Карты старого формата могли быть обрезаны прежним полем varchar(255).
+            }
+        }
+        $oldBackgroundId = (int)($oldMap['attrs']['background']['imageId'] ?? 0);
+        $background = $map['attrs']['background'] ?? ['kind' => 'color', 'color' => '#ffffff', 'imageId' => 0];
+        $newBackgroundId = 0;
+        if (($background['kind'] ?? '') === 'image') {
+            $background['imageId'] = $oldBackgroundId;
+            if (!empty($backgroundFile['name'])) {
+                $newBackgroundId = self::saveBackgroundFile($backgroundFile);
+                $background['imageId'] = $newBackgroundId;
+            }
+            if (!$background['imageId']) {
+                throw new \DomainException('Выберите изображение для фона.');
+            }
+        } else {
+            $background['imageId'] = 0;
+        }
+        $map['attrs']['background'] = $background;
+
+        $connection = Application::getConnection();
+        try {
+            $connection->startTransaction();
+            $hallFields = [
+                'CODE' => trim((string)($fields['CODE'] ?? '')),
+                'NAME' => trim((string)($fields['NAME'] ?? '')),
+                'ACTIVE' => ($fields['ACTIVE'] ?? 'N') === 'Y' ? 'Y' : 'N',
+            ];
+            if ($hallFields['NAME'] === '') {
+                throw new \DomainException('Укажите название зала.');
+            }
+
+            $result = $hallId > 0
+                ? HallRepositoryTable::update($hallId, $hallFields)
+                : HallRepositoryTable::add($hallFields);
+            self::requireSuccess($result);
+            if ($hallId === 0) {
+                $hallId = (int)$result->getId();
+            }
+
+            foreach ($map['children'] ?? [] as &$layer) {
+                foreach ($layer['children'] ?? [] as &$node) {
+                    $attrs = &$node['attrs'];
+                    $uuid = (string)($attrs['uuid'] ?? '');
+                    if ($uuid === '' && !empty($attrs['tableId'])) {
+                        $uuid = 'legacy-' . (int)$attrs['tableId'];
+                    }
+                    if (!isset($tables[$uuid])) {
+                        continue;
+                    }
+
+                    $table = $tables[$uuid];
+                    $tableFields = [
+                        'NAME' => $table['NAME'] !== '' ? $table['NAME'] : 'Стол ' . (count($seenIds) + 1),
+                        'CAPACITY' => $table['CAPACITY'],
+                        'ACTIVE' => $table['ACTIVE'],
+                    ];
+                    if ($table['ID'] > 0) {
+                        self::requireSuccess(TableRepositoryTable::update($table['ID'], $tableFields));
+                        $tableId = $table['ID'];
+                    } else {
+                        $tableFields['HALL_ID'] = $hallId;
+                        $tableFields['CODE'] = $uuid;
+                        $created = TableRepositoryTable::add($tableFields);
+                        self::requireSuccess($created);
+                        $tableId = (int)$created->getId();
+                    }
+                    $attrs['tableId'] = $tableId;
+                    $attrs['uuid'] = $uuid;
+                    $attrs['name'] = $tableFields['NAME'];
+                    $seenIds[$tableId] = true;
+                    unset($attrs);
+                }
+                unset($node);
+            }
+            unset($layer);
+
+            foreach (self::oldTableIds($oldMap) as $oldTableId) {
+                if (isset($existingTables[$oldTableId]) && !isset($seenIds[$oldTableId])) {
+                    self::requireSuccess(TableRepositoryTable::update($oldTableId, ['ACTIVE' => 'N']));
+                }
+            }
+
+            self::requireSuccess(HallRepositoryTable::update($hallId, ['MAP' => Json::encode($map)]));
+            $connection->commitTransaction();
+        } catch (\Throwable $exception) {
+            $connection->rollbackTransaction();
+            if ($newBackgroundId) {
+                \CFile::Delete($newBackgroundId);
+            }
+            throw $exception;
+        }
+
+        if ($oldBackgroundId && $oldBackgroundId !== (int)$background['imageId']) {
+            \CFile::Delete($oldBackgroundId);
+        }
+        return $hallId;
+    }
+
+    private static function saveBackgroundFile(array $file): int
+    {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+            || (int)($file['size'] ?? 0) > 5242880
+            || empty($file['tmp_name'])
+            || !is_uploaded_file($file['tmp_name'])) {
+            throw new \DomainException('Не удалось загрузить изображение фона (максимум 5 МБ).');
+        }
+        $image = getimagesize($file['tmp_name']);
+        if (!$image || !in_array($image['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)) {
+            throw new \DomainException('Поддерживаются только PNG, JPEG и WebP.');
+        }
+        $error = \CFile::CheckImageFile($file, 5242880, 5000, 5000);
+        if ($error) {
+            throw new \DomainException('Изображение фона не прошло проверку.');
+        }
+        $fileId = (int)\CFile::SaveFile($file, 'restaurant.booking');
+        if ($fileId <= 0) {
+            throw new \RuntimeException('Не удалось сохранить изображение фона.');
+        }
+        return $fileId;
+    }
+
+    private static function oldTableIds(array $map): array
+    {
+        $ids = [];
+        foreach ($map['children'] ?? [] as $layer) {
+            foreach ($layer['children'] ?? [] as $node) {
+                $id = (int)($node['attrs']['tableId'] ?? 0);
+                if ($id > 0) {
+                    $ids[] = $id;
+                }
+            }
+        }
+        return $ids;
+    }
+
+    private static function requireSuccess($result): void
+    {
+        if (!$result->isSuccess()) {
+            throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+        }
+    }
+
     public static function getWithTables() {
         $result = [];
         $res = HallRepositoryTable::getList(array('order' => array('ID' => 'ASC')));
 
         while($arItem = $res->fetch()) {
             $arItem['TABLES'] = array();
+            $background = [];
+            if (!empty($arItem['MAP'])) {
+                try {
+                    $background = Json::decode($arItem['MAP'])['attrs']['background'] ?? [];
+                } catch (\Throwable $exception) {
+                    // Прежняя карта может быть обрезана старым полем MAP.
+                }
+            }
+            $imageId = (int)($background['imageId'] ?? 0);
+            $arItem['BACKGROUND_URL'] = $imageId > 0 ? (string)\CFile::GetPath($imageId) : '';
             $tables = TableRepositoryTable::getList(array(
                 'filter' => array('=HALL_ID' => (int)$arItem['ID']),
                 'order' => array('ID' => 'ASC'),
