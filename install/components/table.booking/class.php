@@ -2,6 +2,7 @@
 
 use Restaurant\Booking\HallService;
 use Bitrix\Main\UserTable;
+use Restaurant\Booking\BookingSettings;
 
 class TableBookingComponent extends CBitrixComponent {
     public function executeComponent() {
@@ -13,6 +14,7 @@ class TableBookingComponent extends CBitrixComponent {
         $this->arResult['HALLS'] = array_values(array_filter(HallService::getWithTables(), function ($hall) {
             return $hall['ACTIVE'] === 'Y';
         }));
+        $this->arResult['BOOKING_SETTINGS'] = BookingSettings::get();
         $this->arResult['USER_NAME'] = '';
         $this->arResult['USER_PHONE'] = '';
         if ($GLOBALS['USER']->IsAuthorized()) {

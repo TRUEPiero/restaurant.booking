@@ -12,6 +12,7 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\TableService' => 'lib/services/table.php',
     'Restaurant\\Booking\\ReservationService' => 'lib/services/reservation.php',
     'Restaurant\\Booking\\ReservationTableService' => 'lib/services/reservationtable.php',
+    'Restaurant\\Booking\\BookingSettings' => 'lib/settings.php',
     'Restaurant\\Booking\\SchemaMigrator' => 'lib/schema.php',
 ));
 

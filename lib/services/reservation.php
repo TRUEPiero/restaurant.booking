@@ -289,6 +289,7 @@ class ReservationService
                 if ($start->getTimestamp() <= time()) {
                     throw new \InvalidArgumentException('Время брони должно быть в будущем.');
                 }
+                BookingSettings::validateInterval($start, $end);
                 if ($hallId > 0) {
                     self::validateHall($hallId);
                 }

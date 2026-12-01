@@ -17,6 +17,17 @@
     margin-top: 5px;
 }
 
+.booking-date-time {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.booking-date-time label {
+    flex: 1 1 160px;
+    max-width: 240px;
+}
+
 .restaurant-booking-map {
     display: block;
     width: 100%;

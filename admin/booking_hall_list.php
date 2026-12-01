@@ -26,7 +26,12 @@ $lAdmin = new CAdminList($sTableID, $oSort); // основной объект с
 $APPLICATION->SetTitle('Halls');
 $arFilter = [];
 $arSelect = [];
-$arSelect = ['*'];
+$arSelect = [
+    'ID',
+    'CODE',
+    'NAME',
+    'ACTIVE'
+];
 
 
 // ******************************************************************** //

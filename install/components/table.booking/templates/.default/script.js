@@ -15,11 +15,13 @@ window.addEventListener('load', () => {
             halls: config.halls || [],
             endpoint: config.endpoint,
             sessid: config.sessid,
+            bookingSettings: config.bookingSettings,
 
             // Параметры бронирования
             hallId: 0,
 
-            startAt: '',
+            bookingDate: '',
+            bookingTime: '',
             userName: config.userName || '',
             userPhone: config.userPhone || '',
             comment: '',
@@ -51,6 +53,38 @@ window.addEventListener('load', () => {
         },
 
         computed: {
+            startAt() {
+                return this.bookingDate && this.bookingTime
+                    ? `${this.bookingDate}T${this.bookingTime}`
+                    : '';
+            },
+
+            timeStep() {
+                return Number(this.bookingSettings.TIME_STEP);
+            },
+
+            timeOptions() {
+                if (this.timeStep === 1) {
+                    return [];
+                }
+
+                return Array.from({length: 1440 / this.timeStep}, (_, index) => {
+                    const minutes = index * this.timeStep;
+                    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+                });
+            },
+
+            workingHoursText() {
+                if (this.bookingSettings.ALL_DAY === 'Y') {
+                    return 'Ресторан работает круглосуточно.';
+                }
+
+                const start = this.bookingSettings.OPEN_TIME;
+                const end = this.bookingSettings.CLOSE_TIME;
+                const nextDay = end < start ? ' следующего дня' : '';
+                return `Время работы: ${start}–${end}${nextDay}. Весь визит должен пройти в это время.`;
+            },
+
             /**
              * Текущий зал.
              */

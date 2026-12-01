@@ -21,6 +21,7 @@ $data = [
     'halls' => $arResult['HALLS'],
     'userName' => $arResult['USER_NAME'],
     'userPhone' => $arResult['USER_PHONE'],
+    'bookingSettings' => $arResult['BOOKING_SETTINGS'],
     'endpoint' => $this->getComponent()->getPath() . '/ajax.php',
     'sessid' => bitrix_sessid(),
 ];
@@ -64,11 +65,22 @@ $config = htmlspecialcharsbx(json_encode(
 
             <!-- Дата и время -->
 
-            <label>
-                Дата и время
-                <input type="datetime-local" v-model="startAt" :disabled="submitting" @change="loadAvailability"
-                    required>
-            </label>
+            <div class="booking-date-time">
+                <label>
+                    Дата
+                    <input type="date" v-model="bookingDate" :disabled="submitting" @change="loadAvailability" required>
+                </label>
+                <label>
+                    Время
+                    <input v-if="timeStep === 1" type="time" v-model="bookingTime" :disabled="submitting" @change="loadAvailability" required>
+                    <select v-else v-model="bookingTime" :disabled="submitting" @change="loadAvailability" required>
+                        <option value="">Выберите время</option>
+                        <option v-for="time in timeOptions" :key="time" :value="time">{{ time }}</option>
+                    </select>
+                </label>
+            </div>
+
+            <p>{{ workingHoursText }} Шаг выбора времени — {{ timeStep }} мин.</p>
 
             <p v-if="!selected.length">Без выбранного стола продолжительность заявки — 2 часа.</p>
 
