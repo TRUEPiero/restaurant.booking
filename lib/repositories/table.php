@@ -14,14 +14,14 @@ class TableRepositoryTable extends Entity\DataManager
         return 'booking_table';
     } 
 
-    public static function OnBeforeDelete(Entity\Event $event) {
-        $result = new Entity\EventResult;
-        $data = $event->getParameter("primary");
+    // public static function OnBeforeDelete(Entity\Event $event) {
+    //     $result = new Entity\EventResult;
+    //     $data = $event->getParameter("primary");
 
-        ReservationTableService::deleteByTableId($data['ID']);
+    //     ReservationTableService::deleteByTableId($data['ID']);
 
-        return $result;
-    }
+    //     return $result;
+    // }
 
     public static function getMap() {
         return array(

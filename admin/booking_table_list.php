@@ -214,7 +214,7 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     );
 
     // удаление элемента
-    if ($POST_RIGHT >= "W") {
+    if ($canDelete) {
         $arActions[] = array(
             "ICON" => "delete",
             "TEXT" => "Delete Object",

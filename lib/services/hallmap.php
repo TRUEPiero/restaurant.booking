@@ -20,7 +20,7 @@ class HallMap
     ];
     private const ATTRS = [
         'x', 'y', 'width', 'height', 'radius', 'radiusX', 'radiusY', 'rotation',
-        'scaleX', 'scaleY', 'offsetX', 'offsetY', 'points', 'fill', 'stroke',
+        'scaleX', 'scaleY', 'offsetX', 'offsetY', 'skewX', 'skewY', 'points', 'fill', 'stroke',
         'strokeWidth', 'cornerRadius', 'opacity', 'visible', 'listening', 'draggable',
         'name', 'uuid', 'tableId', 'objectType', 'variant', 'capacity', 'active',
         'text', 'fontSize', 'fontFamily', 'fontStyle', 'align', 'verticalAlign',
@@ -104,7 +104,7 @@ class HallMap
         }
         foreach ($attrs as $name => $value) {
             if (!in_array($name, self::ATTRS, true)) {
-                throw new \DomainException('Недопустимое свойство объекта карты.');
+                throw new \DomainException('Недопустимое свойство объекта карты: ' . $name);
             }
             if (($name === 'background' && $depth !== 0)
                 || (in_array($name, ['tableId', 'objectType', 'uuid', 'capacity', 'active', 'variant'], true) && $depth !== 2)) {
