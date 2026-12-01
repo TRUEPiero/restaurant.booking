@@ -112,7 +112,35 @@ class ReservationService
         return self::busyTableIdsForInterval((int)$hallId, $start, $end);
     }
 
+    public static function busyTableIntervals(
+        $hallId,
+        \DateTimeImmutable $start,
+        $durationMinutes = self::DEFAULT_DURATION_MINUTES
+    ): array {
+        $end = self::getEnd($start, self::validateDuration($durationMinutes));
+        return self::busyTableIntervalsForInterval((int)$hallId, $start, $end);
+    }
+
     private static function busyTableIdsForInterval(
+        int $hallId,
+        \DateTimeImmutable $start,
+        \DateTimeImmutable $end
+    ): array {
+        $result = ReservationTableRepositoryTable::getList([
+            'select' => ['TABLE_ID'],
+            'filter' => self::busyTableFilter($hallId, $start, $end),
+            'group' => ['TABLE_ID'],
+        ]);
+
+        $ids = [];
+        while ($row = $result->fetch()) {
+            $ids[] = (int)$row['TABLE_ID'];
+        }
+
+        return $ids;
+    }
+
+    private static function busyTableIntervalsForInterval(
         int $hallId,
         \DateTimeImmutable $start,
         \DateTimeImmutable $end
@@ -120,33 +148,40 @@ class ReservationService
         $result = ReservationTableRepositoryTable::getList([
             'select' => [
                 'TABLE_ID',
+                'BOOKING_START' => 'RESERVATION.START_AT',
+                'BOOKING_END' => 'RESERVATION.END_AT',
             ],
-            'filter' => [
-                '=RESERVATION.HALL_ID' => (int)$hallId,
-
-                '@RESERVATION.STATUS' => [
-                    ReservationRepositoryTable::STATUS_NEW,
-                    ReservationRepositoryTable::STATUS_APPROVED,
-                ],
-
-                '<RESERVATION.START_AT' =>
-                    self::toBitrixDateTime($end),
-
-                '>RESERVATION.END_AT' =>
-                    self::toBitrixDateTime($start),
-            ],
-            'group' => [
-                'TABLE_ID',
-            ],
+            'filter' => self::busyTableFilter($hallId, $start, $end),
+            'order' => ['RESERVATION.START_AT' => 'ASC'],
         ]);
 
-        $ids = [];
+        $intervals = [];
 
         while ($row = $result->fetch()) {
-            $ids[] = (int)$row['TABLE_ID'];
+            $tableId = (int)$row['TABLE_ID'];
+            $intervals[$tableId][] = [
+                'start_at' => $row['BOOKING_START']->format('Y-m-d\TH:i'),
+                'end_at' => $row['BOOKING_END']->format('Y-m-d\TH:i'),
+            ];
         }
 
-        return $ids;
+        return $intervals;
+    }
+
+    private static function busyTableFilter(
+        int $hallId,
+        \DateTimeImmutable $start,
+        \DateTimeImmutable $end
+    ): array {
+        return [
+            '=RESERVATION.HALL_ID' => $hallId,
+            '@RESERVATION.STATUS' => [
+                ReservationRepositoryTable::STATUS_NEW,
+                ReservationRepositoryTable::STATUS_APPROVED,
+            ],
+            '<RESERVATION.START_AT' => self::toBitrixDateTime($end),
+            '>RESERVATION.END_AT' => self::toBitrixDateTime($start),
+        ];
     }
 
     /**

@@ -1,11 +1,14 @@
 window.addEventListener('load', () => {
     const root = document.getElementById('restaurant-booking');
 
-    if (!root || !window.Vue || !window.Konva) {
+    if (!root || !window.Vue) {
         return;
     }
 
     const config = JSON.parse(root.getAttribute('data-config'));
+    const serverToday = new Date(Date.now() + config.serverUtcOffsetMinutes * 60000)
+        .toISOString().slice(0, 10);
+    const [initialYear, initialMonth] = serverToday.split('-').map(Number);
 
     new Vue({
         el: root,
@@ -16,9 +19,14 @@ window.addEventListener('load', () => {
             endpoint: config.endpoint,
             sessid: config.sessid,
             bookingSettings: config.bookingSettings,
+            t: config.messages,
+            locale: config.locale === 'en' ? 'en-US' : 'ru-RU',
+            language: config.locale,
+            serverUtcOffsetMinutes: config.serverUtcOffsetMinutes,
 
             // Параметры бронирования
             hallId: 0,
+            placeView: 'map',
 
             bookingDate: '',
             bookingTime: '',
@@ -28,28 +36,30 @@ window.addEventListener('load', () => {
             guestsCount: 0,
             durationMinutes: 120,
             durationOptions: Array.from({length: 10}, (_, index) => (index + 1) * 30),
+            calendarMonth: new Date(initialYear, initialMonth - 1, 1),
+            calendarOpen: false,
+            timeOpen: false,
+            fieldErrors: {},
+            notice: {type: '', text: ''},
+            tableDialogStyle: {},
 
             // Состояние столиков
             busy: [],
+            busyIntervals: {},
             selected: [],
             focused: null,
 
             // Состояние карты
             hoveredTable: null,
-            tooltipX: 0,
-            tooltipY: 0,
             mapError: '',
 
             // Состояние интерфейса
-            message: '',
             submitting: false,
             loadingAvailability: false,
             availabilityLoaded: false,
             availabilityRequest: 0,
 
-            success: false,
-            successMessage: '',
-            error: false
+            success: false
         },
 
         computed: {
@@ -64,25 +74,69 @@ window.addEventListener('load', () => {
             },
 
             timeOptions() {
-                if (this.timeStep === 1) {
+                if (!this.bookingDate) {
                     return [];
                 }
-
                 return Array.from({length: 1440 / this.timeStep}, (_, index) => {
                     const minutes = index * this.timeStep;
-                    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+                    const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+                    return {value, available: this.isIntervalAllowed(
+                        this.bookingDate, value, this.hallId ? this.durationMinutes : 120
+                    )};
                 });
             },
 
             workingHoursText() {
                 if (this.bookingSettings.ALL_DAY === 'Y') {
-                    return 'Ресторан работает круглосуточно.';
+                    return this.t.ALL_DAY;
                 }
-
                 const start = this.bookingSettings.OPEN_TIME;
                 const end = this.bookingSettings.CLOSE_TIME;
-                const nextDay = end < start ? ' следующего дня' : '';
-                return `Время работы: ${start}–${end}${nextDay}. Весь визит должен пройти в это время.`;
+                const nextDay = end < start ? this.t.NEXT_DAY : '';
+                return this.t.SCHEDULE.replace('%s', start).replace('%s', end).replace('%s', nextDay);
+            },
+
+            formattedDate() {
+                if (!this.bookingDate) {
+                    return '';
+                }
+                return new Intl.DateTimeFormat(this.locale, {day: 'numeric', month: 'long', year: 'numeric'})
+                    .format(this.dateFromKey(this.bookingDate));
+            },
+
+            calendarMonthLabel() {
+                return new Intl.DateTimeFormat(this.locale, {month: 'long', year: 'numeric'}).format(this.calendarMonth);
+            },
+
+            weekDayLabels() {
+                return Array.from({length: 7}, (_, index) => new Intl.DateTimeFormat(this.locale, {weekday: 'short'})
+                    .format(new Date(2024, 0, 1 + index)));
+            },
+
+            calendarOffset() {
+                return (this.calendarMonth.getDay() + 6) % 7;
+            },
+
+            calendarDays() {
+                const year = this.calendarMonth.getFullYear();
+                const month = this.calendarMonth.getMonth();
+                const count = new Date(year, month + 1, 0).getDate();
+                return Array.from({length: count}, (_, index) => {
+                    const date = new Date(year, month, index + 1);
+                    const key = this.dateKey(date);
+                    return {
+                        key,
+                        number: index + 1,
+                        today: key === this.serverToday(),
+                        available: this.hasAvailableTime(key),
+                        label: new Intl.DateTimeFormat(this.locale, {day: 'numeric', month: 'long', year: 'numeric'}).format(date)
+                    };
+                });
+            },
+
+            canGoPreviousMonth() {
+                const now = this.dateFromKey(this.serverToday());
+                return this.calendarMonth > new Date(now.getFullYear(), now.getMonth(), 1);
             },
 
             /**
@@ -107,14 +161,26 @@ window.addEventListener('load', () => {
                 );
             },
 
-            canSubmit() {
-                return !this.submitting
-                    && Boolean(this.startAt)
-                    && Boolean(this.userName.trim())
-                    && Boolean(this.userPhone.trim())
-                    && Number(this.guestsCount) > 0
-                    && (!this.selected.length
-                        || (this.hallId && this.availabilityLoaded && !this.loadingAvailability));
+            submitHint() {
+                if (!this.userName.trim()) {
+                    return this.t.NAME_ERROR;
+                }
+                if (!this.userPhone.trim()) {
+                    return this.t.PHONE_ERROR;
+                }
+                if (!Number(this.guestsCount)) {
+                    return this.t.GUESTS_ERROR;
+                }
+                if (!this.bookingDate) {
+                    return this.t.DATE_ERROR;
+                }
+                if (!this.bookingTime || !this.isIntervalAllowed(this.bookingDate, this.bookingTime)) {
+                    return this.t.TIME_ERROR;
+                }
+                if (this.selected.length && (!this.availabilityLoaded || this.loadingAvailability)) {
+                    return this.t.AVAILABILITY_ERROR;
+                }
+                return '';
             }
         },
 
@@ -139,6 +205,7 @@ window.addEventListener('load', () => {
 
             selected() {
                 this.updateTableColors();
+                this.$nextTick(() => this.updateTableDialogPosition());
             },
 
             availabilityLoaded() {
@@ -149,8 +216,12 @@ window.addEventListener('load', () => {
                 this.updateTableColors();
             },
 
+            focused() {
+                this.$nextTick(() => this.updateTableDialogPosition());
+            },
+
             success(value) {
-                if (value && !this.error) {
+                if (value) {
                     this.resizeObserver?.disconnect();
                     this.destroyMap();
                 }
@@ -166,8 +237,19 @@ window.addEventListener('load', () => {
             // Исходные размеры планировки.
             this.mapWidth = 0;
             this.mapHeight = 0;
+            this.baseScale = 1;
             this.mapZoom = 1;
+            this.mapViewportReady = false;
             this.panPointer = null;
+            this.onKeyDown = event => {
+                if (event.key !== 'Escape') {
+                    return;
+                }
+                this.calendarOpen = false;
+                this.timeOpen = false;
+                this.closeTableDialog();
+            };
+            document.addEventListener('keydown', this.onKeyDown);
 
             this.$nextTick(() => {
                 const container = this.$refs.mapContainer;
@@ -190,11 +272,127 @@ window.addEventListener('load', () => {
             this.availabilityRequest++;
 
             this.resizeObserver?.disconnect();
+            document.removeEventListener('keydown', this.onKeyDown);
 
             this.destroyMap();
         },
 
         methods: {
+
+            serverToday() {
+                return new Date(Date.now() + this.serverUtcOffsetMinutes * 60000).toISOString().slice(0, 10);
+            },
+
+            dateKey(date) {
+                return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            },
+
+            dateFromKey(key) {
+                const [year, month, day] = key.split('-').map(Number);
+                return new Date(year, month - 1, day);
+            },
+
+            isIntervalAllowed(dateKey, time, durationMinutes = null) {
+                if (!dateKey || !time) {
+                    return false;
+                }
+                const [hour, minute] = time.split(':').map(Number);
+                const serverNow = new Date(Date.now() + this.serverUtcOffsetMinutes * 60000)
+                    .toISOString().slice(0, 16);
+                if (`${dateKey}T${time}` <= serverNow || minute % this.timeStep !== 0) {
+                    return false;
+                }
+                if (this.bookingSettings.ALL_DAY === 'Y') {
+                    return true;
+                }
+
+                const duration = durationMinutes === null
+                    ? (this.selected.length ? this.durationMinutes : 120)
+                    : durationMinutes;
+                const startMinute = hour * 60 + minute;
+                const [openHour, openMinute] = this.bookingSettings.OPEN_TIME.split(':').map(Number);
+                const [closeHour, closeMinute] = this.bookingSettings.CLOSE_TIME.split(':').map(Number);
+                const openMinuteOfDay = openHour * 60 + openMinute;
+                const closeMinuteOfDay = closeHour * 60 + closeMinute;
+                const overnight = closeMinuteOfDay <= openMinuteOfDay ? 1440 : 0;
+                for (const offset of [-1, 0]) {
+                    const workOpen = offset * 1440 + openMinuteOfDay;
+                    const workClose = offset * 1440 + closeMinuteOfDay + overnight;
+                    if (startMinute >= workOpen && startMinute + duration <= workClose) {
+                        return true;
+                    }
+                }
+                return false;
+            },
+
+            hasAvailableTime(dateKey) {
+                for (let minute = 0; minute < 1440; minute += this.timeStep) {
+                    const time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+                    if (this.isIntervalAllowed(dateKey, time, this.hallId ? this.durationMinutes : 120)) {
+                        return true;
+                    }
+                }
+                return false;
+            },
+
+            moveMonth(offset) {
+                this.calendarMonth = new Date(this.calendarMonth.getFullYear(), this.calendarMonth.getMonth() + offset, 1);
+            },
+
+            selectDate(key) {
+                this.bookingDate = key;
+                this.bookingTime = '';
+                this.clearFieldError('date');
+                this.calendarOpen = false;
+                this.timeOpen = true;
+                this.loadAvailability();
+            },
+
+            selectTime(time) {
+                this.bookingTime = time;
+                this.clearFieldError('time');
+                this.timeOpen = false;
+                this.loadAvailability();
+            },
+
+            clearFieldError(field) {
+                this.$delete(this.fieldErrors, field);
+            },
+
+            validateField(field) {
+                let error = '';
+                if (field === 'name' && (!this.userName.trim() || this.userName.length > 255)) {
+                    error = this.t.NAME_ERROR;
+                }
+                if (field === 'phone') {
+                    const phone = this.userPhone.trim();
+                    const digits = phone.replace(/\D/g, '');
+                    if (phone.length > 50 || !/^\+?[0-9()\s-]+$/.test(phone)
+                        || digits.length < 10 || digits.length > 15) {
+                        error = this.t.PHONE_ERROR;
+                    }
+                }
+                if (field === 'guests' && (!Number.isInteger(Number(this.guestsCount))
+                    || this.guestsCount < 1 || this.guestsCount > 1000)) {
+                    error = this.t.GUESTS_ERROR;
+                }
+                if (field === 'date' && (!this.bookingDate || !this.hasAvailableTime(this.bookingDate))) {
+                    error = this.t.DATE_ERROR;
+                }
+                if (field === 'time' && (!this.bookingTime || !this.isIntervalAllowed(this.bookingDate, this.bookingTime))) {
+                    error = this.t.TIME_ERROR;
+                }
+                if (error) {
+                    this.$set(this.fieldErrors, field, error);
+                } else {
+                    this.clearFieldError(field);
+                }
+                return !error;
+            },
+
+            validateForm() {
+                return ['name', 'phone', 'guests', 'date', 'time'].map(field => this.validateField(field)).every(Boolean);
+            },
 
             // =============================================
             //              KONVA — КАРТА ЗАЛА
@@ -215,8 +413,13 @@ window.addEventListener('load', () => {
                     return;
                 }
 
+                if (!window.Konva) {
+                    this.mapError = this.t.MAP_ERROR;
+                    return;
+                }
+
                 if (!this.hall || !this.hall.MAP) {
-                    this.mapError = 'Планировка зала отсутствует.';
+                    this.mapError = this.t.MAP_MISSING;
                     return;
                 }
 
@@ -288,22 +491,19 @@ window.addEventListener('load', () => {
                 } catch (error) {
                     this.destroyMap();
 
-                    this.mapError =
-                        'Не удалось загрузить карту зала.';
-
-                    console.error(
-                        'Ошибка загрузки Konva:',
-                        error
-                    );
+                    this.mapError = this.t.MAP_ERROR;
                 }
             },
 
             renderBackground(background) {
                 const layer = new Konva.Layer({listening: false});
-                const x = -this.mapWidth;
-                const y = -this.mapHeight;
-                const width = this.mapWidth * 3;
-                const height = this.mapHeight * 3;
+                const container = this.$refs.mapContainer;
+                const viewportWidth = Math.max(this.mapWidth, container.clientWidth / 0.4);
+                const viewportHeight = Math.max(this.mapHeight, container.clientHeight / 0.4);
+                const x = -viewportWidth;
+                const y = -viewportHeight;
+                const width = viewportWidth * 3;
+                const height = viewportHeight * 3;
                 layer.add(new Konva.Rect({x, y, width, height, fill: background.color || '#ffffff', listening: false}));
                 if (background.kind === 'tiles') {
                     const tile = document.createElement('canvas');
@@ -372,6 +572,7 @@ window.addEventListener('load', () => {
                     });
                     this.panPointer = pointer;
                     this.stage.batchDraw();
+                    this.updateTableDialogPosition();
                 });
                 this.stage.on('mouseup.booking touchend.booking mouseleave.booking', () => {
                     this.panPointer = null;
@@ -397,6 +598,7 @@ window.addEventListener('load', () => {
                 this.stage.scale({x: scale, y: scale});
                 this.stage.position({x: target.x - point.x * scale, y: target.y - point.y * scale});
                 this.stage.batchDraw();
+                this.updateTableDialogPosition();
             },
 
             centerMap() {
@@ -405,9 +607,10 @@ window.addEventListener('load', () => {
                 }
                 this.panPointer = null;
                 this.mapZoom = 1;
-                this.stage.scale({x: this.stage.width() / this.mapWidth, y: this.stage.width() / this.mapWidth});
+                this.stage.scale({x: this.baseScale, y: this.baseScale});
                 this.stage.position({x: 0, y: 0});
                 this.stage.batchDraw();
+                this.updateTableDialogPosition();
             },
 
             /**
@@ -483,19 +686,12 @@ window.addEventListener('load', () => {
                     node.on('mouseenter.booking', () => {
                         this.hoveredTable = table;
 
-                        this.updateTooltipPosition();
-
                         this.stage.container().style.cursor =
                             this.canChoose(table)
                                 ? 'pointer'
                                 : 'not-allowed';
 
                         this.updateTableColors();
-                    });
-
-                    // Перемещение курсора.
-                    node.on('mousemove.booking', () => {
-                        this.updateTooltipPosition();
                     });
 
                     // Уход курсора со столика.
@@ -524,38 +720,47 @@ window.addEventListener('load', () => {
                     }
                 });
 
-                if (!this.tableNodes.size) {
-                    console.warn(
-                        'На карте отсутствуют объекты с tableId.'
-                    );
-                }
             },
 
-            /**
-             * Позиционирование всплывающей подсказки.
-             */
-            updateTooltipPosition() {
-                if (!this.stage) {
+            updateTableDialogPosition() {
+                if (!this.focused || !this.stage || !this.$refs.mapContainer) {
                     return;
                 }
-
-                const position = this.stage.getPointerPosition();
-
-                if (!position) {
+                const nodes = this.tableNodes.get(Number(this.focused.ID));
+                if (!nodes || !nodes.length) {
+                    this.tableDialogStyle = {left: '12px', top: '12px'};
                     return;
                 }
-
+                const rect = nodes[0].getClientRect();
                 const container = this.$refs.mapContainer;
+                const dialog = this.$refs.tableDialog;
+                const dialogWidth = dialog ? dialog.offsetWidth : 240;
+                const dialogHeight = dialog ? dialog.offsetHeight : 110;
+                const left = rect.x + rect.width + 12;
+                const availableRight = container.clientWidth - dialogWidth - 8;
+                const x = left <= availableRight ? left : rect.x - dialogWidth - 12;
+                this.tableDialogStyle = {
+                    left: `${Math.max(8, Math.min(availableRight, x))}px`,
+                    top: `${Math.max(8, Math.min(container.clientHeight - dialogHeight - 8, rect.y))}px`
+                };
+            },
 
-                this.tooltipX = Math.max(
-                    0,
-                    Math.min(
-                        position.x + 15,
-                        container.clientWidth - 190
-                    )
-                );
+            closeTableDialog() {
+                this.focused = null;
+            },
 
-                this.tooltipY = position.y + 15;
+            seatLabel(capacity) {
+                const count = Number(capacity);
+                if (this.locale !== 'ru-RU') {
+                    return count === 1 ? this.t.SEAT_ONE : this.t.SEAT_MANY;
+                }
+                if (count % 10 === 1 && count % 100 !== 11) {
+                    return this.t.SEAT_ONE;
+                }
+                if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) {
+                    return this.t.SEAT_FEW;
+                }
+                return this.t.SEAT_MANY;
             },
 
             /**
@@ -664,26 +869,26 @@ window.addEventListener('load', () => {
              */
             tableStatus(table) {
                 if (this.loadingAvailability) {
-                    return 'Проверка доступности...';
+                    return this.t.TABLE_CHECKING;
                 }
 
                 if (!this.startAt) {
-                    return 'Выберите дату и время';
+                    return this.t.CHOOSE_DATETIME;
                 }
 
                 if (!this.availabilityLoaded) {
-                    return 'Доступность не проверена';
+                    return this.t.TABLE_UNKNOWN;
                 }
 
                 if (this.isBusy(table)) {
-                    return 'Занят';
+                    return this.t.TABLE_BUSY;
                 }
 
                 if (this.isSelected(table)) {
-                    return 'Выбран';
+                    return this.t.TABLE_SELECTED;
                 }
 
-                return 'Свободен';
+                return this.t.TABLE_FREE;
             },
 
             /**
@@ -707,12 +912,24 @@ window.addEventListener('load', () => {
                     return;
                 }
 
+                const height = Math.max(360, Math.min(700, width * this.mapHeight / this.mapWidth));
                 const previousWidth = this.stage.width();
-                const scale = width / this.mapWidth * this.mapZoom;
+                const previousHeight = this.stage.height();
+                const previousScale = this.stage.scaleX();
+                const previousPosition = this.stage.position();
+                const center = this.mapViewportReady ? {
+                    x: (previousWidth / 2 - previousPosition.x) / previousScale,
+                    y: (previousHeight / 2 - previousPosition.y) / previousScale
+                } : null;
+
+                // Совпадает с исходным масштабом редактора, но на узком экране
+                // вписывает всю сохранённую сцену.
+                this.baseScale = Math.min(0.4, width / this.mapWidth, height / this.mapHeight);
+                const scale = this.baseScale * this.mapZoom;
 
                 this.stage.size({
                     width: width,
-                    height: this.mapHeight * width / this.mapWidth
+                    height: height
                 });
 
                 this.stage.scale({
@@ -720,14 +937,16 @@ window.addEventListener('load', () => {
                     y: scale
                 });
 
-                if (previousWidth > 0 && previousWidth !== width) {
+                if (center) {
                     this.stage.position({
-                        x: this.stage.x() * width / previousWidth,
-                        y: this.stage.y() * width / previousWidth
+                        x: width / 2 - center.x * scale,
+                        y: height / 2 - center.y * scale
                     });
                 }
 
+                this.mapViewportReady = true;
                 this.stage.batchDraw();
+                this.$nextTick(() => this.updateTableDialogPosition());
             },
 
             /**
@@ -764,7 +983,9 @@ window.addEventListener('load', () => {
 
                 this.mapWidth = 0;
                 this.mapHeight = 0;
+                this.baseScale = 1;
                 this.mapZoom = 1;
+                this.mapViewportReady = false;
                 this.panPointer = null;
             },
 
@@ -779,6 +1000,7 @@ window.addEventListener('load', () => {
                 const form = new URLSearchParams();
 
                 form.append('sessid', this.sessid);
+                form.append('language', this.language);
 
                 Object.entries(fields).forEach(([key, value]) => {
                     if (Array.isArray(value)) {
@@ -790,17 +1012,27 @@ window.addEventListener('load', () => {
                     }
                 });
 
-                const response = await fetch(this.endpoint, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    body: form
-                });
+                let response;
+                try {
+                    response = await fetch(this.endpoint, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        body: form
+                    });
+                } catch (error) {
+                    throw new Error(this.t.REQUEST_ERROR);
+                }
 
-                const body = await response.json();
+                let body;
+                try {
+                    body = await response.json();
+                } catch (error) {
+                    throw new Error(this.t.REQUEST_ERROR);
+                }
 
                 if (!body.success || !response.ok) {
                     throw new Error(
-                        body.error || 'Ошибка выполнения запроса.'
+                        body.error || this.t.REQUEST_ERROR
                     );
                 }
 
@@ -818,19 +1050,31 @@ window.addEventListener('load', () => {
                 this.selected = [];
                 this.focused = null;
                 this.hoveredTable = null;
+                this.placeView = 'map';
 
                 return this.loadAvailability();
             },
 
+            selectPlaceView(view) {
+                this.placeView = view;
+                if (view === 'map') {
+                    this.$nextTick(() => this.resizeMap());
+                }
+            },
+
             changeDuration(minutes) {
                 this.durationMinutes = minutes;
+                if (this.bookingTime && !this.isIntervalAllowed(this.bookingDate, this.bookingTime, minutes)) {
+                    this.bookingTime = '';
+                    this.$set(this.fieldErrors, 'time', this.t.TIME_ERROR);
+                }
                 return this.loadAvailability();
             },
 
             durationLabel(minutes) {
                 const hours = Math.floor(minutes / 60);
                 const halfHour = minutes % 60;
-                return hours ? `${hours} ч${halfHour ? ' 30 мин' : ''}` : '30 мин';
+                return hours ? `${hours} ${this.t.HOUR}${halfHour ? ` 30 ${this.t.MINUTE}` : ''}` : `30 ${this.t.MINUTE}`;
             },
 
             /**
@@ -840,6 +1084,7 @@ window.addEventListener('load', () => {
                 const requestId = ++this.availabilityRequest;
 
                 this.busy = [];
+                this.busyIntervals = {};
                 this.availabilityLoaded = false;
                 this.loadingAvailability = false;
 
@@ -848,7 +1093,7 @@ window.addEventListener('load', () => {
                 }
 
                 this.loadingAvailability = true;
-                this.message = '';
+                this.notice.text = '';
 
                 try {
                     const data = await this.post({
@@ -864,12 +1109,13 @@ window.addEventListener('load', () => {
                     }
 
                     this.busy = data.busy_table_ids.map(Number);
+                    this.busyIntervals = data.busy_table_intervals || {};
                     this.selected = this.selected.filter(id => !this.busy.includes(id));
                     this.availabilityLoaded = true;
 
                 } catch (error) {
                     if (requestId === this.availabilityRequest) {
-                        this.message = error.message;
+                        this.notice = {type: 'error', text: error.message};
                     }
 
                 } finally {
@@ -884,6 +1130,25 @@ window.addEventListener('load', () => {
              */
             isBusy(table) {
                 return this.busy.includes(Number(table.ID));
+            },
+
+            tableBusyIntervals(table) {
+                return this.busyIntervals[Number(table.ID)] || [];
+            },
+
+            formatBusyInterval(interval) {
+                const startDate = interval.start_at.slice(0, 10);
+                const endDate = interval.end_at.slice(0, 10);
+                const startTime = interval.start_at.slice(11, 16);
+                const endTime = interval.end_at.slice(11, 16);
+                if (startDate === endDate) {
+                    return `${startTime}–${endTime}`;
+                }
+
+                const dateFormat = new Intl.DateTimeFormat(this.locale, {day: '2-digit', month: '2-digit'});
+                const startLabel = dateFormat.format(this.dateFromKey(startDate));
+                const endLabel = dateFormat.format(this.dateFromKey(endDate));
+                return `${startLabel} ${startTime} – ${endLabel} ${endTime}`;
             },
 
             /**
@@ -945,23 +1210,33 @@ window.addEventListener('load', () => {
                 } else {
                     this.selected.splice(index, 1);
                 }
+                if (this.bookingTime && !this.isIntervalAllowed(this.bookingDate, this.bookingTime)) {
+                    this.bookingTime = '';
+                    this.$set(this.fieldErrors, 'time', this.t.TIME_ERROR);
+                    this.loadAvailability();
+                }
             },
 
             /**
              * Создание бронирования.
              */
             async submit() {
-                if (
-                    this.submitting ||
-                    !this.canSubmit
-                ) {
+                if (this.submitting) {
+                    return;
+                }
+
+                if (!this.validateForm()) {
+                    this.notice = {type: 'error', text: this.submitHint || this.t.REQUEST_ERROR};
+                    return;
+                }
+                if (this.selected.length && (!this.availabilityLoaded || this.loadingAvailability)) {
+                    this.notice = {type: 'error', text: this.t.AVAILABILITY_ERROR};
                     return;
                 }
 
                 this.success = false;
-                this.error = false;
                 this.submitting = true;
-                this.message = '';
+                this.notice.text = '';
 
                 try {
                     const hasTables = this.selected.length > 0;
@@ -980,19 +1255,16 @@ window.addEventListener('load', () => {
                     this.selected = [];
                     this.comment = '';
 
-                    this.successMessage = hasTables
-                        ? `Бронь №${data.reservation_id} создана.`
-                        : `Заявка №${data.reservation_id} создана без выбранного места.`;
-                    this.message = this.successMessage;
+                    const successMessage = hasTables
+                        ? this.t.SUCCESS_TABLE.replace('%s', data.reservation_id)
+                        : this.t.SUCCESS_REQUEST.replace('%s', data.reservation_id);
+                    this.notice = {type: 'success', text: successMessage};
 
                     this.success = true;
 
                 } catch (error) {
                     await this.loadAvailability();
-
-                    this.message = error.message;
-                    this.error = true;
-
+                    this.notice = {type: 'error', text: error.message || this.t.REQUEST_ERROR};
                 } finally {
                     this.submitting = false;
                 }

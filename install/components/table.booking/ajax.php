@@ -1,18 +1,24 @@
 <?php
 define('STOP_STATISTICS', true);
 define('NO_KEEP_STATISTIC', 'Y');
+$requestedLanguage = $_POST['language'] ?? null;
+if (in_array($requestedLanguage, ['ru', 'en'], true)) {
+    define('LANGUAGE_ID', $requestedLanguage);
+}
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_before.php';
 
 use Bitrix\Main\Loader;
+use Bitrix\Main\Localization\Loc;
 use Restaurant\Booking\ReservationService;
 
 header('Content-Type: application/json; charset=UTF-8');
+Loc::loadMessages(__FILE__);
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !check_bitrix_sessid()) {
-        throw new \RuntimeException('Недопустимый запрос.');
+        throw new \InvalidArgumentException(Loc::getMessage('RB_AJAX_INVALID_REQUEST'));
     }
     if (!Loader::includeModule('restaurant.booking')) {
-        throw new \RuntimeException('Модуль бронирования недоступен.');
+        throw new \RuntimeException(Loc::getMessage('RB_AJAX_MODULE_MISSING'));
     }
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->getPost('action');
@@ -21,11 +27,15 @@ try {
     switch ($action) {
         case "availability":
             $start = ReservationService::parseStart($request->getPost('start_at'));
-            $result = array('busy_table_ids' => ReservationService::busyTableIds(
+            $intervals = ReservationService::busyTableIntervals(
                 $hallId,
                 $start,
                 $request->getPost('duration_minutes') ?: ReservationService::DEFAULT_DURATION_MINUTES
-            ));
+            );
+            $result = [
+                'busy_table_ids' => array_map('intval', array_keys($intervals)),
+                'busy_table_intervals' => (object)$intervals,
+            ];
             break;
         
         case "create":
@@ -35,7 +45,7 @@ try {
                 $ids = [];
             }
             if (!is_array($ids)) {
-                throw new \InvalidArgumentException('Некорректный список столиков.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_AJAX_TABLES_INVALID'));
             }
             $result = array('reservation_id' => ReservationService::create(
                 $GLOBALS['USER']->GetID(),
@@ -52,14 +62,51 @@ try {
             break;
 
         default:
-            throw new \InvalidArgumentException('Неизвестное действие.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_AJAX_UNKNOWN_ACTION'));
     }
     echo json_encode(array('success' => true, 'data' => $result), JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $error) {
     $knownError = $error instanceof \DomainException || $error instanceof \InvalidArgumentException;
     http_response_code($error instanceof \DomainException ? 409 : ($knownError ? 400 : 500));
+    $errorMessages = [
+        'Укажите дату и время брони.' => 'RB_AJAX_START_REQUIRED',
+        'Время брони должно быть в будущем.' => 'RB_AJAX_START_FUTURE',
+        'Выберите длительность брони.' => 'RB_AJAX_DURATION_REQUIRED',
+        'Недопустимая длительность брони.' => 'RB_AJAX_DURATION_INVALID',
+        'Некорректный список столиков.' => 'RB_AJAX_TABLES_INVALID',
+        'Список столиков содержит дубликаты.' => 'RB_AJAX_TABLES_DUPLICATE',
+        'Зал недоступен.' => 'RB_AJAX_HALL_UNAVAILABLE',
+        'Один или несколько столиков недоступны.' => 'RB_AJAX_TABLE_UNAVAILABLE',
+        'Выберите зал для выбранных столиков.' => 'RB_AJAX_HALL_REQUIRED',
+        'Укажите имя и телефон.' => 'RB_AJAX_CONTACT_REQUIRED',
+        'Укажите имя до 255 символов.' => 'RB_AJAX_NAME_INVALID',
+        'Укажите корректный номер телефона.' => 'RB_AJAX_PHONE_INVALID',
+        'Укажите количество гостей.' => 'RB_AJAX_GUESTS_INVALID',
+        'Некорректный комментарий.' => 'RB_AJAX_COMMENT_INVALID',
+        'Комментарий слишком длинный.' => 'RB_AJAX_COMMENT_LONG',
+        'В данный момент выполняется бронирование. Попробуйте ещё раз.' => 'RB_AJAX_RETRY',
+        'Выбранный столик уже занят на это время.' => 'RB_AJAX_CONFLICT',
+        'Весь визит должен проходить в рабочее время ресторана.' => 'RB_AJAX_WORKING_HOURS',
+    ];
+    $messageKey = $errorMessages[$error->getMessage()] ?? null;
+    if (!$messageKey && $knownError && in_array($error->getMessage(), [
+        Loc::getMessage('RB_AJAX_INVALID_REQUEST'),
+        Loc::getMessage('RB_AJAX_TABLES_INVALID'),
+        Loc::getMessage('RB_AJAX_UNKNOWN_ACTION'),
+    ], true)) {
+        $messageKey = array_search($error->getMessage(), [
+            'RB_AJAX_INVALID_REQUEST' => Loc::getMessage('RB_AJAX_INVALID_REQUEST'),
+            'RB_AJAX_TABLES_INVALID' => Loc::getMessage('RB_AJAX_TABLES_INVALID'),
+            'RB_AJAX_UNKNOWN_ACTION' => Loc::getMessage('RB_AJAX_UNKNOWN_ACTION'),
+        ], true);
+    }
+    if (!$messageKey && strpos($error->getMessage(), 'Время начала должно соответствовать шагу ') === 0) {
+        $messageKey = 'RB_AJAX_TIME_STEP';
+    }
     echo json_encode(array(
         'success' => false,
-        'error' => $knownError ? $error->getMessage() : 'Не удалось обработать запрос. Попробуйте позже.',
+        'error' => $knownError && $messageKey
+            ? Loc::getMessage($messageKey)
+            : Loc::getMessage('RB_AJAX_GENERIC'),
     ), JSON_UNESCAPED_UNICODE);
 }

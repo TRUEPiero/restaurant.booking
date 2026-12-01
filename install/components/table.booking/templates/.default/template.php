@@ -1,22 +1,27 @@
 <?php
-
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
 }
+\CJSCore::RegisterExt('restaurant_booking_vue', ['js' => '/local/js/restaurant.booking/vue.min.js']);
+\CJSCore::RegisterExt('restaurant_booking_konva', ['js' => '/local/js/restaurant.booking/konva.min.js']);
+\CJSCore::Init(['restaurant_booking_vue', 'restaurant_booking_konva']);
 
-\CJSCore::RegisterExt('restaurant_booking_vue', [
-    'js' => '/local/js/restaurant.booking/vue.min.js',
-]);
-
-\CJSCore::RegisterExt('restaurant_booking_konva', [
-    'js' => '/local/js/restaurant.booking/konva.min.js',
-]);
-
-\CJSCore::Init([
-    'restaurant_booking_vue',
-    'restaurant_booking_konva',
-]);
-
+$messageKeys = [
+    'TITLE', 'INTRO', 'CONTACTS', 'NAME', 'PHONE', 'GUESTS', 'DATE', 'TIME', 'SELECT_DATE',
+    'SELECT_TIME', 'PREVIOUS_MONTH', 'NEXT_MONTH', 'SCHEDULE', 'ALL_DAY', 'NEXT_DAY',
+    'TIME_STEP', 'NO_TABLE_DURATION', 'CHECKING', 'PLACE', 'HALL', 'NO_HALL', 'DURATION',
+    'ZOOM_IN', 'ZOOM_OUT', 'CENTER', 'CAPACITY', 'SELECTED_COUNT', 'COMMENT',
+    'COMMENT_HINT', 'SUBMIT', 'SUBMITTING', 'CLOSE', 'TABLES_LIST', 'TABLE_FREE',
+    'TABLE_BUSY', 'TABLE_SELECTED', 'TABLE_UNKNOWN', 'TABLE_CHECKING', 'CHOOSE_DATETIME',
+    'MAP_MISSING', 'MAP_ERROR', 'REQUEST_ERROR', 'NAME_ERROR', 'PHONE_ERROR',
+    'GUESTS_ERROR', 'DATE_ERROR', 'TIME_ERROR', 'AVAILABILITY_ERROR', 'SUCCESS_TABLE',
+    'SUCCESS_REQUEST', 'HOUR', 'MINUTE', 'NO_SLOTS', 'BOOKING_SUMMARY',
+    'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD',
+];
+$messages = [];
+foreach ($messageKeys as $key) {
+    $messages[$key] = (string)GetMessage('RB_' . $key);
+}
 $data = [
     'halls' => $arResult['HALLS'],
     'userName' => $arResult['USER_NAME'],
@@ -24,217 +29,164 @@ $data = [
     'bookingSettings' => $arResult['BOOKING_SETTINGS'],
     'endpoint' => $this->getComponent()->getPath() . '/ajax.php',
     'sessid' => bitrix_sessid(),
+    'messages' => $messages,
+    'locale' => LANGUAGE_ID,
+    'serverUtcOffsetMinutes' => (int)(date('Z') / 60),
 ];
-
-$config = htmlspecialcharsbx(json_encode(
-    $data,
-    JSON_UNESCAPED_UNICODE
-    | JSON_HEX_TAG
-    | JSON_HEX_AMP
-    | JSON_HEX_APOS
-    | JSON_HEX_QUOT
-));
-
+$config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT));
 ?>
-
-<div id="restaurant-booking" class="restaurant-booking" data-config="<?= $config ?>">
-    <template v-if="success && !error">
-        {{ successMessage }}
-    </template>
-
-    <template v-else>
-
-        <div>
-
-            <!-- Персональные данные -->
-
-            <label>
-                Ваше имя
-                <input type="text" v-model="userName" :disabled="submitting" required>
-            </label>
-
-            <label>
-                Телефон для связи
-                <input type="tel" v-model="userPhone" :disabled="submitting" required>
-            </label>
-
-            <label>
-                Количество гостей
-                <input type="number" v-model.number="guestsCount" :disabled="submitting" min="1" required>
-            </label>
-
-            <!-- Дата и время -->
-
-            <div class="booking-date-time">
-                <label>
-                    Дата
-                    <input type="date" v-model="bookingDate" :disabled="submitting" @change="loadAvailability" required>
-                </label>
-                <label>
-                    Время
-                    <input v-if="timeStep === 1" type="time" v-model="bookingTime" :disabled="submitting" @change="loadAvailability" required>
-                    <select v-else v-model="bookingTime" :disabled="submitting" @change="loadAvailability" required>
-                        <option value="">Выберите время</option>
-                        <option v-for="time in timeOptions" :key="time" :value="time">{{ time }}</option>
-                    </select>
-                </label>
-            </div>
-
-            <p>{{ workingHoursText }} Шаг выбора времени — {{ timeStep }} мин.</p>
-
-            <p v-if="!selected.length">Без выбранного стола продолжительность заявки — 2 часа.</p>
-
-            <p v-if="loadingAvailability">
-                Проверяем доступность столиков...
-            </p>
-
-            <!-- Выбор зала -->
-
-            <details v-if="halls.length" @toggle="onMapToggle">
-
-                <summary class="piero">
-                    Выбрать место
-                </summary>
-
-                <label>
-                    Зал
-
-                    <select v-model.number="hallId" :disabled="submitting" @change="changeHall">
-                        <option :value="0">Не выбирать зал</option>
-                        <option v-for="hall in halls" :key="hall.ID" :value="Number(hall.ID)">
-                            {{ hall.NAME }}
-                        </option>
-                    </select>
-                </label>
-
-                <div v-if="hallId" class="booking-duration">
-                    <p>Длительность при выборе стола:</p>
-                    <button v-for="minutes in durationOptions" :key="minutes" type="button"
-                        :aria-pressed="durationMinutes === minutes" :disabled="submitting"
-                        @click="changeDuration(minutes)">{{ durationLabel(minutes) }}</button>
+<section id="restaurant-booking" class="restaurant-booking" data-config="<?= $config ?>">
+    <header class="booking-header"><h2><?= htmlspecialcharsbx(GetMessage('RB_TITLE')) ?></h2><p><?= htmlspecialcharsbx(GetMessage('RB_INTRO')) ?></p></header>
+    <div v-if="notice.text" class="booking-notice" :class="'booking-notice--' + notice.type" :role="notice.type === 'error' ? 'alert' : 'status'">
+        <span class="booking-notice__icon" aria-hidden="true">{{ notice.type === 'error' ? '!' : '✓' }}</span>
+        <span>{{ notice.text }}</span>
+        <button type="button" class="booking-notice__close" :aria-label="t.CLOSE" @click="notice.text = ''">×</button>
+    </div>
+    <form v-if="!success" class="booking-form" novalidate @submit.prevent="submit">
+        <section class="booking-section"><h3>{{ t.CONTACTS }}</h3>
+            <div class="booking-grid booking-grid--three">
+                <div class="booking-field" :class="{'is-invalid': fieldErrors.name}">
+                    <label for="booking-name">{{ t.NAME }}</label>
+                    <input id="booking-name" v-model.trim="userName" type="text" autocomplete="name" maxlength="255"
+                        :disabled="submitting" :aria-invalid="Boolean(fieldErrors.name)" aria-describedby="booking-name-error"
+                        @blur="validateField('name')" @input="clearFieldError('name')">
+                    <small v-if="fieldErrors.name" id="booking-name-error" class="booking-field__error">{{ fieldErrors.name }}</small>
                 </div>
-
-                <!-- Карта зала Konva -->
-
-                <div v-if="hallId" class="booking-map-wrapper">
-
+                <div class="booking-field" :class="{'is-invalid': fieldErrors.phone}">
+                    <label for="booking-phone">{{ t.PHONE }}</label>
+                    <input id="booking-phone" v-model.trim="userPhone" type="tel" autocomplete="tel" inputmode="tel"
+                        :disabled="submitting" :aria-invalid="Boolean(fieldErrors.phone)" aria-describedby="booking-phone-error"
+                        @blur="validateField('phone')" @input="clearFieldError('phone')">
+                    <small v-if="fieldErrors.phone" id="booking-phone-error" class="booking-field__error">{{ fieldErrors.phone }}</small>
+                </div>
+                <div class="booking-field" :class="{'is-invalid': fieldErrors.guests}">
+                    <label for="booking-guests">{{ t.GUESTS }}</label>
+                    <input id="booking-guests" v-model.number="guestsCount" type="number" min="1" max="1000"
+                        :disabled="submitting" :aria-invalid="Boolean(fieldErrors.guests)" aria-describedby="booking-guests-error"
+                        @blur="validateField('guests')" @input="clearFieldError('guests')">
+                    <small v-if="fieldErrors.guests" id="booking-guests-error" class="booking-field__error">{{ fieldErrors.guests }}</small>
+                </div>
+            </div>
+        </section>
+        <section class="booking-section"><h3>{{ t.BOOKING_SUMMARY }}</h3>
+            <div class="booking-grid booking-grid--two">
+                <div class="booking-field" :class="{'is-invalid': fieldErrors.date}">
+                    <label id="booking-date-label">{{ t.DATE }}</label>
+                    <button type="button" class="booking-picker-trigger" :aria-expanded="calendarOpen.toString()"
+                        :aria-label="t.DATE + ': ' + (formattedDate || t.SELECT_DATE)" :aria-invalid="Boolean(fieldErrors.date)"
+                        aria-describedby="booking-date-error" :disabled="submitting" @click="calendarOpen = !calendarOpen; timeOpen = false">
+                        <span>{{ formattedDate || t.SELECT_DATE }}</span><span aria-hidden="true">▾</span>
+                    </button>
+                    <small v-if="fieldErrors.date" id="booking-date-error" class="booking-field__error">{{ fieldErrors.date }}</small>
+                    <div v-if="calendarOpen" class="booking-calendar">
+                        <div class="booking-calendar__head">
+                            <button type="button" :aria-label="t.PREVIOUS_MONTH" :disabled="!canGoPreviousMonth" @click="moveMonth(-1)">‹</button>
+                            <strong>{{ calendarMonthLabel }}</strong>
+                            <button type="button" :aria-label="t.NEXT_MONTH" @click="moveMonth(1)">›</button>
+                        </div>
+                        <div class="booking-calendar__grid">
+                            <span v-for="day in weekDayLabels" :key="day" class="booking-calendar__weekday">{{ day }}</span>
+                            <span v-for="blank in calendarOffset" :key="'blank-' + blank"></span>
+                            <button v-for="day in calendarDays" :key="day.key" type="button"
+                                :class="{'is-selected': bookingDate === day.key, 'is-today': day.today}"
+                                :disabled="!day.available" :aria-label="day.label" @click="selectDate(day.key)">{{ day.number }}</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="booking-field" :class="{'is-invalid': fieldErrors.time}">
+                    <label id="booking-time-label">{{ t.TIME }}</label>
+                    <button type="button" class="booking-picker-trigger" :aria-expanded="timeOpen.toString()"
+                        :aria-label="t.TIME + ': ' + (bookingTime || t.SELECT_TIME)" :aria-invalid="Boolean(fieldErrors.time)"
+                        aria-describedby="booking-time-error" :disabled="submitting || !bookingDate" @click="timeOpen = !timeOpen; calendarOpen = false">
+                        <span>{{ bookingTime || t.SELECT_TIME }}</span><span aria-hidden="true">▾</span>
+                    </button>
+                    <small v-if="fieldErrors.time" id="booking-time-error" class="booking-field__error">{{ fieldErrors.time }}</small>
+                    <div v-if="timeOpen" class="booking-time-list" role="group" :aria-label="t.TIME">
+                        <button v-for="slot in timeOptions" :key="slot.value" type="button" :disabled="!slot.available"
+                            :class="{'is-selected': bookingTime === slot.value}" @click="selectTime(slot.value)">{{ slot.value }}</button>
+                        <p v-if="!timeOptions.some(slot => slot.available)">{{ t.NO_SLOTS }}</p>
+                    </div>
+                </div>
+            </div>
+            <p class="booking-help">{{ workingHoursText }} {{ t.TIME_STEP.replace('%s', timeStep) }}</p>
+        </section>
+        <details v-if="halls.length" class="booking-place" @toggle="onMapToggle">
+            <summary><span>{{ t.PLACE }}</span><span class="booking-place__count">{{ selected.length ? t.SELECTED_COUNT.replace('%s', selected.length) : (hall ? hall.NAME : t.NO_HALL) }}</span></summary>
+            <div class="booking-place__body">
+                <div class="booking-field">
+                    <label for="booking-hall">{{ t.HALL }}</label>
+                    <select id="booking-hall" v-model.number="hallId" :disabled="submitting" @change="changeHall">
+                        <option :value="0">{{ t.NO_HALL }}</option>
+                        <option v-for="hall in halls" :key="hall.ID" :value="Number(hall.ID)">{{ hall.NAME }}</option>
+                    </select>
+                </div>
+                <div v-if="hallId" class="booking-duration">
+                    <span class="booking-duration__label">{{ t.DURATION }}</span>
+                    <div class="booking-duration__options" role="group" :aria-label="t.DURATION">
+                        <button v-for="minutes in durationOptions" :key="minutes" type="button"
+                            :aria-pressed="durationMinutes === minutes" :disabled="submitting"
+                            @click="changeDuration(minutes)">{{ durationLabel(minutes) }}</button>
+                    </div>
+                </div>
+                <p v-if="!selected.length" class="booking-help">{{ t.NO_TABLE_DURATION }}</p>
+                <p v-if="loadingAvailability" class="booking-help" role="status">{{ t.CHECKING }}</p>
+                <div v-if="hallId" class="booking-view-switch" role="group" :aria-label="t.PLACE">
+                    <button type="button" :aria-pressed="placeView === 'map'" @click="selectPlaceView('map')">{{ t.VIEW_MAP }}</button>
+                    <button type="button" :aria-pressed="placeView === 'list'" @click="selectPlaceView('list')">{{ t.VIEW_LIST }}</button>
+                </div>
+                <div v-if="hallId" v-show="placeView === 'map'" class="booking-map-wrapper">
+                    <div ref="mapContainer" class="booking-map"></div>
                     <div class="booking-map-controls">
-                        <button type="button" @click="zoomBy(1.2)" aria-label="Приблизить карту">+</button>
-                        <button type="button" @click="zoomBy(1 / 1.2)" aria-label="Отдалить карту">−</button>
-                        <button type="button" @click="centerMap" aria-label="Отцентровать карту" title="Отцентровать карту">
-                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
-                                <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
-                                <path d="M12 1v5m0 12v5M1 12h5m12 0h5" fill="none" stroke="currentColor" stroke-width="2"/>
-                            </svg>
+                        <button type="button" :aria-label="t.ZOOM_IN" @click="zoomBy(1.2)">+</button>
+                        <button type="button" :aria-label="t.ZOOM_OUT" @click="zoomBy(1 / 1.2)">−</button>
+                        <button type="button" :aria-label="t.CENTER" @click="centerMap">⌖</button>
+                    </div>
+                    <div v-if="focused" ref="tableDialog" class="booking-table-dialog" :style="tableDialogStyle"
+                        role="dialog" :aria-label="focused.NAME" @keydown.esc="closeTableDialog">
+                        <button type="button" class="booking-table-dialog__close" :aria-label="t.CLOSE" @click="closeTableDialog">×</button>
+                        <strong>{{ focused.NAME }}</strong>
+                        <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
+                        <span class="booking-table-dialog__status" :class="tableClass(focused)">{{ tableStatus(focused) }}</span>
+                        <div v-if="isBusy(focused)" class="booking-table-dialog__period">
+                            <small>{{ t.BUSY_PERIOD }}</small>
+                            <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                        </div>
+                    </div>
+                </div>
+                <p v-if="mapError && placeView === 'map'" class="booking-map-error" role="alert">{{ mapError }}</p>
+                <div v-if="hallId && placeView === 'list'" class="booking-table-list-wrapper">
+                    <div class="booking-table-list" role="group" :aria-label="t.TABLES_LIST">
+                        <button v-for="table in activeTables" :key="table.ID" type="button" :class="tableClass(table)"
+                            :aria-pressed="isSelected(table)" :disabled="submitting" @click="choose(table)">
+                            {{ table.NAME }} · {{ table.CAPACITY }} {{ seatLabel(table.CAPACITY) }} · {{ tableStatus(table) }}
+                            <span v-if="isBusy(table)" class="booking-table-list__period">
+                                <span v-for="(interval, index) in tableBusyIntervals(table)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                            </span>
                         </button>
                     </div>
-
-                    <div ref="mapContainer" class="booking-map"></div>
-
-                    <!-- Подсказка при наведении -->
-
-                    <div v-if="hoveredTable" class="booking-map-tooltip" :style="{
-                            left: tooltipX + 'px',
-                            top: tooltipY + 'px'
-                        }">
-                        <strong>
-                            {{ hoveredTable.NAME }}
-                        </strong>
-
-                        <div>
-                            Вместимость:
-                            {{ hoveredTable.CAPACITY }} мест
-                        </div>
-
-                        <div>
-                            {{ tableStatus(hoveredTable) }}
+                    <div v-if="focused" class="booking-list-info" role="status">
+                        <button type="button" class="booking-table-dialog__close" :aria-label="t.CLOSE" @click="closeTableDialog">×</button>
+                        <strong>{{ focused.NAME }}</strong>
+                        <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
+                        <span>{{ tableStatus(focused) }}</span>
+                        <div v-if="isBusy(focused)" class="booking-table-dialog__period">
+                            <small>{{ t.BUSY_PERIOD }}</small>
+                            <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
                         </div>
                     </div>
-
                 </div>
-
-                <p v-if="mapError" class="booking-map-error">
-                    {{ mapError }}
-                </p>
-
-                <!-- Легенда -->
-
-                <!-- <div class="booking-map-legend">
-                    <span class="legend-free">
-                        Свободен
-                    </span>
-
-                    <span class="legend-busy">
-                        Занят
-                    </span>
-
-                    <span class="legend-selected">
-                        Выбран
-                    </span>
-
-                    <span class="legend-unknown">
-                        Не проверен
-                    </span>
-                </div> -->
-
-                <!-- Информация о выбранном столике -->
-
-                <div v-if="focused" class="booking-table-info">
-
-                    <strong>{{ focused.NAME }}</strong>
-
-                    · {{ focused.CAPACITY }} мест ·
-
-                    {{ tableStatus(focused) }}
-
-                </div>
-
-                <!-- Доступный с клавиатуры список столиков -->
-
-                <!-- <div class="booking-table-list">
-
-                    <button v-for="table in activeTables" :key="table.ID" type="button" :class="tableClass(table)"
-                        :aria-pressed="isSelected(table)" :aria-disabled="
-                            !availabilityLoaded
-                            || loadingAvailability
-                            || submitting
-                            || isBusy(table)
-                        " @click="choose(table)">
-                        {{ table.NAME }}
-                        · {{ table.CAPACITY }} мест
-                        · {{ tableStatus(table) }}
-                    </button>
-
-                </div> -->
-
-                <p>
-                    Выбрано столиков: {{ selected.length }}
-                </p>
-
-            </details>
-
-            <!-- Комментарий -->
-
-            <label>
-                Комментарий
-
-                <textarea v-model="comment" :disabled="submitting" maxlength="2000"></textarea>
-            </label>
-
-            <p v-if="message" role="status">
-                {{ message }}
-            </p>
-
-            <!-- Бронирование -->
-
-            <button type="button" :disabled="!canSubmit" @click="submit">
-                {{ submitting
-                ? 'Бронирование...'
-                : 'Забронировать'
-                }}
-            </button>
-
+            </div>
+        </details>
+        <section class="booking-section">
+            <div class="booking-field">
+                <label for="booking-comment">{{ t.COMMENT }}</label>
+                <textarea id="booking-comment" v-model="comment" :disabled="submitting" maxlength="2000" rows="3"
+                    :placeholder="t.COMMENT_HINT"></textarea>
+            </div>
+        </section>
+        <div class="booking-actions">
+            <button type="submit" class="booking-submit" :disabled="submitting">{{ submitting ? t.SUBMITTING : t.SUBMIT }}</button>
+            <span v-if="submitHint" class="booking-help">{{ submitHint }}</span>
         </div>
-
-    </template>
-</div>
+    </form>
+</section>

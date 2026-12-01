@@ -3,12 +3,15 @@
 use Restaurant\Booking\HallService;
 use Bitrix\Main\UserTable;
 use Restaurant\Booking\BookingSettings;
+use Bitrix\Main\Localization\Loc;
 
 class TableBookingComponent extends CBitrixComponent {
     public function executeComponent() {
 
+        Loc::loadMessages(__FILE__);
+
         if (!\Bitrix\Main\Loader::includeModule('restaurant.booking')) {
-            ShowError('Модуль бронирования недоступен.');
+            ShowError(GetMessage('RB_MODULE_UNAVAILABLE'));
             return;
         }
         $this->arResult['HALLS'] = array_values(array_filter(HallService::getWithTables(), function ($hall) {
