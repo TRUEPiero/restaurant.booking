@@ -37,6 +37,9 @@ class ReservationRepositoryTable extends Entity\DataManager
                 array('=this.USER_ID' => 'ref.ID')
             ),
             new Entity\IntegerField('HALL_ID'),
+            new Entity\StringField('CONTACT_NAME'),
+            new Entity\StringField('CONTACT_PHONE'),
+            new Entity\IntegerField('GUEST_COUNT'),
             new Entity\ReferenceField(
                 'HALL',
                 HallRepositoryTable::class,

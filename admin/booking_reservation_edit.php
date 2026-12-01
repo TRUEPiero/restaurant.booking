@@ -62,42 +62,36 @@ $allowed = ReservationService::getAllowedTransitions(
 
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
-    && (isset($_POST['save']) || isset($_POST['apply']))
+    && (isset($_POST['save']) || isset($_POST['apply']) || isset($_POST['assign']))
 ) {
     try {
         if (!check_bitrix_sessid()) {
             throw new \RuntimeException('Сессия истекла');
         }
 
-        $status = (int)($_POST['STATUS'] ?? 0);
-
-        if (!array_key_exists($status, $statuses)) {
-            throw new \RuntimeException('Неизвестный статус');
-        }
-
-        if ($status !== $currentStatus) {
-
-            if (!in_array($status, $allowed, true)) {
-                throw new \RuntimeException(
-                    'Недопустимый переход статуса'
-                );
-            }
-
-            $result = ReservationRepositoryTable::update(
+        if (isset($_POST['assign'])) {
+            ReservationService::assignTables(
                 $ID,
-                [
-                    'STATUS' => $status,
-                ]
+                $_POST['ASSIGN_HALL_ID'] ?? 0,
+                $_POST['ASSIGN_TABLE_IDS'] ?? []
             );
-
-            if (!$result->isSuccess()) {
-                throw new \RuntimeException(
-                    implode('; ', $result->getErrorMessages())
-                );
+        } else {
+            $status = (int)($_POST['STATUS'] ?? $currentStatus);
+            if (!array_key_exists($status, $statuses)) {
+                throw new \RuntimeException('Неизвестный статус');
+            }
+            if ($status !== $currentStatus) {
+                if (!in_array($status, $allowed, true)) {
+                    throw new \RuntimeException('Недопустимый переход статуса');
+                }
+                $result = ReservationRepositoryTable::update($ID, ['STATUS' => $status]);
+                if (!$result->isSuccess()) {
+                    throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+                }
             }
         }
 
-        if (isset($_POST['apply'])) {
+        if (isset($_POST['apply']) || isset($_POST['assign'])) {
             LocalRedirect(
                 'booking_reservation_edit.php?ID=' . $ID
                 . '&mess=ok&lang=' . LANGUAGE_ID
@@ -124,9 +118,9 @@ if (
 // ******************************************************************** //
 
 // Зал
-$hall = HallRepositoryTable::getById(
-    $data['HALL_ID']
-)->fetch();
+$hall = $data['HALL_ID']
+    ? HallRepositoryTable::getById((int)$data['HALL_ID'])->fetch()
+    : null;
 
 
 // Столики
@@ -159,13 +153,43 @@ if (!empty($tableIds)) {
 
 
 // Пользователь
-$userRow = CUser::GetByID($data['USER_ID'])->Fetch();
+$userRow = $data['USER_ID'] ? CUser::GetByID((int)$data['USER_ID'])->Fetch() : null;
 
 $userName = $userRow
     ? $userRow['LOGIN'] . ' ('
         . trim($userRow['NAME'] . ' ' . $userRow['LAST_NAME'])
         . ')'
-    : '#' . $data['USER_ID'];
+    : 'Гость';
+$contactName = $data['CONTACT_NAME']
+    ?: ($userRow ? trim($userRow['NAME'] . ' ' . $userRow['LAST_NAME']) ?: $userRow['LOGIN'] : '');
+$contactPhone = $data['CONTACT_PHONE'] ?: ($userRow['PERSONAL_PHONE'] ?? '');
+
+$activeHalls = [];
+$hallRows = HallRepositoryTable::getList([
+    'select' => ['ID', 'NAME'],
+    'filter' => ['=ACTIVE' => 'Y'],
+    'order' => ['NAME' => 'ASC'],
+]);
+while ($activeHall = $hallRows->fetch()) {
+    $activeHalls[(int)$activeHall['ID']] = $activeHall;
+}
+$tablesByHall = [];
+if ($activeHalls) {
+    $tableRows = TableRepositoryTable::getList([
+        'select' => ['ID', 'NAME', 'HALL_ID', 'CAPACITY'],
+        'filter' => ['=ACTIVE' => 'Y', '@HALL_ID' => array_keys($activeHalls)],
+        'order' => ['NAME' => 'ASC'],
+    ]);
+    while ($table = $tableRows->fetch()) {
+        $tablesByHall[(int)$table['HALL_ID']][] = $table;
+    }
+}
+$assignmentHallId = (int)($_POST['ASSIGN_HALL_ID'] ?? $data['HALL_ID'] ?? 0);
+$assignmentTableIds = array_map('intval', (array)($_POST['ASSIGN_TABLE_IDS'] ?? []));
+$canAssign = !$tableIds && in_array($currentStatus, [
+    ReservationRepositoryTable::STATUS_NEW,
+    ReservationRepositoryTable::STATUS_APPROVED,
+], true);
 
 
 // Доступные статусы
@@ -255,20 +279,30 @@ if ($message) {
     <tr>
         <td>Пользователь:</td>
         <td>
+            <?php if ($userRow): ?>
             <a href="/bitrix/admin/user_edit.php?lang=<?= LANGUAGE_ID ?>&ID=<?= (int)$data['USER_ID'] ?>">
                 <?= htmlspecialcharsbx($userName) ?>
             </a>
+            <?php else: ?>
+                Гость
+            <?php endif; ?>
         </td>
     </tr>
+
+    <tr><td>Имя гостя:</td><td><?= htmlspecialcharsbx($contactName ?: 'Не указано') ?></td></tr>
+    <tr><td>Телефон:</td><td><?= htmlspecialcharsbx($contactPhone ?: 'Не указано') ?></td></tr>
+    <tr><td>Количество гостей:</td><td><?= htmlspecialcharsbx($data['GUEST_COUNT'] ?: 'Не указано') ?></td></tr>
 
     <tr>
         <td>Зал:</td>
         <td>
+            <?php if ($hall): ?>
             <a href="booking_hall_edit.php?lang=<?= LANGUAGE_ID ?>&ID=<?= (int)$data['HALL_ID'] ?>">
-                <?= htmlspecialcharsbx(
-                    $hall['NAME'] ?? '#' . $data['HALL_ID']
-                ) ?>
+                <?= htmlspecialcharsbx($hall['NAME']) ?>
             </a>
+            <?php else: ?>
+                Не выбран
+            <?php endif; ?>
         </td>
     </tr>
 
@@ -296,6 +330,34 @@ if ($message) {
             <?php endif; ?>
         </td>
     </tr>
+
+    <?php if ($canAssign && $activeHalls): ?>
+    <tr>
+        <td>Назначить место (необязательно):</td>
+        <td>
+            <select name="ASSIGN_HALL_ID" id="assignment-hall">
+                <option value="0">Выберите зал</option>
+                <?php foreach ($activeHalls as $hallId => $activeHall): ?>
+                    <option value="<?= $hallId ?>" <?= $assignmentHallId === $hallId ? 'selected' : '' ?>>
+                        <?= htmlspecialcharsbx($activeHall['NAME']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <?php foreach ($activeHalls as $hallId => $activeHall): ?>
+                <div class="assignment-tables" data-hall-id="<?= $hallId ?>">
+                    <?php foreach ($tablesByHall[$hallId] ?? [] as $table): ?>
+                        <label>
+                            <input type="checkbox" name="ASSIGN_TABLE_IDS[]" value="<?= (int)$table['ID'] ?>"
+                                <?= in_array((int)$table['ID'], $assignmentTableIds, true) ? 'checked' : '' ?>>
+                            <?= htmlspecialcharsbx($table['NAME']) ?> · <?= (int)$table['CAPACITY'] ?> мест
+                        </label><br>
+                    <?php endforeach; ?>
+                </div>
+            <?php endforeach; ?>
+            <button type="submit" name="assign" value="Y">Назначить выбранные столы</button>
+        </td>
+    </tr>
+    <?php endif; ?>
 
     <tr>
         <td>Начало бронирования:</td>
@@ -376,6 +438,23 @@ if ($message) {
     ?>
 
 </form>
+
+<script>
+    const assignmentHall = document.getElementById('assignment-hall');
+    if (assignmentHall) {
+        const updateAssignmentTables = () => {
+            document.querySelectorAll('.assignment-tables').forEach(group => {
+                const visible = group.dataset.hallId === assignmentHall.value;
+                group.hidden = !visible;
+                if (!visible) {
+                    group.querySelectorAll('input').forEach(input => { input.checked = false; });
+                }
+            });
+        };
+        assignmentHall.addEventListener('change', updateAssignmentTables);
+        updateAssignmentTables();
+    }
+</script>
 
 <?php
 

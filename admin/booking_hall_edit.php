@@ -312,8 +312,12 @@ if ($message) {
                 hidden
             ><?= htmlspecialcharsbx($data['MAP']) ?></textarea>
 
-            <div id="restaurant-editor" class="hall-editor" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>">
+            <div id="restaurant-editor" class="hall-editor" :class="{'hall-editor--palette-collapsed': paletteCollapsed, 'hall-editor--settings-collapsed': settingsCollapsed}" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>">
                 <div class="hall-editor__palette">
+                    <button type="button" class="hall-editor__panel-toggle" :aria-expanded="String(!paletteCollapsed)" aria-controls="hall-editor-palette-content" @click="paletteCollapsed = !paletteCollapsed" :title="paletteCollapsed ? 'Развернуть элементы' : 'Свернуть элементы'">
+                        <span v-show="!paletteCollapsed">Элементы</span><span aria-hidden="true">{{ paletteCollapsed ? '›' : '‹' }}</span>
+                    </button>
+                    <div v-show="!paletteCollapsed" id="hall-editor-palette-content" class="hall-editor__panel-content">
                     <h3>Столы</h3>
                     <button type="button" @click="addElement('table')">Стол</button>
 
@@ -333,6 +337,7 @@ if ($message) {
                     <button type="button" @click="addElement('door')">Дверь</button>
                     <button type="button" @click="addElement('window')">Окно</button>
                     <button type="button" @click="addElement('label')">Надпись</button>
+                    </div>
                 </div>
 
                 <div class="hall-editor__canvas">
@@ -350,6 +355,10 @@ if ($message) {
                 </div>
 
                 <div class="hall-editor__settings">
+                    <button type="button" class="hall-editor__panel-toggle" :aria-expanded="String(!settingsCollapsed)" aria-controls="hall-editor-settings-content" @click="settingsCollapsed = !settingsCollapsed" :title="settingsCollapsed ? 'Развернуть настройки' : 'Свернуть настройки'">
+                        <span v-show="!settingsCollapsed">Настройки</span><span aria-hidden="true">{{ settingsCollapsed ? '‹' : '›' }}</span>
+                    </button>
+                    <div v-show="!settingsCollapsed" id="hall-editor-settings-content" class="hall-editor__panel-content">
                     <div v-show="!selected" class="hall-editor__background-settings">
                         <h3>Фон зала</h3>
                         <label>Тип фона
@@ -401,6 +410,7 @@ if ($message) {
                     <p v-if="drawingRoom">Кликайте по углам зала. Удерживайте Ctrl для углов с шагом 45°. Двойной клик или кнопка завершит контур.</p>
                     <p v-if="error" class="hall-editor__error" role="alert">{{ error }}</p>
                     <p>Колесо мыши — масштаб. Выделите объект для изменения размера и поворота.</p>
+                    </div>
                 </div>
             </div>
         </td>
@@ -436,22 +446,6 @@ if ($message) {
         form.submit();
     }
 </script>
-
-<style>
-    #restaurant-editor {
-        display: flex;
-    }
-
-    .editor-action-bar {
-        display: flex;
-        flex-direction: column;
-    }
-
-    #canvas {
-        width: 100%;
-        height: 700px;
-    }
-</style>
 
 <?php
 

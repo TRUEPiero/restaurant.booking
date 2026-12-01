@@ -11,7 +11,9 @@ use Restaurant\Booking\Repo\TableRepositoryTable;
 
 class ReservationService
 {
-    const DURATION_SECONDS = 7200;
+    const DEFAULT_DURATION_MINUTES = 120;
+    const MIN_DURATION_MINUTES = 30;
+    const MAX_DURATION_MINUTES = 300;
     const MAX_TABLES = 50;
     const MAX_COMMENT_LENGTH = 8000;
     const LOCK_TIMEOUT = 5;
@@ -54,11 +56,48 @@ class ReservationService
     }
 
     private static function getEnd(
-        \DateTimeImmutable $start
+        \DateTimeImmutable $start,
+        int $durationMinutes
     ): \DateTimeImmutable {
         return $start->setTimestamp(
-            $start->getTimestamp() + self::DURATION_SECONDS
+            $start->getTimestamp() + $durationMinutes * 60
         );
+    }
+
+    private static function validateDuration($durationMinutes): int
+    {
+        if (!is_scalar($durationMinutes) || !ctype_digit((string)$durationMinutes)) {
+            throw new \InvalidArgumentException('Выберите длительность брони.');
+        }
+        $duration = (int)$durationMinutes;
+        if ($duration < self::MIN_DURATION_MINUTES
+            || $duration > self::MAX_DURATION_MINUTES
+            || $duration % self::MIN_DURATION_MINUTES !== 0) {
+            throw new \InvalidArgumentException('Недопустимая длительность брони.');
+        }
+        return $duration;
+    }
+
+    private static function validateContact($name, $phone, $guestCount): array
+    {
+        if (!is_string($name) || !is_string($phone)) {
+            throw new \InvalidArgumentException('Укажите имя и телефон.');
+        }
+        $name = trim((string)$name);
+        $phone = trim((string)$phone);
+        $digits = preg_replace('/\D+/', '', $phone);
+        if ($name === '' || strlen($name) > 255) {
+            throw new \InvalidArgumentException('Укажите имя до 255 символов.');
+        }
+        if (strlen($phone) > 50 || !preg_match('/^\+?[0-9()\s-]+$/', $phone)
+            || strlen($digits) < 10 || strlen($digits) > 15) {
+            throw new \InvalidArgumentException('Укажите корректный номер телефона.');
+        }
+        if (!is_scalar($guestCount) || !ctype_digit((string)$guestCount)
+            || (int)$guestCount < 1 || (int)$guestCount > 1000) {
+            throw new \InvalidArgumentException('Укажите количество гостей.');
+        }
+        return [$name, $phone, (int)$guestCount];
     }
 
     /**
@@ -66,10 +105,18 @@ class ReservationService
      */
     public static function busyTableIds(
         $hallId,
-        \DateTimeImmutable $start
+        \DateTimeImmutable $start,
+        $durationMinutes = self::DEFAULT_DURATION_MINUTES
     ): array {
-        $end = self::getEnd($start);
+        $end = self::getEnd($start, self::validateDuration($durationMinutes));
+        return self::busyTableIdsForInterval((int)$hallId, $start, $end);
+    }
 
+    private static function busyTableIdsForInterval(
+        int $hallId,
+        \DateTimeImmutable $start,
+        \DateTimeImmutable $end
+    ): array {
         $result = ReservationTableRepositoryTable::getList([
             'select' => [
                 'TABLE_ID',
@@ -109,7 +156,6 @@ class ReservationService
     {
         if (
             !is_array($tableIds)
-            || empty($tableIds)
             || count($tableIds) > self::MAX_TABLES
         ) {
             throw new \InvalidArgumentException(
@@ -204,127 +250,156 @@ class ReservationService
         $hallId,
         $tableIds,
         $startValue,
+        $durationMinutes,
+        $name,
+        $phone,
+        $guestCount,
         $comment
     ): int {
         $userId = (int)$userId;
         $hallId = (int)$hallId;
-
-        if ($userId <= 0) {
-            throw new \DomainException(
-                'Для бронирования необходимо авторизоваться.'
-            );
-        }
-
-        if ($hallId <= 0) {
-            throw new \InvalidArgumentException(
-                'Выберите зал.'
-            );
-        }
-
         $ids = self::normalizeTableIds($tableIds);
+        if ($hallId < 0 || ($ids && $hallId === 0)) {
+            throw new \InvalidArgumentException('Выберите зал для выбранных столиков.');
+        }
 
         $start = self::parseStart($startValue);
-        $end = self::getEnd($start);
-
+        $duration = $ids
+            ? self::validateDuration($durationMinutes)
+            : self::DEFAULT_DURATION_MINUTES;
+        $end = self::getEnd($start, $duration);
+        [$name, $phone, $guestCount] = self::validateContact($name, $phone, $guestCount);
+        if ($comment !== null && !is_string($comment)) {
+            throw new \InvalidArgumentException('Некорректный комментарий.');
+        }
         $comment = trim((string)$comment);
-
         if (strlen($comment) > self::MAX_COMMENT_LENGTH) {
-            throw new \InvalidArgumentException(
-                'Комментарий слишком длинный.'
-            );
+            throw new \InvalidArgumentException('Комментарий слишком длинный.');
         }
 
         $connection = Application::getConnection();
-
-        // Блокировка создания бронирований в рамках зала.
-        $lockName = 'restaurant_booking_hall_' . $hallId;
-
-        if (!$connection->lock($lockName, self::LOCK_TIMEOUT)) {
-            throw new \DomainException(
-                'В данный момент выполняется бронирование. '
-                . 'Попробуйте ещё раз.'
-            );
+        $lockName = $ids ? 'restaurant_booking_hall_' . $hallId : null;
+        if ($lockName && !$connection->lock($lockName, self::LOCK_TIMEOUT)) {
+            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
         }
 
         try {
             $connection->startTransaction();
-
             try {
-                // Проверяем, что время не истекло,
-                // пока ожидали получения блокировки.
                 if ($start->getTimestamp() <= time()) {
-                    throw new \InvalidArgumentException(
-                        'Время брони должно быть в будущем.'
-                    );
+                    throw new \InvalidArgumentException('Время брони должно быть в будущем.');
                 }
-
-                // Проверяем зал и столики после блокировки.
-                self::validateHall($hallId);
-                self::validateTables($hallId, $ids);
-
-                // Проверяем пересечения с существующими бронями.
-                $busyIds = self::busyTableIds(
-                    $hallId,
-                    $start
-                );
-
-                if (array_intersect($ids, $busyIds)) {
-                    throw new \DomainException(
-                        'Выбранный столик уже занят на это время.'
-                    );
+                if ($hallId > 0) {
+                    self::validateHall($hallId);
                 }
-
-                // Создаём бронирование.
-                $result = ReservationRepositoryTable::add([
-                    'USER_ID' => $userId,
-                    'HALL_ID' => $hallId,
-
-                    'START_AT' =>
-                        self::toBitrixDateTime($start),
-
-                    'END_AT' =>
-                        self::toBitrixDateTime($end),
-
-                    'STATUS' =>
-                        ReservationRepositoryTable::STATUS_NEW,
-
-                    'COMMENT_TEXT' => $comment,
-
-                    'CREATED_AT' => new BitrixDateTime(),
-                ]);
-
-                if (!$result->isSuccess()) {
-                    throw new \RuntimeException(
-                        implode('; ', $result->getErrorMessages())
-                    );
-                }
-
-                $reservationId = (int)$result->getId();
-
-                // Создаём связи бронирования со столиками.
-                foreach ($ids as $tableId) {
-                    $result = ReservationTableRepositoryTable::add([
-                        'RESERVATION_ID' => $reservationId,
-                        'TABLE_ID' => $tableId,
-                    ]);
-
-                    if (!$result->isSuccess()) {
-                        throw new \RuntimeException(
-                            implode('; ', $result->getErrorMessages())
-                        );
+                if ($ids) {
+                    self::validateTables($hallId, $ids);
+                    $busyIds = self::busyTableIdsForInterval($hallId, $start, $end);
+                    if (array_intersect($ids, $busyIds)) {
+                        throw new \DomainException('Выбранный столик уже занят на это время.');
                     }
                 }
 
+                $result = ReservationRepositoryTable::add([
+                    'USER_ID' => $userId > 0 ? $userId : null,
+                    'HALL_ID' => $hallId > 0 ? $hallId : null,
+                    'CONTACT_NAME' => $name,
+                    'CONTACT_PHONE' => $phone,
+                    'GUEST_COUNT' => $guestCount,
+                    'START_AT' => self::toBitrixDateTime($start),
+                    'END_AT' => self::toBitrixDateTime($end),
+                    'STATUS' => ReservationRepositoryTable::STATUS_NEW,
+                    'COMMENT_TEXT' => $comment,
+                    'CREATED_AT' => new BitrixDateTime(),
+                ]);
+                if (!$result->isSuccess()) {
+                    throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+                }
+
+                $reservationId = (int)$result->getId();
+                self::addTableLinks($reservationId, $ids);
                 $connection->commitTransaction();
-
                 return $reservationId;
-
             } catch (\Throwable $error) {
                 $connection->rollbackTransaction();
-
                 throw $error;
             }
+        } finally {
+            if ($lockName) {
+                $connection->unlock($lockName);
+            }
+        }
+    }
 
+    private static function addTableLinks(int $reservationId, array $tableIds): void
+    {
+        foreach ($tableIds as $tableId) {
+            $result = ReservationTableRepositoryTable::add([
+                'RESERVATION_ID' => $reservationId,
+                'TABLE_ID' => $tableId,
+            ]);
+            if (!$result->isSuccess()) {
+                throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+            }
+        }
+    }
+
+    public static function assignTables($reservationId, $hallId, $tableIds): void
+    {
+        $reservationId = (int)$reservationId;
+        $hallId = (int)$hallId;
+        $ids = self::normalizeTableIds($tableIds);
+        if ($reservationId <= 0 || $hallId <= 0 || !$ids) {
+            throw new \InvalidArgumentException('Выберите зал и столики.');
+        }
+
+        $connection = Application::getConnection();
+        $lockName = 'restaurant_booking_hall_' . $hallId;
+        if (!$connection->lock($lockName, self::LOCK_TIMEOUT)) {
+            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
+        }
+
+        try {
+            $connection->startTransaction();
+            try {
+                $reservation = ReservationRepositoryTable::getList([
+                    'select' => ['ID', 'STATUS', 'START_AT', 'END_AT'],
+                    'filter' => ['=ID' => $reservationId],
+                    'limit' => 1,
+                ])->fetch();
+                if (!$reservation || !in_array((int)$reservation['STATUS'], [
+                    ReservationRepositoryTable::STATUS_NEW,
+                    ReservationRepositoryTable::STATUS_APPROVED,
+                ], true)) {
+                    throw new \InvalidArgumentException('Заявка недоступна для назначения столиков.');
+                }
+                $existing = ReservationTableRepositoryTable::getList([
+                    'select' => ['TABLE_ID'],
+                    'filter' => ['=RESERVATION_ID' => $reservationId],
+                    'limit' => 1,
+                ])->fetch();
+                if ($existing) {
+                    throw new \InvalidArgumentException('Столики уже назначены этой брони.');
+                }
+
+                self::validateHall($hallId);
+                self::validateTables($hallId, $ids);
+                $start = (new \DateTimeImmutable())->setTimestamp($reservation['START_AT']->getTimestamp());
+                $end = (new \DateTimeImmutable())->setTimestamp($reservation['END_AT']->getTimestamp());
+                if (array_intersect($ids, self::busyTableIdsForInterval($hallId, $start, $end))) {
+                    throw new \DomainException('Выбранный столик уже занят на это время.');
+                }
+
+                $result = ReservationRepositoryTable::update($reservationId, ['HALL_ID' => $hallId]);
+                if (!$result->isSuccess()) {
+                    throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+                }
+                self::addTableLinks($reservationId, $ids);
+                $connection->commitTransaction();
+            } catch (\Throwable $error) {
+                $connection->rollbackTransaction();
+                throw $error;
+            }
         } finally {
             $connection->unlock($lockName);
         }

@@ -1,325 +1,166 @@
 <?php
-require_once $_SERVER["DOCUMENT_ROOT"] . "/bitrix/modules/main/include/prolog_admin_before.php"; // первый общий пролог
 
-// подключим языковой файл
-IncludeModuleLangFile(__FILE__);
-CModule::IncludeModule("restaurant.booking");
+use Bitrix\Main\Loader;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
+use Restaurant\Booking\ReservationService;
+use Restaurant\Booking\ReservationTableService;
 
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
+IncludeModuleLangFile(__FILE__);
 
-if (!$USER->IsAdmin()) {
-    $APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+    $APPLICATION->AuthForm('Доступ запрещён');
 }
 
-$canEdit = false;
-$canDelete = false;
-
-if ($USER->isAdmin())
-{
-    $canEdit = $canDelete = true;
+$APPLICATION->SetTitle('Бронирования');
+$tableId = 'booking_reservation';
+$sorting = new CAdminSorting($tableId, 'ID', 'desc');
+$list = new CAdminList($tableId, $sorting);
+$list->InitFilter(['find_id', 'find_name']);
+$findId = (string)($find_id ?? '');
+$findName = (string)($find_name ?? '');
+$filter = [];
+if ($findId !== '') {
+    $filter['=ID'] = (int)$findId;
+}
+if ($findName !== '') {
+    $filter['%CONTACT_NAME'] = trim($findName);
 }
 
-global $APPLICATION, $USER, $USER_FIELD_MANAGER;
-$sTableID = 'booking_reservation'; // ID таблицы
-$oSort = new CAdminSorting($sTableID, "ID", "desc"); // объект сортировки
-$lAdmin = new CAdminList($sTableID, $oSort); // основной объект списка
-$APPLICATION->SetTitle('Reservations');
-$arFilter = [];
-$arSelect = [
-    'ID', 
-    'USER_EMAIL' => 'USER.EMAIL',
-    'START_AT',
-    'END_AT',
-    'STATUS',
-    'COMMENT' => 'COMMENT_TEXT',
-    'CREATED_AT',
-];
-
-// ******************************************************************** //
-//                           ФИЛЬТР                                     //
-// ******************************************************************** //
-
-function CheckFilter()
-{
-    global $FilterArr, $lAdmin;
-    foreach ($FilterArr as $f) {
-        global $$f;
-    }
-
-    return count($lAdmin->arFilterErrors) == 0;
-}
-
-$FilterArr = array(
-    "find_id",
-    "find_name",
-);
-
-$lAdmin->InitFilter($FilterArr);
-
-// если все значения фильтра корректны, обработаем его
-if (CheckFilter()) {
-    ($find_id == "") ?: $arFilter['ID'] = $find_id;
-    ($find_name == "") ?: $arFilter['NAME'] = "%" . $find_name . "%";
-}
-
-function getReservationTables(int $reservationID) {
-    // Получаем связи бронирований со столиками
-    $tablesByReservation = [];
-
-    $reservationTables = ReservationTableRepositoryTable::getList([
-        'select' => [
-            'TABLE_ID',
-            'TABLE_NAME' => 'TABLE.NAME'
-        ],
-        'filter' => [
-            'RESERVATION_ID' => $reservationID
-        ]
-    ]);
-
-    while ($link = $reservationTables->fetch()) {
-        $tablesByReservation[] = $link;
-    }
-
-    return $tablesByReservation;
-}
-
-
-
-// ******************************************************************** //
-//                ОБРАБОТКА ДЕЙСТВИЙ НАД ЭЛЕМЕНТАМИ СПИСКА              //
-// ******************************************************************** //
-
-// сохранение отредактированных элементов
-if ($lAdmin->EditAction() && $USER->IsAdmin()) {
-    // пройдем по списку переданных элементов
-    foreach ($FIELDS as $ID => $arFields) {
-        if (!$lAdmin->IsUpdated($ID)) {
-            continue;
-        }
-
-        // сохраним изменения каждого элемента
-        $ID = IntVal($ID);
-        if (($rsData = ReservationRepositoryTable::getById($ID)) && ($arData = $rsData->Fetch())) {
-            foreach ($arFields as $key => $value) {
-                $arData[$key] = $value;
-            }
-
-            // $arData['TYPE'] = intval($arData['TYPE']);
-            // $arData['STATUS'] = intval($arData['STATUS']);
-            // $arData['TRIAL_START'] = $arData['TRIAL_START'] ? new DateTime($arData['TRIAL_START']) : NULL;
-            // $arData['SHOWROOM_START'] = $arData['SHOWROOM_START'] ? new DateTime($arData['SHOWROOM_START']) : NULL;
-            // $arData['SHOWROOM_START'] = $arData['SHOWROOM_START'] ? new DateTime($arData['SHOWROOM_START']) : NULL;
-
-            $result = ReservationRepositoryTable::Update($ID, $arData);
-            if (!$result->isSuccess()) {
-                AddMessage2Log(var_export($result->getErrorMessages()));
-                $lAdmin->AddGroupError($result->getErrorMessages());
-            }
-        } else {
-            $lAdmin->AddGroupError("Record with ID =" . $ID . " not found");
-        }
-
-    }
-}
-
-// обработка одиночных и групповых действий
-if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
-    // Если выбрано "Для всех элементов"
+if (($actionIds = $list->GroupAction()) && check_bitrix_sessid()) {
     if (($_REQUEST['action_target'] ?? '') === 'selected') {
-        $rsData = ReservationRepositoryTable::getList([
+        $all = ReservationRepositoryTable::getList([
             'select' => ['ID'],
-            'filter' => $arFilter,
+            'filter' => $filter,
         ]);
-
-        while ($arRes = $rsData->Fetch()) {
-            $arID[] = $arRes['ID'];
+        while ($item = $all->fetch()) {
+            $actionIds[] = $item['ID'];
         }
     }
-
-    // Обработка одиночных и групповых действий
-    foreach (array_unique($arID) as $ID) {
-        $ID = (int)$ID;
-
-        if ($ID <= 0) {
+    foreach (array_unique($actionIds) as $id) {
+        if (($_REQUEST['action'] ?? '') !== 'delete' || (int)$id <= 0) {
             continue;
         }
-
-        switch ($_REQUEST['action']) {
-            case "delete":
-                @set_time_limit(0);
-
-                $result = ReservationRepositoryTable::delete($ID);
-                if (!$result->isSuccess()) {
-                    $lAdmin->AddGroupError(
-                        implode('; ', $result->getErrorMessages()),
-                        $ID
-                    );
-                }
-
-                break;
+        ReservationTableService::deleteByReservationId((int)$id);
+        $deleteResult = ReservationRepositoryTable::delete((int)$id);
+        if (!$deleteResult->isSuccess()) {
+            $list->AddGroupError(implode('; ', $deleteResult->getErrorMessages()), (int)$id);
         }
     }
 }
 
-function headtags($row)
-{
-    global $arHeaders;
-    foreach ($row as $key => $value) {
-        //if($key !== 'PRICE_GUI_ADD')
-        $arHeaders[] = array(
-            'id' => $key,
-            'content' => $key,
-            'sort' => $key,
-            'default' => true,
-        );
+$list->AddHeaders([
+    ['id' => 'ID', 'content' => 'ID', 'sort' => 'ID', 'default' => true],
+    ['id' => 'CONTACT_NAME', 'content' => 'Имя', 'default' => true],
+    ['id' => 'CONTACT_PHONE', 'content' => 'Телефон', 'default' => true],
+    ['id' => 'GUEST_COUNT', 'content' => 'Гостей', 'default' => true],
+    ['id' => 'START_AT', 'content' => 'Начало', 'sort' => 'START_AT', 'default' => true],
+    ['id' => 'END_AT', 'content' => 'Окончание', 'default' => true],
+    ['id' => 'HALL', 'content' => 'Зал', 'default' => true],
+    ['id' => 'TABLES', 'content' => 'Столы', 'default' => true],
+    ['id' => 'USER', 'content' => 'Пользователь', 'default' => true],
+    ['id' => 'STATUS', 'content' => 'Статус', 'default' => true],
+]);
 
-        $arHeaders[] = [
-            'id' => 'TABLES',
-            'content' => 'TABLES',
-            'sort' => false,
-            'default' => true,
-        ];
+$orderField = in_array($by, ['ID', 'START_AT'], true) ? $by : 'ID';
+$orderDirection = strtolower((string)$order) === 'asc' ? 'ASC' : 'DESC';
+$rows = ReservationRepositoryTable::getList([
+    'select' => [
+        'ID', 'USER_ID', 'HALL_ID', 'CONTACT_NAME', 'CONTACT_PHONE', 'GUEST_COUNT',
+        'START_AT', 'END_AT', 'STATUS',
+        'USER_LOGIN' => 'USER.LOGIN',
+        'USER_NAME' => 'USER.NAME',
+        'USER_LAST_NAME' => 'USER.LAST_NAME',
+        'USER_PHONE' => 'USER.PERSONAL_PHONE',
+        'HALL_NAME' => 'HALL.NAME',
+    ],
+    'filter' => $filter,
+    'order' => [$orderField => $orderDirection],
+]);
+$result = new CAdminResult($rows, $tableId);
+$result->NavStart();
+$list->NavText($result->GetNavPrint('Бронирования'));
+
+$reservations = [];
+while ($item = $result->NavNext(true)) {
+    $reservations[] = $item;
+}
+
+$tablesByReservation = [];
+if ($reservations) {
+    $links = ReservationTableRepositoryTable::getList([
+        'select' => ['RESERVATION_ID', 'TABLE_ID', 'TABLE_NAME' => 'TABLE.NAME'],
+        'filter' => ['@RESERVATION_ID' => array_column($reservations, 'ID')],
+        'order' => ['TABLE_ID' => 'ASC'],
+    ]);
+    while ($link = $links->fetch()) {
+        $tablesByReservation[(int)$link['RESERVATION_ID']][] = $link;
     }
 }
 
-if ($by && $order) {
-    $sorting = true;
+$statuses = ReservationService::getStatuses();
+foreach ($reservations as $item) {
+    $id = (int)$item['ID'];
+    $row = $list->AddRow($id, $item);
+    $profileName = trim((string)$item['USER_NAME'] . ' ' . (string)$item['USER_LAST_NAME']);
+    $name = $item['CONTACT_NAME'] ?: ($profileName ?: $item['USER_LOGIN']);
+    $phone = $item['CONTACT_PHONE'] ?: $item['USER_PHONE'];
+    $row->AddViewField('CONTACT_NAME', htmlspecialcharsbx($name ?: 'Не указано'));
+    $row->AddViewField('CONTACT_PHONE', htmlspecialcharsbx($phone ?: 'Не указано'));
+    $row->AddViewField('GUEST_COUNT', htmlspecialcharsbx($item['GUEST_COUNT'] ?: 'Не указано'));
+    $row->AddViewField('STATUS', htmlspecialcharsbx($statuses[(int)$item['STATUS']] ?? 'Неизвестный'));
+
+    $hall = $item['HALL_ID']
+        ? '<a href="booking_hall_edit.php?ID=' . (int)$item['HALL_ID'] . '&lang=' . LANGUAGE_ID . '">'
+            . htmlspecialcharsbx($item['HALL_NAME'] ?: '#' . $item['HALL_ID']) . '</a>'
+        : 'Не выбран';
+    $row->AddViewField('HALL', $hall);
+
+    $user = $item['USER_ID']
+        ? '<a href="/bitrix/admin/user_edit.php?ID=' . (int)$item['USER_ID'] . '&lang=' . LANGUAGE_ID . '">'
+            . htmlspecialcharsbx($item['USER_LOGIN'] ?: '#' . $item['USER_ID']) . '</a>'
+        : 'Гость';
+    $row->AddViewField('USER', $user);
+
+    $tableLinks = [];
+    foreach ($tablesByReservation[$id] ?? [] as $table) {
+        $tableLinks[] = '<a href="booking_table_edit.php?ID=' . (int)$table['TABLE_ID'] . '&lang=' . LANGUAGE_ID . '">'
+            . htmlspecialcharsbx($table['TABLE_NAME'] ?: '#' . $table['TABLE_ID']) . '</a>';
+    }
+    $row->AddViewField('TABLES', $tableLinks ? implode(', ', $tableLinks) : 'Без назначенного места');
+    $row->AddActions([
+        [
+            'ICON' => 'edit',
+            'TEXT' => 'Открыть',
+            'DEFAULT' => true,
+            'ACTION' => $list->ActionRedirect('booking_reservation_edit.php?ID=' . $id . '&lang=' . LANGUAGE_ID),
+        ],
+        [
+            'ICON' => 'delete',
+            'TEXT' => 'Удалить',
+            'ACTION' => 'if (confirm("Удалить бронь?")) ' . $list->ActionDoGroup($id, 'delete'),
+        ],
+    ]);
 }
 
-$rsData = ReservationRepositoryTable::getList(['order' => $sorting ? [$by => $order] : [], 'select' => $arSelect, 'filter' => $arFilter]);
-if ($row = $rsData->fetch()) {
-    headtags($row);
-}
+$list->AddFooter([
+    ['title' => GetMessage('MAIN_ADMIN_LIST_SELECTED'), 'value' => $result->SelectedRowsCount()],
+    ['counter' => true, 'title' => GetMessage('MAIN_ADMIN_LIST_CHECKED'), 'value' => '0'],
+]);
+$list->AddGroupActionTable(['delete' => GetMessage('MAIN_ADMIN_LIST_DELETE')]);
+$list->CheckListMode();
 
-// преобразуем список в экземпляр класса CAdminResult
-$rsData = new CAdminResult($rsData, $sTableID);
-
-// аналогично CDBResult инициализируем постраничную навигацию.
-$rsData->NavStart();
-
-// отправим вывод переключателя страниц в основной объект $lAdmin
-$lAdmin->NavText($rsData->GetNavPrint("nav"));
-
-// ******************************************************************** //
-//                ПОДГОТОВКА СПИСКА К ВЫВОДУ                            //
-// ******************************************************************** //
-// Заряжаем заголовки
-$lAdmin->AddHeaders($arHeaders);
-
-// Тело
-while ($arRes = $rsData->NavNext(true, "f_")):
-    $row = $lAdmin->AddRow($f_ID, $arRes);
-    $tables = getReservationTables($f_ID);
-    
-    $links = '';
-    foreach ($tables as $table) {
-        $links .= '<a href="/bitrix/admin/booking_table_edit.php?lang=ru&ID=' . $table['TABLE_ID'] . '">' . $table['TABLE_NAME'] . '</a> ';
-    }
-
-    $row->AddViewField(
-        'TABLES', 
-        $links
-    );
-    
-    // сформируем контекстное меню
-    $arActions = array();
-
-    // редактирование элемента
-    $arActions[] = array(
-        "ICON" => "edit",
-        "DEFAULT" => true,
-        "TEXT" => 'Edit reservation',
-        "ACTION" => $lAdmin->ActionRedirect("booking_reservation_edit.php?ID=" . $f_ID)
-    );
-
-    // удаление элемента
-    if ($POST_RIGHT >= "W") {
-        $arActions[] = array(
-            "ICON" => "delete",
-            "TEXT" => "Delete Object",
-            "ACTION" => "if(confirm('Delete?')) " . $lAdmin->ActionDoGroup($f_ID, "delete"),
-        );
-    }
-
-    // вставим разделитель
-    $arActions[] = array("SEPARATOR" => true);
-
-    // если последний элемент - разделитель, почистим мусор.
-    if (is_set($arActions[count($arActions) - 1], "SEPARATOR")) {
-        unset($arActions[count($arActions) - 1]);
-    }
-
-    $row->AddActions($arActions);
-
-endwhile;
-
-// резюме таблицы
-$lAdmin->AddFooter(
-    array(
-        array("title" => GetMessage("MAIN_ADMIN_LIST_SELECTED"), "value" => $rsData->SelectedRowsCount()),
-        array("counter" => true, "title" => GetMessage("MAIN_ADMIN_LIST_CHECKED"), "value" => "0"),
-    )
-);
-
-// групповые действия
-$lAdmin->AddGroupActionTable(array(
-    "delete" => GetMessage("MAIN_ADMIN_LIST_DELETE"),
-));
-
-//добавление элемента
-$menu = array();
-
-$lAdmin->AddAdminContextMenu($menu);
-
-// ******************************************************************** //
-//                ВЫВОД                                                 //
-// ******************************************************************** //
-
-// альтернативный вывод
-$lAdmin->CheckListMode();
-
-
-require $_SERVER["DOCUMENT_ROOT"] . "/bitrix/modules/main/include/prolog_admin_after.php";
-
-// ******************************************************************** //
-//                ВЫВОД ФИЛЬТРА                                         //
-// ******************************************************************** //
-
-// объект фильтра
-$oFilter = new CAdminFilter(
-    "reserves_filter",
-    array(
-        "ID",
-        "NAME",
-    )
-);
-
+require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 ?>
-<form name="find_form" method="get" action="<? echo $APPLICATION->GetCurPage(); ?>">
-    <? $oFilter->Begin(); ?>
-    <tr>
-        <td>ID:</td>
-        <td>
-            <input type="text" name="find_id" size="47" value="<? echo htmlspecialchars($find_id) ?>">
-        </td>
-    </tr>
-
-    <tr>
-        <td>NAME:</td>
-        <td>
-            <input type="text" name="find_name" size="47" value="<? echo htmlspecialchars($find_name) ?>">
-        </td>
-    </tr>
-
-    <?
-    $oFilter->Buttons(array("table_id" => $sTableID, "url" => $APPLICATION->GetCurPage(), "form" => "find_form"));
-    $oFilter->End();
-    ?>
+<form name="find_form" method="get" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>">
+    <?php $filterUi = new CAdminFilter('booking_reservation_filter', ['ID', 'Имя']); ?>
+    <?php $filterUi->Begin(); ?>
+    <tr><td>ID:</td><td><input type="text" name="find_id" value="<?= htmlspecialcharsbx($findId) ?>"></td></tr>
+    <tr><td>Имя:</td><td><input type="text" name="find_name" value="<?= htmlspecialcharsbx($findName) ?>"></td></tr>
+    <?php $filterUi->Buttons(['table_id' => $tableId, 'url' => $APPLICATION->GetCurPage(), 'form' => 'find_form']); ?>
+    <?php $filterUi->End(); ?>
 </form>
-<?
-
-// таблица списка элементов
-$lAdmin->DisplayList();
-
-require $_SERVER["DOCUMENT_ROOT"] . "/bitrix/modules/main/include/epilog_admin.php"; ?>
+<?php
+$list->DisplayList();
+require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

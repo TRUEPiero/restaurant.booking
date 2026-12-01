@@ -19,8 +19,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 
 $data = [
     'halls' => $arResult['HALLS'],
-    'authorized' => $arResult['AUTHORIZED'],
-    'loginUrl' => $arResult['LOGIN_URL'],
+    'userName' => $arResult['USER_NAME'],
+    'userPhone' => $arResult['USER_PHONE'],
     'endpoint' => $this->getComponent()->getPath() . '/ajax.php',
     'sessid' => bitrix_sessid(),
 ];
@@ -38,16 +38,12 @@ $config = htmlspecialcharsbx(json_encode(
 
 <div id="restaurant-booking" class="restaurant-booking" data-config="<?= $config ?>">
     <template v-if="success && !error">
-        Бронь успешно создана
+        {{ successMessage }}
     </template>
 
     <template v-else>
 
-        <div v-if="!halls.length">
-            Нет доступных залов.
-        </div>
-
-        <div v-else>
+        <div>
 
             <!-- Персональные данные -->
 
@@ -74,7 +70,7 @@ $config = htmlspecialcharsbx(json_encode(
                     required>
             </label>
 
-            <p>Продолжительность брони: 2 часа.</p>
+            <p v-if="!selected.length">Без выбранного стола продолжительность заявки — 2 часа.</p>
 
             <p v-if="loadingAvailability">
                 Проверяем доступность столиков...
@@ -82,7 +78,7 @@ $config = htmlspecialcharsbx(json_encode(
 
             <!-- Выбор зала -->
 
-            <details @toggle="onMapToggle">
+            <details v-if="halls.length" @toggle="onMapToggle">
 
                 <summary class="piero">
                     Выбрать место
@@ -92,15 +88,23 @@ $config = htmlspecialcharsbx(json_encode(
                     Зал
 
                     <select v-model.number="hallId" :disabled="submitting" @change="changeHall">
+                        <option :value="0">Не выбирать зал</option>
                         <option v-for="hall in halls" :key="hall.ID" :value="Number(hall.ID)">
                             {{ hall.NAME }}
                         </option>
                     </select>
                 </label>
 
+                <div v-if="hallId" class="booking-duration">
+                    <p>Длительность при выборе стола:</p>
+                    <button v-for="minutes in durationOptions" :key="minutes" type="button"
+                        :aria-pressed="durationMinutes === minutes" :disabled="submitting"
+                        @click="changeDuration(minutes)">{{ durationLabel(minutes) }}</button>
+                </div>
+
                 <!-- Карта зала Konva -->
 
-                <div class="booking-map-wrapper">
+                <div v-if="hallId" class="booking-map-wrapper">
 
                     <div class="booking-map-controls">
                         <button type="button" @click="zoomBy(1.2)" aria-label="Приблизить карту">+</button>
@@ -211,18 +215,7 @@ $config = htmlspecialcharsbx(json_encode(
 
             <!-- Бронирование -->
 
-            <a v-if="!authorized" :href="loginUrl">
-                Войти для бронирования
-            </a>
-
-            <button v-else type="button" :disabled="
-                    submitting
-                    || loadingAvailability
-                    || !availabilityLoaded
-                    || !hallId
-                    || !startAt
-                    || !selected.length
-                " @click="submit">
+            <button type="button" :disabled="!canSubmit" @click="submit">
                 {{ submitting
                 ? 'Бронирование...'
                 : 'Забронировать'

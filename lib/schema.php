@@ -9,7 +9,7 @@ class SchemaMigrator
     public static function upgrade()
     {
         $version = Option::get('restaurant.booking', 'schema_version', '0');
-        if ($version === '2') {
+        if ($version === '3') {
             return;
         }
         $connection = Application::getConnection();
@@ -35,5 +35,18 @@ class SchemaMigrator
         }
         $connection->queryExecute('ALTER TABLE booking_hall MODIFY MAP mediumtext');
         Option::set('restaurant.booking', 'schema_version', '2');
+        $fields = array_change_key_case($connection->getTableFields('booking_reservation'), CASE_UPPER);
+        foreach ([
+            'CONTACT_NAME' => 'varchar(255) NULL',
+            'CONTACT_PHONE' => 'varchar(50) NULL',
+            'GUEST_COUNT' => 'int NULL',
+        ] as $name => $definition) {
+            if (!isset($fields[$name])) {
+                $connection->queryExecute("ALTER TABLE booking_reservation ADD {$name} {$definition}");
+            }
+        }
+        $connection->queryExecute('ALTER TABLE booking_reservation MODIFY USER_ID int NULL');
+        $connection->queryExecute('ALTER TABLE booking_reservation MODIFY HALL_ID int NULL');
+        Option::set('restaurant.booking', 'schema_version', '3');
     }
 }

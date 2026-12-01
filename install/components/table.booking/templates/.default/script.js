@@ -13,21 +13,19 @@ window.addEventListener('load', () => {
         data: {
             // Конфигурация
             halls: config.halls || [],
-            authorized: config.authorized,
-            loginUrl: config.loginUrl,
             endpoint: config.endpoint,
             sessid: config.sessid,
 
             // Параметры бронирования
-            hallId: config.halls.length
-                ? Number(config.halls[0].ID)
-                : 0,
+            hallId: 0,
 
             startAt: '',
-            userName: '',
-            userPhone: '',
+            userName: config.userName || '',
+            userPhone: config.userPhone || '',
             comment: '',
             guestsCount: 0,
+            durationMinutes: 120,
+            durationOptions: Array.from({length: 10}, (_, index) => (index + 1) * 30),
 
             // Состояние столиков
             busy: [],
@@ -48,6 +46,7 @@ window.addEventListener('load', () => {
             availabilityRequest: 0,
 
             success: false,
+            successMessage: '',
             error: false
         },
 
@@ -72,13 +71,31 @@ window.addEventListener('load', () => {
                 return (this.hall.TABLES || []).filter(
                     table => table.ACTIVE === 'Y'
                 );
+            },
+
+            canSubmit() {
+                return !this.submitting
+                    && Boolean(this.startAt)
+                    && Boolean(this.userName.trim())
+                    && Boolean(this.userPhone.trim())
+                    && Number(this.guestsCount) > 0
+                    && (!this.selected.length
+                        || (this.hallId && this.availabilityLoaded && !this.loadingAvailability));
             }
         },
 
         watch: {
             hallId() {
                 this.$nextTick(() => {
+                    if (this.resizeObserver) {
+                        this.resizeObserver.disconnect();
+                    }
                     this.renderMap();
+                    const container = this.$refs.mapContainer;
+                    if (container) {
+                        this.resizeObserver = this.resizeObserver || new ResizeObserver(() => this.resizeMap());
+                        this.resizeObserver.observe(container);
+                    }
                 });
             },
 
@@ -771,6 +788,17 @@ window.addEventListener('load', () => {
                 return this.loadAvailability();
             },
 
+            changeDuration(minutes) {
+                this.durationMinutes = minutes;
+                return this.loadAvailability();
+            },
+
+            durationLabel(minutes) {
+                const hours = Math.floor(minutes / 60);
+                const halfHour = minutes % 60;
+                return hours ? `${hours} ч${halfHour ? ' 30 мин' : ''}` : '30 мин';
+            },
+
             /**
              * Загрузка списка занятых столиков.
              */
@@ -792,7 +820,8 @@ window.addEventListener('load', () => {
                     const data = await this.post({
                         action: 'availability',
                         hall_id: this.hallId,
-                        start_at: this.startAt
+                        start_at: this.startAt,
+                        duration_minutes: this.durationMinutes
                     });
 
                     // Игнорируем устаревший ответ.
@@ -889,13 +918,8 @@ window.addEventListener('load', () => {
              */
             async submit() {
                 if (
-                    !this.authorized ||
                     this.submitting ||
-                    this.loadingAvailability ||
-                    !this.availabilityLoaded ||
-                    !this.hallId ||
-                    !this.startAt ||
-                    !this.selected.length
+                    !this.canSubmit
                 ) {
                     return;
                 }
@@ -906,19 +930,26 @@ window.addEventListener('load', () => {
                 this.message = '';
 
                 try {
+                    const hasTables = this.selected.length > 0;
                     const data = await this.post({
                         action: 'create',
                         hall_id: this.hallId,
                         start_at: this.startAt,
                         table_ids: [...this.selected],
+                        duration_minutes: hasTables ? this.durationMinutes : 120,
+                        name: this.userName.trim(),
+                        phone: this.userPhone.trim(),
+                        guest_count: this.guestsCount,
                         comment: this.comment
                     });
 
                     this.selected = [];
                     this.comment = '';
 
-                    this.message =
-                        `Бронь №${data.reservation_id} создана.`;
+                    this.successMessage = hasTables
+                        ? `Бронь №${data.reservation_id} создана.`
+                        : `Заявка №${data.reservation_id} создана без выбранного места.`;
+                    this.message = this.successMessage;
 
                     this.success = true;
 

@@ -1,8 +1,7 @@
 <?php if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
-CModule::IncludeModule("restaurant.booking");
-
 use Restaurant\Booking\HallService;
+use Bitrix\Main\UserTable;
 
 class TableBookingComponent extends CBitrixComponent {
     public function executeComponent() {
@@ -14,8 +13,20 @@ class TableBookingComponent extends CBitrixComponent {
         $this->arResult['HALLS'] = array_values(array_filter(HallService::getWithTables(), function ($hall) {
             return $hall['ACTIVE'] === 'Y';
         }));
-        $this->arResult['AUTHORIZED'] = $GLOBALS['USER']->IsAuthorized();
-        $this->arResult['LOGIN_URL'] = '/auth/?backurl=' . urlencode($GLOBALS['APPLICATION']->GetCurPageParam());
+        $this->arResult['USER_NAME'] = '';
+        $this->arResult['USER_PHONE'] = '';
+        if ($GLOBALS['USER']->IsAuthorized()) {
+            $user = UserTable::getList([
+                'select' => ['NAME', 'LAST_NAME', 'LOGIN', 'PERSONAL_PHONE'],
+                'filter' => ['=ID' => (int)$GLOBALS['USER']->GetID()],
+                'limit' => 1,
+            ])->fetch();
+            if ($user) {
+                $name = trim($user['NAME'] . ' ' . $user['LAST_NAME']);
+                $this->arResult['USER_NAME'] = $name !== '' ? $name : $user['LOGIN'];
+                $this->arResult['USER_PHONE'] = (string)$user['PERSONAL_PHONE'];
+            }
+        }
         $this->IncludeComponentTemplate();
     }
 

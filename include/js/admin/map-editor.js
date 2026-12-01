@@ -16,6 +16,8 @@ BX.ready(function () {
                 selectedCorner: null,
                 selectedCornerRadius: 0,
                 drawingRoom: false,
+                paletteCollapsed: false,
+                settingsCollapsed: false,
                 background: {kind: 'color', color: '#ffffff', imageId: 0},
                 backgroundUrl: root.dataset.backgroundUrl || '',
                 error: '',
@@ -61,7 +63,10 @@ BX.ready(function () {
             this.renderBackground();
             this.centerMap();
             this.resizeObserver = new ResizeObserver(() => this.resizeStage());
+            this.resizeObserver.observe(root);
             this.resizeObserver.observe(document.getElementById('canvas'));
+            this.onWindowResize = () => this.resizeStage();
+            window.addEventListener('resize', this.onWindowResize);
             this.onSubmit = event => {
                 if (!this.saveProjectToForm()) {
                     event.preventDefault();
@@ -75,6 +80,7 @@ BX.ready(function () {
         beforeDestroy() {
             this.clearRoomAnchors();
             this.resizeObserver.disconnect();
+            window.removeEventListener('resize', this.onWindowResize);
             this.form.removeEventListener('submit', this.onSubmit);
             document.removeEventListener('keydown', this.onKeyDown);
             if (this.previewUrl) {
