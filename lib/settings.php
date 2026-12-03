@@ -9,12 +9,7 @@ class BookingSettings
 {
     private const MODULE_ID = 'restaurant.booking';
     private const OPTION_NAME = 'booking_settings';
-    private const TIME_STEPS = [1, 5, 10, 15, 30, 60];
-
-    public static function getTimeSteps(): array
-    {
-        return self::TIME_STEPS;
-    }
+    private const TIME_STEP_MINUTES = 10;
 
     public static function get(): array
     {
@@ -32,7 +27,12 @@ class BookingSettings
 
     public static function save(array $values): void
     {
-        Option::set(self::MODULE_ID, self::OPTION_NAME, Json::encode(self::validate($values)));
+        $settings = self::validate($values);
+        if ($settings['NOTIFY_MANAGER'] === 'Y') {
+            ManagerNotificationService::ensureMailTemplate();
+        }
+        unset($settings['TIME_STEP']);
+        Option::set(self::MODULE_ID, self::OPTION_NAME, Json::encode($settings));
     }
 
     public static function validate($values): array
@@ -44,24 +44,48 @@ class BookingSettings
         $allDay = $values['ALL_DAY'] ?? null;
         $open = $values['OPEN_TIME'] ?? null;
         $close = $values['CLOSE_TIME'] ?? null;
-        $step = $values['TIME_STEP'] ?? null;
+        $notifyManager = $values['NOTIFY_MANAGER'] ?? 'N';
+        $emailValue = $values['MANAGER_EMAILS'] ?? '';
 
         if ($allDay !== 'Y' && $allDay !== 'N') {
             throw new \InvalidArgumentException('Выберите режим работы.');
         }
-        if (!is_scalar($step) || !ctype_digit((string)$step)
-            || !in_array((int)$step, self::TIME_STEPS, true)) {
-            throw new \InvalidArgumentException('Выберите допустимый шаг времени.');
-        }
         if ($allDay === 'N' && (!self::isTime($open) || !self::isTime($close) || $open === $close)) {
             throw new \InvalidArgumentException('Укажите разные часы открытия и закрытия в формате ЧЧ:ММ.');
+        }
+        if ($notifyManager !== 'Y' && $notifyManager !== 'N') {
+            throw new \InvalidArgumentException('Выберите режим уведомлений менеджера.');
+        }
+        if (!is_string($emailValue) && !is_array($emailValue)) {
+            throw new \InvalidArgumentException('Укажите корректные адреса менеджеров.');
+        }
+
+        $emails = [];
+        $emailRows = is_array($emailValue) ? $emailValue : preg_split('/[,;\r\n]+/', $emailValue);
+        foreach ($emailRows as $email) {
+            if (!is_string($email)) {
+                throw new \InvalidArgumentException('Укажите корректные адреса менеджеров.');
+            }
+            $email = trim($email);
+            if ($email === '') {
+                continue;
+            }
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                throw new \InvalidArgumentException('Укажите корректные адреса менеджеров.');
+            }
+            $emails[strtolower($email)] = $email;
+        }
+        if ($notifyManager === 'Y' && !$emails) {
+            throw new \InvalidArgumentException('Укажите хотя бы один адрес менеджера.');
         }
 
         return [
             'ALL_DAY' => $allDay,
             'OPEN_TIME' => self::isTime($open) ? $open : '09:00',
             'CLOSE_TIME' => self::isTime($close) ? $close : '23:00',
-            'TIME_STEP' => (int)$step,
+            'TIME_STEP' => self::TIME_STEP_MINUTES,
+            'NOTIFY_MANAGER' => $notifyManager,
+            'MANAGER_EMAILS' => implode(', ', $emails),
         ];
     }
 
@@ -69,8 +93,8 @@ class BookingSettings
     {
         $settings = self::get();
         if ((int)$start->format('s') !== 0
-            || (int)$start->format('i') % $settings['TIME_STEP'] !== 0) {
-            throw new \InvalidArgumentException('Время начала должно соответствовать шагу ' . $settings['TIME_STEP'] . ' мин.');
+            || (int)$start->format('i') % self::TIME_STEP_MINUTES !== 0) {
+            throw new \InvalidArgumentException('Время начала должно соответствовать шагу ' . self::TIME_STEP_MINUTES . ' мин.');
         }
 
         if ($settings['ALL_DAY'] === 'Y') {
@@ -100,7 +124,9 @@ class BookingSettings
             'ALL_DAY' => 'Y',
             'OPEN_TIME' => '09:00',
             'CLOSE_TIME' => '23:00',
-            'TIME_STEP' => 1,
+            'TIME_STEP' => self::TIME_STEP_MINUTES,
+            'NOTIFY_MANAGER' => 'N',
+            'MANAGER_EMAILS' => '',
         ];
     }
 

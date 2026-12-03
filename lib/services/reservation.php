@@ -355,7 +355,6 @@ class ReservationService
                 $reservationId = (int)$result->getId();
                 self::addTableLinks($reservationId, $ids);
                 $connection->commitTransaction();
-                return $reservationId;
             } catch (\Throwable $error) {
                 $connection->rollbackTransaction();
                 throw $error;
@@ -365,6 +364,9 @@ class ReservationService
                 $connection->unlock($lockName);
             }
         }
+
+        ManagerNotificationService::notifyCreated($reservationId);
+        return $reservationId;
     }
 
     private static function addTableLinks(int $reservationId, array $tableIds): void

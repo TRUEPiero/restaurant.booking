@@ -12,7 +12,7 @@ if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
 }
 
 $tabs = [
-    ['DIV' => 'booking', 'TAB' => 'Бронирование', 'TITLE' => 'Правила бронирования'],
+    ['DIV' => 'main', 'TAB' => 'Настройки', 'TITLE' => 'Настройки модуля'],
     ['DIV' => 'integrations', 'TAB' => 'Интеграции', 'TITLE' => 'Интеграции'],
 ];
 $tabControl = new CAdminTabControl('bookingSettings', $tabs);
@@ -29,7 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
             'ALL_DAY' => isset($_POST['ALL_DAY']) ? 'Y' : 'N',
             'OPEN_TIME' => $_POST['OPEN_TIME'] ?? null,
             'CLOSE_TIME' => $_POST['CLOSE_TIME'] ?? null,
-            'TIME_STEP' => $_POST['TIME_STEP'] ?? null,
+            'NOTIFY_MANAGER' => isset($_POST['NOTIFY_MANAGER']) ? 'Y' : 'N',
+            'MANAGER_EMAILS' => $_POST['MANAGER_EMAILS'] ?? '',
         ]);
         BookingSettings::save($settings);
         $message = new CAdminMessage(['MESSAGE' => 'Настройки сохранены.', 'TYPE' => 'OK']);
@@ -51,15 +52,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
 if ($message) {
     echo $message->Show();
 }
+
+function ShowParamsHTMLByArray($arParams)
+{
+	foreach($arParams as $Option)
+	{
+		__AdmSettingsDrawRow("restaurant.booking", $Option);
+	}
+}
+
+$arAllOptions = array(
+	"main" => Array(
+        "Время работы и брони",
+		Array("ALL_DAY", "Круглосуточно", $settings['ALL_DAY'], Array("checkbox", "Y")),
+
+		// Array("server_name", GetMessage("MAIN_OPTION_SERVERNAME"), $SERVER_NAME, Array("text", 30)),
+		// Array("error_reporting", GetMessage("MAIN_ERROR_REPORTING"), E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE, Array("selectbox", Array(E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE=>GetMessage("MAIN_OPTION_ERROR1"), E_ALL^E_NOTICE=>GetMessage("MAIN_OPTION_ERROR2"), 0=>GetMessage("MAIN_OPTION_ERROR3")))),
+		// Array("use_hot_keys", GetMessage("main_options_use_hot_keys"), "Y", Array("checkbox", "Y")),
+		// Array("smile_gallery_id", GetMessage("MAIN_OPTIONS_SMILE_GALLERY_ID"), 0, Array("selectbox", $arSmileGallery)),
+
+		// GetMessage("MAIN_OPTIONS_COOKIES"),
+		// Array("cookie_name", GetMessage("MAIN_PREFIX"), "BITRIX_SM", Array("text", 30)),
+		// Array("ALLOW_SPREAD_COOKIE", GetMessage("MAIN_OPTION_ALLOW_SPREAD_COOKIE1"), "Y", Array("checkbox", "Y")),
+		// Array("use_secure_password_cookies", GetMessage("MAIN_OPTION_USE_SECURE_PASSWORD_COOKIE1"), "N", Array("checkbox", "Y")),
+		// Array("auth_multisite", GetMessage("MAIN_OPTION_AUTH_TO_ALL_DOM1"), "N", Array("checkbox", "Y")),
+
+		// GetMessage("MAIN_OPTIONS_IMAGE_EDITOR"),
+		// Array("imageeditor_proxy_enabled", GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED"), "N", array("selectbox", [
+		// 	"N" => GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED_NO"),
+		// 	"Y" => GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED_YES_FOR_ALL"),
+		// 	"YWL" => GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED_YES_FROM_WHITE_LIST"),
+		// ])),
+	),
+	"notifications" => [
+        "Уведомления",
+        ["NOTIFY_MANAGER", "Уведомлять менеджера", $settings['NOTIFY_MANAGER'], ["checkbox", "Y"]],
+    ],
+	"integrations" => array(),
+);
+$emailValues = $_POST['MANAGER_EMAILS'] ?? $settings['MANAGER_EMAILS'];
+$emailRows = is_array($emailValues)
+    ? array_values(array_filter($emailValues, 'is_string'))
+    : preg_split('/[,;\r\n]+/', $emailValues);
+$emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
 ?>
+
 <form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>?mid=restaurant.booking&amp;lang=<?= LANGUAGE_ID ?>">
     <?= bitrix_sessid_post() ?>
-    <?php $tabControl->Begin(); ?>
-    <?php $tabControl->BeginNextTab(); ?>
-    <tr>
-        <td width="40%">Круглосуточно:</td>
-        <td width="60%"><input type="checkbox" name="ALL_DAY" value="Y" <?= $settings['ALL_DAY'] === 'Y' ? 'checked' : '' ?>></td>
-    </tr>
+    <?php
+    $tabControl->Begin();
+    $tabControl->BeginNextTab(); 
+
+    ShowParamsHTMLByArray($arAllOptions['main'])
+    ?>
     <tr>
         <td>Время работы с:</td>
         <td><input type="time" name="OPEN_TIME" value="<?= htmlspecialcharsbx($settings['OPEN_TIME']) ?>"></td>
@@ -68,14 +113,16 @@ if ($message) {
         <td>Время работы по:</td>
         <td><input type="time" name="CLOSE_TIME" value="<?= htmlspecialcharsbx($settings['CLOSE_TIME']) ?>"></td>
     </tr>
+    <?php ShowParamsHTMLByArray($arAllOptions['notifications']); ?>
     <tr>
-        <td>Шаг времени начала:</td>
+        <td>Адреса электронной почты:</td>
         <td>
-            <select name="TIME_STEP">
-                <?php foreach (BookingSettings::getTimeSteps() as $step): ?>
-                    <option value="<?= $step ?>" <?= $settings['TIME_STEP'] === $step ? 'selected' : '' ?>><?= $step ?> мин.</option>
+            <div id="booking-manager-emails">
+                <?php foreach ($emailRows as $email): ?>
+                    <div><input type="email" name="MANAGER_EMAILS[]" size="40" value="<?= htmlspecialcharsbx($email) ?>" aria-label="Адрес менеджера"></div>
                 <?php endforeach; ?>
-            </select>
+            </div>
+            <input type="button" id="booking-add-manager-email" value="Добавить">
         </td>
     </tr>
     <?php $tabControl->BeginNextTab(); ?>
@@ -83,3 +130,16 @@ if ($message) {
     <?php $tabControl->Buttons(['disabled' => false]); ?>
     <?php $tabControl->End(); ?>
 </form>
+<script>
+document.getElementById('booking-add-manager-email').addEventListener('click', function () {
+    const row = document.createElement('div');
+    const input = document.createElement('input');
+    input.type = 'email';
+    input.name = 'MANAGER_EMAILS[]';
+    input.size = 40;
+    input.setAttribute('aria-label', 'Адрес менеджера');
+    row.appendChild(input);
+    document.getElementById('booking-manager-emails').appendChild(row);
+    input.focus();
+});
+</script>

@@ -103,6 +103,10 @@ class restaurant_booking extends CModule
 
 	function InstallEvents()
 	{
+		if (!\Bitrix\Main\Loader::includeModule($this->MODULE_ID)) {
+			throw new \RuntimeException('Не удалось подключить модуль для создания почтового шаблона.');
+		}
+		\Restaurant\Booking\ManagerNotificationService::ensureMailTemplate();
 		return true;
 	}
 

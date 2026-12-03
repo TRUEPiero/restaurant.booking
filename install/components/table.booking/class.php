@@ -17,7 +17,13 @@ class TableBookingComponent extends CBitrixComponent {
         $this->arResult['HALLS'] = array_values(array_filter(HallService::getWithTables(), function ($hall) {
             return $hall['ACTIVE'] === 'Y';
         }));
-        $this->arResult['BOOKING_SETTINGS'] = BookingSettings::get();
+        $settings = BookingSettings::get();
+        $this->arResult['BOOKING_SETTINGS'] = [
+            'ALL_DAY' => $settings['ALL_DAY'],
+            'OPEN_TIME' => $settings['OPEN_TIME'],
+            'CLOSE_TIME' => $settings['CLOSE_TIME'],
+            'TIME_STEP' => $settings['TIME_STEP'],
+        ];
         $this->arResult['USER_NAME'] = '';
         $this->arResult['USER_PHONE'] = '';
         if ($GLOBALS['USER']->IsAuthorized()) {
