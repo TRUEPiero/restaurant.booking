@@ -375,7 +375,7 @@ if ($message) {
                         <span v-show="!settingsCollapsed">Настройки</span><span aria-hidden="true">{{ settingsCollapsed ? '‹' : '›' }}</span>
                     </button>
                     <div v-show="!settingsCollapsed" id="hall-editor-settings-content" class="hall-editor__panel-content">
-                    <div v-show="!selected" class="hall-editor__background-settings">
+                    <div v-show="!selectionCount" class="hall-editor__background-settings">
                         <h3>Фон зала</h3>
                         <label>Тип фона
                             <select v-model="background.kind" @change="renderBackground">
@@ -389,6 +389,10 @@ if ($message) {
                         <label>Изображение <input type="file" name="BACKGROUND_IMAGE" accept="image/png,image/jpeg,image/webp" @change="onBackgroundFile"></label>
                     </div>
 
+                    <div v-if="selectionCount > 1" class="hall-editor__selection-actions">
+                        <h3>Выбрано элементов: {{ selectionCount }}</h3>
+                        <button type="button" @click="removeSelected">Удалить выбранные</button>
+                    </div>
                     <template v-if="selected">
                         <h3>Объект</h3>
                         <p v-if="selected.tableId">Стол №{{ selected.tableId }}</p>
@@ -420,12 +424,11 @@ if ($message) {
                         <label v-if="selected.objectType === 'room' && selectedCorner !== null">Скругление угла {{ selectedCorner + 1 }}
                             <input type="range" min="0" max="100" step="5" v-model.number="selectedCornerRadius" @input="setRoomCornerRadius(selectedCornerRadius)">
                         </label>
-                        <p v-if="selected.objectType === 'room'">Выберите маркер угла для скругления. Перетаскивайте маркеры, чтобы изменить форму зала.</p>
+                        <p v-if="selected.objectType === 'room'">Дважды щёлкните по стороне, чтобы добавить угол. Выберите маркер угла для скругления или перетащите его.</p>
                         <button type="button" @click="removeSelected">Удалить объект</button>
                     </template>
-                    <p v-if="drawingRoom">Кликайте по углам зала. Удерживайте Ctrl для углов с шагом 45°. Двойной клик или кнопка завершит контур.</p>
                     <p v-if="error" class="hall-editor__error" role="alert">{{ error }}</p>
-                    <p>Колесо мыши — масштаб. Выделите объект для изменения размера и поворота.</p>
+                    <p v-if="notice" class="hall-editor__notice" role="status">{{ notice }}</p>
                     </div>
                 </div>
             </div>

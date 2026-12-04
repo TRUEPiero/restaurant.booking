@@ -30,6 +30,7 @@ BX.ready(function () {
             return {
                 activeUUID: null,
                 selected: null,
+                selectionCount: 0,
                 selectedCorner: null,
                 selectedCornerRadius: 0,
                 drawingRoom: false,
@@ -38,6 +39,7 @@ BX.ready(function () {
                 background: {kind: 'color', color: '#ffffff', imageId: 0},
                 backgroundUrl: root.dataset.backgroundUrl || '',
                 error: '',
+                notice: '',
                 tableVariants: [
                     {value: 'circle', label: 'Круг'},
                     {value: 'square', label: 'Квадрат'},
@@ -66,6 +68,12 @@ BX.ready(function () {
             this.backgroundLayer = null;
             this.transformer = null;
             this.currentNode = null;
+            this.selectedNodes = [];
+            this.marquee = null;
+            this.marqueeRoom = null;
+            this.groupDrag = null;
+            this.clipboard = [];
+            this.pasteCount = 0;
             this.panPointer = null;
             this.roomPoints = [];
             this.roomPreview = null;
@@ -91,7 +99,9 @@ BX.ready(function () {
             };
             this.form.addEventListener('submit', this.onSubmit);
             this.onKeyDown = event => this.handleKeyDown(event);
-            document.addEventListener('keydown', this.onKeyDown);
+            this.onKeyUp = event => this.setRotationSnapping(event.ctrlKey);
+            document.addEventListener('keydown', this.onKeyDown, true);
+            document.addEventListener('keyup', this.onKeyUp);
         },
 
         beforeDestroy() {
@@ -99,7 +109,8 @@ BX.ready(function () {
             this.resizeObserver.disconnect();
             window.removeEventListener('resize', this.onWindowResize);
             this.form.removeEventListener('submit', this.onSubmit);
-            document.removeEventListener('keydown', this.onKeyDown);
+            document.removeEventListener('keydown', this.onKeyDown, true);
+            document.removeEventListener('keyup', this.onKeyUp);
             if (this.previewUrl) {
                 URL.revokeObjectURL(this.previewUrl);
             }
@@ -165,6 +176,8 @@ BX.ready(function () {
                 this.backgroundLayer.moveToBottom();
                 this.transformer = new Konva.Transformer({
                     rotateEnabled: true,
+                    rotationSnaps: [],
+                    rotationSnapTolerance: 23,
                     keepRatio: false,
                     enabledAnchors: [
                         'top-left', 'top-center', 'top-right',
@@ -180,12 +193,44 @@ BX.ready(function () {
                     }
                 });
                 this.layer.add(this.transformer);
+                this.stage.on('mousemove', event => this.setRotationSnapping(event.evt.ctrlKey));
+                this.layer.on('dragstart', event => {
+                    if (this.selectedNodes.length < 2 || !this.selectedNodes.includes(event.target)) {
+                        return;
+                    }
+                    this.groupDrag = {
+                        source: event.target,
+                        positions: this.selectedNodes.map(node => ({node, position: {...node.position()}}))
+                    };
+                });
+                this.layer.on('dragmove', event => {
+                    if (!this.groupDrag || event.target !== this.groupDrag.source) {
+                        return;
+                    }
+                    const source = this.groupDrag.positions.find(item => item.node === event.target);
+                    const dx = event.target.x() - source.position.x;
+                    const dy = event.target.y() - source.position.y;
+                    this.groupDrag.positions.forEach(item => {
+                        if (item.node !== event.target) {
+                            item.node.position({x: item.position.x + dx, y: item.position.y + dy});
+                        }
+                    });
+                    this.transformer.forceUpdate();
+                    this.layer.batchDraw();
+                });
+                this.layer.on('dragend', () => {
+                    this.groupDrag = null;
+                });
 
                 this.stage.on('mousedown touchstart', event => {
                     if (this.drawingRoom || event.target.getAttr('editorHandle')) {
                         return;
                     }
                     if (event.target === this.stage) {
+                        if (event.evt.shiftKey) {
+                            this.startMarquee();
+                            return;
+                        }
                         this.select(null);
                         this.panPointer = this.stage.getPointerPosition();
                         return;
@@ -200,9 +245,23 @@ BX.ready(function () {
                         }
                         return;
                     }
-                    this.select(node);
+                    if (event.evt.shiftKey && node.getAttr('objectType') === 'room') {
+                        node.draggable(false);
+                        this.marqueeRoom = node;
+                        this.startMarquee();
+                        return;
+                    }
+                    if (event.evt.shiftKey && node.getAttr('objectType') !== 'room') {
+                        this.toggleSelection(node);
+                    } else if (!this.selectedNodes.includes(node)) {
+                        this.select(node);
+                    }
                 });
                 this.stage.on('mousemove touchmove', () => {
+                    if (this.marquee) {
+                        this.updateMarquee();
+                        return;
+                    }
                     if (!this.panPointer) {
                         return;
                     }
@@ -219,6 +278,13 @@ BX.ready(function () {
                 });
                 this.stage.on('mouseup touchend mouseleave', () => {
                     this.panPointer = null;
+                    if (this.marqueeRoom) {
+                        this.marqueeRoom.draggable(true);
+                        this.marqueeRoom = null;
+                    }
+                    if (this.marquee) {
+                        this.finishMarquee();
+                    }
                 });
                 this.stage.on('wheel', event => {
                     event.evt.preventDefault();
@@ -231,9 +297,11 @@ BX.ready(function () {
                         this.addRoomPoint(event.evt.ctrlKey);
                     }
                 });
-                this.stage.on('dblclick dbltap', () => {
+                this.stage.on('dblclick dbltap', event => {
                     if (this.drawingRoom) {
                         this.finishRoom();
+                    } else if (event.target === this.currentNode && this.currentNode.getAttr('objectType') === 'room') {
+                        this.insertRoomVertex(this.currentNode);
                     }
                 });
                 this.stage.on('mousemove touchmove', event => {
@@ -275,16 +343,32 @@ BX.ready(function () {
                 this.stage.batchDraw();
             },
 
+            setRotationSnapping(enabled) {
+                if (!this.transformer) {
+                    return;
+                }
+                this.transformer.rotationSnaps(enabled
+                    ? [0, 45, 90, 135, 180, 225, 270, 315]
+                    : []);
+            },
+
             select(node) {
+                this.selectNodes(node ? [node] : []);
+            },
+
+            selectNodes(nodes) {
                 if (this.currentNode) {
                     this.currentNode.off('.roomEditor');
                 }
                 this.clearRoomAnchors();
                 this.selectedCorner = null;
+                this.selectedNodes = nodes;
+                this.selectionCount = nodes.length;
+                const node = nodes.length === 1 ? nodes[0] : null;
                 this.currentNode = node;
                 this.activeUUID = node ? node.getAttr('uuid') : null;
                 this.selected = node ? {...node.getAttrs()} : null;
-                this.transformer.nodes(node ? [node] : []);
+                this.transformer.nodes(nodes);
                 this.transformer.forceUpdate();
                 this.transformer.moveToTop();
                 if (node && node.getAttr('objectType') === 'room') {
@@ -293,6 +377,57 @@ BX.ready(function () {
                     node.on('dragmove.roomEditor transform.roomEditor', () => this.positionRoomAnchors(node));
                 }
                 this.layer.batchDraw();
+            },
+
+            toggleSelection(node) {
+                const nodes = this.selectedNodes.filter(item => item.getAttr('objectType') !== 'room');
+                const index = nodes.indexOf(node);
+                if (index >= 0) {
+                    nodes.splice(index, 1);
+                } else {
+                    nodes.push(node);
+                }
+                this.selectNodes(nodes);
+            },
+
+            startMarquee() {
+                const pointer = this.stage.getRelativePointerPosition();
+                if (!pointer) {
+                    return;
+                }
+                this.marquee = new Konva.Rect({
+                    x: pointer.x, y: pointer.y, width: 0, height: 0,
+                    fill: 'rgba(58, 124, 99, 0.12)', stroke: '#3a7c63',
+                    dash: [6, 4], listening: false, name: 'selection-marquee'
+                });
+                this.layer.add(this.marquee);
+                this.marquee.moveToTop();
+            },
+
+            updateMarquee() {
+                const pointer = this.stage.getRelativePointerPosition();
+                if (!pointer) {
+                    return;
+                }
+                this.marquee.width(pointer.x - this.marquee.x());
+                this.marquee.height(pointer.y - this.marquee.y());
+                this.layer.batchDraw();
+            },
+
+            finishMarquee() {
+                const box = this.marquee.getClientRect({relativeTo: this.layer});
+                this.marquee.destroy();
+                this.marquee = null;
+                if (box.width < 4 && box.height < 4) {
+                    return;
+                }
+                const nodes = this.layer.getChildren().filter(node =>
+                    node !== this.transformer
+                    && node.getAttr('objectType') !== 'room'
+                    && !!node.getAttr('objectType')
+                    && Konva.Util.haveIntersection(box, node.getClientRect({relativeTo: this.layer}))
+                );
+                this.selectNodes(nodes);
             },
 
             startRoom() {
@@ -319,6 +454,10 @@ BX.ready(function () {
                 }
                 const count = this.roomPoints.length;
                 const origin = {x: this.roomPoints[count - 2], y: this.roomPoints[count - 1]};
+                return this.snapFromPoint(origin, pointer);
+            },
+
+            snapFromPoint(origin, pointer) {
                 const dx = pointer.x - origin.x;
                 const dy = pointer.y - origin.y;
                 const distance = Math.hypot(dx, dy);
@@ -445,6 +584,57 @@ BX.ready(function () {
                 this.updateRoomShape(this.currentNode);
             },
 
+            insertRoomVertex(room) {
+                const vertices = room.getAttr('roomVertices');
+                const count = vertices.length / 2;
+                if (count >= 50) {
+                    this.error = 'Контур зала может содержать не более 50 углов.';
+                    return;
+                }
+
+                const pointer = this.stage.getPointerPosition();
+                if (!pointer) {
+                    return;
+                }
+                const localPointer = room.getAbsoluteTransform().copy().invert().point(pointer);
+                let nearest = null;
+                for (let index = 0; index < count; index++) {
+                    const next = (index + 1) % count;
+                    const start = {x: vertices[index * 2], y: vertices[index * 2 + 1]};
+                    const end = {x: vertices[next * 2], y: vertices[next * 2 + 1]};
+                    const dx = end.x - start.x;
+                    const dy = end.y - start.y;
+                    const lengthSquared = dx * dx + dy * dy;
+                    if (!lengthSquared) {
+                        continue;
+                    }
+                    const progress = Math.max(0, Math.min(1,
+                        ((localPointer.x - start.x) * dx + (localPointer.y - start.y) * dy) / lengthSquared
+                    ));
+                    const point = {x: start.x + progress * dx, y: start.y + progress * dy};
+                    const distance = Math.hypot(localPointer.x - point.x, localPointer.y - point.y);
+                    if (!nearest || distance < nearest.distance) {
+                        nearest = {index, point, distance};
+                    }
+                }
+
+                if (!nearest || nearest.distance * this.stage.scaleX() > 16) {
+                    return;
+                }
+
+                const updated = vertices.slice();
+                updated.splice((nearest.index + 1) * 2, 0, nearest.point.x, nearest.point.y);
+                const radii = room.getAttr('cornerRadii').slice();
+                radii.splice(nearest.index + 1, 0, 0);
+                room.setAttrs({roomVertices: updated, cornerRadii: radii});
+                this.selectedCorner = nearest.index + 1;
+                this.selectedCornerRadius = 0;
+                this.updateRoomShape(room);
+                this.clearRoomAnchors();
+                this.showRoomAnchors(room);
+                this.error = '';
+            },
+
             showRoomAnchors(room) {
                 const points = room.getAttr('roomVertices');
                 for (let index = 0; index < points.length; index += 2) {
@@ -452,9 +642,17 @@ BX.ready(function () {
                         radius: 7, fill: '#ffffff', stroke: '#4c6c60', strokeWidth: 2,
                         draggable: true, editorHandle: true, name: 'room-anchor'
                     });
-                    anchor.on('dragmove', () => {
-                        const point = room.getTransform().copy().invert().point(anchor.position());
+                    anchor.on('dragmove', event => {
+                        let point = room.getTransform().copy().invert().point(anchor.position());
                         const updated = room.getAttr('roomVertices').slice();
+                        if (event.evt.ctrlKey) {
+                            const count = updated.length / 2;
+                            const previous = (index / 2 - 1 + count) % count;
+                            point = this.snapFromPoint({
+                                x: updated[previous * 2], y: updated[previous * 2 + 1]
+                            }, point);
+                            anchor.position(room.getTransform().point(point));
+                        }
                         updated[index] = point.x;
                         updated[index + 1] = point.y;
                         room.setAttr('roomVertices', updated);
@@ -542,27 +740,82 @@ BX.ready(function () {
             },
 
             removeSelected() {
-                if (!this.currentNode) {
+                if (!this.selectedNodes.length) {
                     return;
                 }
-                this.currentNode.destroy();
+                const nodes = [...this.selectedNodes];
                 this.select(null);
+                nodes.forEach(node => node.destroy());
+                this.layer.batchDraw();
+            },
+
+            copySelection() {
+                const nodes = this.selectedNodes.filter(node => node.getAttr('objectType') !== 'room');
+                if (!nodes.length) {
+                    this.clipboard = [];
+                    this.pasteCount = 0;
+                    this.notice = '';
+                    this.error = 'Выберите стол или другой элемент. Контур зала копировать нельзя.';
+                    return;
+                }
+                this.clipboard = nodes.map(node => node.toObject());
+                this.pasteCount = 0;
+                this.error = '';
+                this.notice = `Скопировано элементов: ${nodes.length}. Нажмите Ctrl+V для вставки.`;
+            },
+
+            pasteSelection() {
+                if (!this.clipboard.length) {
+                    this.notice = '';
+                    this.error = 'Сначала выделите элементы и нажмите Ctrl+C.';
+                    return;
+                }
+                this.pasteCount++;
+                const offset = this.pasteCount * 24;
+                const copies = this.clipboard.map(data => {
+                    const node = Konva.Node.create(data);
+                    node.setAttrs({
+                        uuid: crypto.randomUUID(),
+                        x: (Number(data.attrs.x) || 0) + offset,
+                        y: (Number(data.attrs.y) || 0) + offset
+                    });
+                    if (node.getAttr('objectType') === 'table') {
+                        node.setAttr('tableId', 0);
+                    }
+                    this.layer.add(node);
+                    return node;
+                });
+                this.selectNodes(copies);
+                this.error = '';
+                this.notice = `Вставлено элементов: ${copies.length}.`;
             },
 
             handleKeyDown(event) {
+                this.setRotationSnapping(event.ctrlKey);
                 if (event.key === 'Escape' && this.drawingRoom) {
                     this.cancelRoom();
-                    return;
-                }
-                if (event.key !== 'Delete' || !this.currentNode) {
                     return;
                 }
                 const target = event.target;
                 if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) {
                     return;
                 }
-                event.preventDefault();
-                this.removeSelected();
+                if (event.ctrlKey && !event.altKey) {
+                    const key = event.key.toLowerCase();
+                    if ((event.code === 'KeyC' || key === 'c' || key === 'с') && this.selectedNodes.length) {
+                        event.preventDefault();
+                        this.copySelection();
+                    } else if ((event.code === 'KeyV' || key === 'v' || key === 'м')
+                        && (this.selectedNodes.length || this.clipboard.length)) {
+                        event.preventDefault();
+                        this.pasteSelection();
+                    }
+                    return;
+                }
+                if (event.key === 'Delete' && this.selectedNodes.length) {
+                    event.preventDefault();
+                    this.removeSelected();
+                }
             },
 
             setBackground(kind) {
@@ -663,6 +916,7 @@ BX.ready(function () {
                         node.className !== 'Transformer'
                         && node.attrs.name !== 'room-anchor'
                         && node.attrs.name !== 'room-preview'
+                        && node.attrs.name !== 'selection-marquee'
                     );
                 });
                 this.form.querySelector('[name="MAP"]').value = JSON.stringify(map);

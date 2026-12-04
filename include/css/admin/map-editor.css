@@ -80,6 +80,12 @@
     gap: 7px;
 }
 
+.hall-editor__selection-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
 .hall-editor__canvas {
     position: relative;
     min-width: 0;
@@ -120,6 +126,10 @@
 
 .hall-editor__error {
     color: #b42318;
+}
+
+.hall-editor__notice {
+    color: #276749;
 }
 
 @media (max-width: 900px) {
