@@ -1,0 +1,6 @@
+#global_menu_booking .adm-main-menu-item-icon {
+    background-image: url('../../images/booking_icon.svg');
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 60px 60px;
+}

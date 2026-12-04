@@ -192,7 +192,14 @@ $lAdmin->NavText($rsData->GetNavPrint("nav"));
 //                ПОДГОТОВКА СПИСКА К ВЫВОДУ                            //
 // ******************************************************************** //
 // Заряжаем заголовки
-$lAdmin->AddHeaders($arHeaders);
+// $lAdmin->AddHeaders($arHeaders);
+$lAdmin->AddHeaders([
+    ['id' => 'ID', 'content' => 'ID', 'sort' => 'ID', 'default' => true],
+    ['id' => 'CODE', 'content' => 'Код', 'default' => true],
+    ['id' => 'NAME', 'content' => 'Название', 'default' => true],
+    ['id' => 'ACTIVE', 'content' => 'Активность', 'default' => true],
+    ['id' => 'HALL', 'content' => 'Зал', 'default' => true],
+]);
 
 // Тело
 while ($arRes = $rsData->NavNext(true, "f_")):

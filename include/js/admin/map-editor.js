@@ -6,6 +6,23 @@ BX.ready(function () {
         return;
     }
 
+    let linked = BX('linked_state');
+    let linkedState = BX('linked_state');
+
+    const name = BX('NAME');
+    const code = BX('CODE');
+    const code_link = BX('code_link');
+    const name_link = BX('name_link');
+
+    const translitOptions = {
+        max_len: 100,
+        change_case: 'L',
+        replace_space: '_',
+        replace_other: '_',
+        delete_repeat_replace: true,
+        use_google: false
+    };
+
     new Vue({
         el: root,
 
@@ -653,4 +670,37 @@ BX.ready(function () {
             }
         }
     });
+
+    BX.bind(name, 'input', function () {
+        generateCode();
+    });
+
+    BX.bind(code_link, 'click', setLinked);
+    BX.bind(name_link, 'click', setLinked);
+
+
+    function setLinked() {
+        linked = !linked;
+
+        linkedState.value = linked ? 'Y' : 'N';
+
+        code_link.src = linked
+            ? '/bitrix/themes/.default/icons/iblock/link.gif'
+            : '/bitrix/themes/.default/icons/iblock/unlink.gif';
+        name_link.src = linked
+            ? '/bitrix/themes/.default/icons/iblock/link.gif'
+            : '/bitrix/themes/.default/icons/iblock/unlink.gif';
+
+        if (linked) {
+            generateCode();
+        }
+    }
+
+    function generateCode() {
+        if (!linked) {
+            return;
+        }
+
+        code.value = BX.translit(name.value, translitOptions);
+    }
 });

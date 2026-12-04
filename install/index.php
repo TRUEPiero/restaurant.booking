@@ -107,11 +107,40 @@ class restaurant_booking extends CModule
 			throw new \RuntimeException('Не удалось подключить модуль для создания почтового шаблона.');
 		}
 		\Restaurant\Booking\ManagerNotificationService::ensureMailTemplate();
+
+        RegisterModuleDependences(
+            'main',
+            'OnBuildGlobalMenu',
+            $this->MODULE_ID,
+            'Restaurant\\Booking\\EventHandler',
+            'onBuildGlobalMenu'
+        );
+        RegisterModuleDependences(
+            'main',
+            'OnProlog',
+            $this->MODULE_ID,
+            'Restaurant\\Booking\\EventHandler',
+            'onProlog'
+        );
 		return true;
 	}
 
 	function UnInstallEvents()
 	{
+        UnRegisterModuleDependences(
+            'main',
+            'OnBuildGlobalMenu',
+            $this->MODULE_ID,
+            'Restaurant\\Booking\\EventHandler',
+            'onBuildGlobalMenu'
+        );
+        UnRegisterModuleDependences(
+            'main',
+            'OnProlog',
+            $this->MODULE_ID,
+            'Restaurant\\Booking\\EventHandler',
+            'onProlog'
+        );
 		return true;
 	}
 

@@ -34,6 +34,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 ]);
 
 \CJSCore::Init(['restaurant_booking_editor']);
+CJSCore::Init(['translit']);
 
 IncludeModuleLangFile(__FILE__);
 
@@ -278,10 +279,18 @@ if ($message) {
         <td>Символьный код:</td>
         <td>
             <input
+                id="CODE"
                 type="text"
                 name="CODE"
-                value="<?= htmlspecialcharsbx($data['CODE']) ?>"
+                value="<?= htmlspecialcharsbx($data["CODE"]) ?>"
                 size="50"
+            >
+            <input type="hidden" name="LINKED" id="linked_state" value="Y">
+            <img 
+                id="code_link" 
+                title="Генерация кода из названия" 
+                class="linked" 
+                src="/bitrix/themes/.default/icons/iblock/link.gif" 
             >
         </td>
     </tr>
@@ -290,10 +299,17 @@ if ($message) {
         <td>Название:</td>
         <td>
             <input
+                id="NAME"
                 type="text"
                 name="NAME"
                 value="<?= htmlspecialcharsbx($data['NAME']) ?>"
                 size="50"
+            >
+            <img 
+                id="name_link" 
+                title="Генерация кода из названия" 
+                class="linked" 
+                src="/bitrix/themes/.default/icons/iblock/link.gif" 
             >
         </td>
     </tr>

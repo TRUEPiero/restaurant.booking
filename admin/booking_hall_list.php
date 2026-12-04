@@ -143,28 +143,11 @@ if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
 
 }
 
-function headtags($row)
-{
-    global $arHeaders;
-    foreach ($row as $key => $value) {
-        //if($key !== 'PRICE_GUI_ADD')
-        $arHeaders[] = array(
-            'id' => $key,
-            'content' => $key,
-            'sort' => $key,
-            'default' => true,
-        );
-    }
-}
-
 if ($by && $order) {
     $sorting = true;
 }
 
 $rsData = HallRepositoryTable::getList(['order' => $sorting ? [$by => $order] : [], 'select' => $arSelect, 'filter' => $arFilter]);
-if ($row = $rsData->fetch()) {
-    headtags($row);
-}
 
 // преобразуем список в экземпляр класса CAdminResult
 $rsData = new CAdminResult($rsData, $sTableID);
@@ -179,7 +162,13 @@ $lAdmin->NavText($rsData->GetNavPrint("nav"));
 //                ПОДГОТОВКА СПИСКА К ВЫВОДУ                            //
 // ******************************************************************** //
 // Заряжаем заголовки
-$lAdmin->AddHeaders($arHeaders);
+$lAdmin->AddHeaders([
+    ['id' => 'ID', 'content' => 'ID', 'sort' => 'ID', 'default' => true],
+    ['id' => 'CODE', 'content' => 'Код', 'default' => true],
+    ['id' => 'NAME', 'content' => 'Название', 'default' => true],
+    ['id' => 'ACTIVE', 'content' => 'Активность', 'default' => true],
+]);
+
 
 // Тело
 while ($arRes = $rsData->NavNext(true, "f_")):
