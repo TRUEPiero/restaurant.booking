@@ -15,6 +15,10 @@ class ElementFactory {
             case 'wall':
                 group.add(rectangle(-80, -9, 160, 18, '#515b59', 0));
                 break;
+            case 'column':
+                group.add(new Konva.Circle({radius: 34, fill: '#8f9b98', stroke: '#515b59', strokeWidth: 3}));
+                group.add(new Konva.Circle({radius: 25, fill: '#b7c1bd', stroke: '#647d77', strokeWidth: 2}));
+                break;
             case 'partition':
                 group.add(rectangle(-80, -5, 160, 10, '#889a95', 0));
                 break;

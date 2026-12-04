@@ -10,7 +10,7 @@ class HallMap
 
     private const CLASSES = ['Stage', 'Layer', 'Group', 'Circle', 'Rect', 'Ellipse', 'Line', 'Text'];
     private const TYPES = [
-        'table', 'bar', 'stairs', 'partition', 'wall', 'room', 'door', 'window', 'exit',
+        'table', 'bar', 'stairs', 'partition', 'wall', 'column', 'room', 'door', 'window', 'exit',
         'plant', 'chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool', 'label', 'hostess',
     ];
     private const VARIANTS = [
