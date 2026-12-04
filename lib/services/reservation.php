@@ -476,4 +476,23 @@ class ReservationService
 
         return $transitions[$status] ?? [];
     }
+
+    public static function changeStatus(int $reservationId, int $status): void
+    {
+        $reservation = ReservationRepositoryTable::getList([
+            'select' => ['ID', 'STATUS'],
+            'filter' => ['=ID' => $reservationId],
+            'limit' => 1,
+        ])->fetch();
+        if (!$reservation) {
+            throw new \InvalidArgumentException('Бронь не найдена.');
+        }
+        if (!in_array($status, self::getAllowedTransitions((int)$reservation['STATUS']), true)) {
+            throw new \DomainException('Недопустимый переход статуса.');
+        }
+        $result = ReservationRepositoryTable::update($reservationId, ['STATUS' => $status]);
+        if (!$result->isSuccess()) {
+            throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+        }
+    }
 }

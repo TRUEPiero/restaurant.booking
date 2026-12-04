@@ -1,0 +1,74 @@
+<?php
+
+use Bitrix\Main\Loader;
+use Bitrix\Main\Web\Json;
+use Restaurant\Booking\AdminReservationReadService as ReadService;
+use Restaurant\Booking\ReservationService;
+
+define('ADMIN_AJAX_MODE', true);
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
+
+header('Content-Type: application/json; charset=UTF-8');
+
+try {
+    if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+        http_response_code(403);
+        throw new \RuntimeException('Доступ запрещён.');
+    }
+    $request = \Bitrix\Main\Context::getCurrent()->getRequest();
+    $action = (string)$request->get('action');
+    $method = $request->getRequestMethod();
+    if (in_array($action, ['assign', 'status'], true)) {
+        if ($method !== 'POST' || !check_bitrix_sessid()) {
+            http_response_code(403);
+            throw new \RuntimeException('Сессия истекла или действие недоступно.');
+        }
+        if ($action === 'assign') {
+            ReservationService::assignTables(
+                $request->getPost('id'), $request->getPost('hallId'), $request->getPost('tableIds')
+            );
+        } else {
+            ReservationService::changeStatus((int)$request->getPost('id'), (int)$request->getPost('status'));
+        }
+        $data = ReadService::detail($request->getPost('id'));
+    } else {
+        if ($method !== 'GET') {
+            http_response_code(405);
+            throw new \InvalidArgumentException('Метод запроса не поддерживается.');
+        }
+        switch ($action) {
+            case 'list':
+                $data = ReadService::listing($request->getQueryList()->toArray());
+                break;
+            case 'detail':
+                $data = ReadService::detail($request->getQuery('id'));
+                break;
+            case 'occupancy':
+                $data = ReadService::occupancy((string)$request->getQuery('at'));
+                break;
+            case 'available':
+                $data = ReadService::availableTables($request->getQuery('id'), $request->getQuery('hallId'));
+                break;
+            case 'dashboard':
+                $data = ReadService::dashboard($request->getQuery('days'));
+                break;
+            case 'halls':
+                $data = ReadService::halls();
+                break;
+            default:
+                http_response_code(400);
+                throw new \InvalidArgumentException('Неизвестное действие.');
+        }
+    }
+    echo Json::encode(['ok' => true, 'data' => $data]);
+} catch (\InvalidArgumentException | \DomainException $error) {
+    http_response_code(400);
+    echo Json::encode(['ok' => false, 'error' => $error->getMessage()]);
+} catch (\Throwable $error) {
+    if (http_response_code() < 400) {
+        http_response_code(500);
+    }
+    echo Json::encode(['ok' => false, 'error' => 'Не удалось выполнить запрос. Попробуйте ещё раз.']);
+}
+
+exit;

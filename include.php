@@ -16,6 +16,7 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\EventHandler' => 'lib/eventhandler.php',
     'Restaurant\\Booking\\ManagerNotificationService' => 'lib/services/managernotification.php',
     'Restaurant\\Booking\\SchemaMigrator' => 'lib/schema.php',
+    'Restaurant\\Booking\\AdminReservationReadService' => 'lib/services/adminreservationread.php',
 ));
 
 \Restaurant\Booking\SchemaMigrator::upgrade();

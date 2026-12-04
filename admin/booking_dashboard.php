@@ -1,0 +1,33 @@
+<?php
+
+use Bitrix\Main\Loader;
+use Bitrix\Main\Web\Json;
+
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
+IncludeModuleLangFile(__FILE__);
+if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+    $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+}
+$APPLICATION->SetTitle(GetMessage('RB_DASHBOARD_TITLE'));
+$messages = [];
+foreach (['DASHBOARD_TITLE', 'BOOKINGS', 'GUESTS', 'NEW', 'UNASSIGNED', 'CANCELED',
+    'DYNAMICS', 'OCCUPANCY', 'FREE', 'WITHOUT_PLACE', 'WITHOUT_HALL', 'ALL_BOOKINGS',
+    'DAYS', 'AT', 'EMPTY', 'ERROR', 'LOADING', 'PERIOD', 'HALL', 'BUSY', 'TOTAL'] as $key) {
+    $messages[$key] = GetMessage('RB_' . $key);
+}
+$config = ['api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
+    'messages' => $messages, 'listUrl' => 'booking_reservation_board.php?lang=' . LANGUAGE_ID];
+$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/workspace.css');
+$APPLICATION->AddHeadScript('/local/js/restaurant.booking/vue.min.js');
+$APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/dashboard.js');
+require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
+?>
+<script>window.bookingDashboardConfig = <?= Json::encode($config) ?>;</script>
+<div id="booking-dashboard" class="rb-workspace" v-cloak>
+    <header class="rb-heading"><div><span class="rb-eyebrow">BOOKING / OVERVIEW</span><h1>{{ t('DASHBOARD_TITLE') }}</h1></div><a class="rb-button rb-primary" :href="listUrl">{{ t('ALL_BOOKINGS') }} →</a></header>
+    <div class="rb-toolbar"><label>{{ t('PERIOD') }}<select v-model.number="days" @change="loadDashboard"><option :value="7">7 {{ t('DAYS') }}</option><option :value="30">30 {{ t('DAYS') }}</option></select></label><span v-if="data">{{ data.from }} — {{ data.to }}</span></div>
+    <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }}</p><p v-if="loading">{{ t('LOADING') }}</p>
+    <section v-if="data" class="rb-metrics"><a v-for="card in cards" :key="card.key" class="rb-panel rb-metric" :href="card.url"><span>{{ card.label }}</span><strong>{{ data.metrics[card.key] }}</strong><small>↗</small></a></section>
+    <div class="rb-layout"><section class="rb-panel rb-chart-panel"><div class="rb-section-heading"><h2>{{ t('DYNAMICS') }}</h2></div><div v-if="data && data.metrics.total" class="rb-chart" role="img" :aria-label="t('DYNAMICS')"><div v-for="day in data.series" :key="day.date" class="rb-chart-column" :title="day.date + ': ' + day.count"><span>{{ day.count || '' }}</span><i :style="{height: Math.max(3, day.count / maxCount * 100) + '%'}"></i><small>{{ day.date.slice(5) }}</small></div></div><div v-else class="rb-empty">{{ t('EMPTY') }}</div></section><aside class="rb-panel rb-occupancy"><div class="rb-section-heading"><h2>{{ t('OCCUPANCY') }}</h2></div><label>{{ t('AT') }}<input v-model="occupancyAt" type="datetime-local" @change="loadOccupancy"></label><a v-for="hall in occupancy.halls" :key="hall.id" class="rb-hall rb-hall-link" :href="hallUrl(hall.id)"><div><strong>{{ hall.name }}</strong><span>{{ hall.busy }} / {{ hall.total }}</span></div><div class="rb-progress"><i :style="{width: hall.total ? (hall.busy / hall.total * 100) + '%' : '0%'}"></i></div><small>{{ t('FREE') }}: {{ hall.free }} · {{ t('WITHOUT_PLACE') }}: {{ hall.unassigned }}</small></a><p v-if="occupancy.withoutHall">{{ t('WITHOUT_HALL') }}: {{ occupancy.withoutHall }}</p></aside></div>
+</div>
+<?php require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

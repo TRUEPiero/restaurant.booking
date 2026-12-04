@@ -81,13 +81,7 @@ if (
                 throw new \RuntimeException('Неизвестный статус');
             }
             if ($status !== $currentStatus) {
-                if (!in_array($status, $allowed, true)) {
-                    throw new \RuntimeException('Недопустимый переход статуса');
-                }
-                $result = ReservationRepositoryTable::update($ID, ['STATUS' => $status]);
-                if (!$result->isSuccess()) {
-                    throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
-                }
+                ReservationService::changeStatus($ID, $status);
             }
         }
 

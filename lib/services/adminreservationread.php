@@ -1,0 +1,372 @@
+<?php
+
+namespace Restaurant\Booking;
+
+use Bitrix\Main\Entity;
+use Bitrix\Main\Type\DateTime as BitrixDateTime;
+use Restaurant\Booking\Repo\HallRepositoryTable;
+use Restaurant\Booking\Repo\ReservationRepositoryTable;
+use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
+use Restaurant\Booking\Repo\TableRepositoryTable;
+
+class AdminReservationReadService
+{
+    private const PAGE_SIZE = 25;
+    private const ACTIVE_STATUSES = [
+        ReservationRepositoryTable::STATUS_NEW,
+        ReservationRepositoryTable::STATUS_APPROVED,
+    ];
+
+    private static function date(string $value): \DateTimeImmutable
+    {
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        if (!$date || $date->format('Y-m-d') !== $value) {
+            throw new \InvalidArgumentException('Укажите корректную дату.');
+        }
+        return $date;
+    }
+
+    private static function moment(string $value): \DateTimeImmutable
+    {
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value);
+        if (!$date || $date->format('Y-m-d\TH:i') !== $value) {
+            throw new \InvalidArgumentException('Укажите корректные дату и время.');
+        }
+        return $date;
+    }
+
+    private static function bitrixDate(\DateTimeImmutable $date): BitrixDateTime
+    {
+        return BitrixDateTime::createFromTimestamp($date->getTimestamp());
+    }
+
+    private static function positiveId($value): int
+    {
+        if (!is_scalar($value) || !ctype_digit((string)$value) || (int)$value < 1) {
+            throw new \InvalidArgumentException('Некорректный идентификатор.');
+        }
+        return (int)$value;
+    }
+
+    public static function halls(): array
+    {
+        $rows = HallRepositoryTable::getList([
+            'select' => ['ID', 'NAME'],
+            'filter' => ['=ACTIVE' => 'Y'],
+            'order' => ['NAME' => 'ASC'],
+        ]);
+        $halls = [];
+        while ($row = $rows->fetch()) {
+            $halls[] = ['id' => (int)$row['ID'], 'name' => (string)$row['NAME']];
+        }
+        return $halls;
+    }
+
+    public static function listing(array $input): array
+    {
+        $filter = [];
+        $runtime = [];
+        $search = trim((string)($input['search'] ?? ''));
+        if (mb_strlen($search) > 100) {
+            throw new \InvalidArgumentException('Поисковый запрос слишком длинный.');
+        }
+        if ($search !== '') {
+            $filter[] = ctype_digit($search)
+                ? ['LOGIC' => 'OR', '=ID' => (int)$search, '%CONTACT_NAME' => $search, '%CONTACT_PHONE' => $search]
+                : ['LOGIC' => 'OR', '%CONTACT_NAME' => $search, '%CONTACT_PHONE' => $search];
+        }
+        $from = (string)($input['from'] ?? '');
+        $to = (string)($input['to'] ?? '');
+        if ($from !== '') {
+            $filter['>=START_AT'] = self::bitrixDate(self::date($from));
+        }
+        if ($to !== '') {
+            $filter['<START_AT'] = self::bitrixDate(self::date($to)->modify('+1 day'));
+        }
+        if ($from !== '' && $to !== '' && $from > $to) {
+            throw new \InvalidArgumentException('Начальная дата позже конечной.');
+        }
+        $hall = (string)($input['hall'] ?? '');
+        if ($hall === 'none') {
+            $filter['=HALL_ID'] = null;
+        } elseif ($hall !== '') {
+            $filter['=HALL_ID'] = self::positiveId($hall);
+        }
+        $status = (string)($input['status'] ?? '');
+        $statusGroup = (string)($input['statusGroup'] ?? '');
+        if ($statusGroup !== '') {
+            if ($status !== '' || !in_array($statusGroup, ['guests', 'active'], true)) {
+                throw new \InvalidArgumentException('Некорректная группа статусов.');
+            }
+            $filter['@STATUS'] = $statusGroup === 'guests'
+                ? [ReservationRepositoryTable::STATUS_NEW, ReservationRepositoryTable::STATUS_APPROVED, ReservationRepositoryTable::STATUS_SUCCESS]
+                : self::ACTIVE_STATUSES;
+        }
+        if ($status !== '') {
+            if (!isset(ReservationService::getStatuses()[(int)$status]) || !ctype_digit($status)) {
+                throw new \InvalidArgumentException('Некорректный статус.');
+            }
+            $filter['=STATUS'] = (int)$status;
+        }
+        if (($input['unassigned'] ?? '') === 'Y') {
+            $runtime[] = new Entity\ReferenceField(
+                'ASSIGNMENT', ReservationTableRepositoryTable::class,
+                ['=this.ID' => 'ref.RESERVATION_ID'], ['join_type' => 'left']
+            );
+            $filter['=ASSIGNMENT.TABLE_ID'] = null;
+        }
+        $sort = (string)($input['sort'] ?? 'START_AT');
+        if (!in_array($sort, ['START_AT', 'CREATED_AT'], true)) {
+            throw new \InvalidArgumentException('Некорректная сортировка.');
+        }
+        $direction = strtoupper((string)($input['direction'] ?? 'DESC'));
+        if (!in_array($direction, ['ASC', 'DESC'], true)) {
+            throw new \InvalidArgumentException('Некорректный порядок сортировки.');
+        }
+        $page = (string)($input['page'] ?? '1');
+        if (!ctype_digit($page) || (int)$page < 1 || (int)$page > 100000) {
+            throw new \InvalidArgumentException('Некорректный номер страницы.');
+        }
+        $page = (int)$page;
+        $query = ['filter' => $filter, 'runtime' => $runtime];
+        if ($runtime) {
+            $countRows = ReservationRepositoryTable::getList($query + ['select' => ['ID']]);
+            $total = 0;
+            while ($countRows->fetch()) {
+                $total++;
+            }
+        } else {
+            $total = ReservationRepositoryTable::getCount($filter);
+        }
+        $rows = ReservationRepositoryTable::getList($query + [
+            'select' => self::selectFields(),
+            'order' => [$sort => $direction, 'ID' => 'DESC'],
+            'limit' => self::PAGE_SIZE,
+            'offset' => ($page - 1) * self::PAGE_SIZE,
+        ]);
+        $items = [];
+        while ($row = $rows->fetch()) {
+            $items[] = self::formatRow($row);
+        }
+        self::attachTables($items);
+        return ['items' => $items, 'total' => (int)$total, 'page' => $page, 'pageSize' => self::PAGE_SIZE];
+    }
+
+    private static function selectFields(): array
+    {
+        return [
+            'ID', 'USER_ID', 'HALL_ID', 'CONTACT_NAME', 'CONTACT_PHONE', 'GUEST_COUNT',
+            'START_AT', 'END_AT', 'STATUS', 'COMMENT_TEXT', 'CREATED_AT',
+            'HALL_NAME' => 'HALL.NAME', 'USER_LOGIN' => 'USER.LOGIN',
+            'USER_NAME' => 'USER.NAME', 'USER_LAST_NAME' => 'USER.LAST_NAME',
+        ];
+    }
+
+    private static function formatRow(array $row): array
+    {
+        $status = (int)$row['STATUS'];
+        return [
+            'id' => (int)$row['ID'], 'userId' => (int)$row['USER_ID'],
+            'userName' => trim((string)$row['USER_NAME'] . ' ' . (string)$row['USER_LAST_NAME']) ?: (string)$row['USER_LOGIN'],
+            'hallId' => (int)$row['HALL_ID'], 'hallName' => (string)$row['HALL_NAME'],
+            'name' => (string)$row['CONTACT_NAME'], 'phone' => (string)$row['CONTACT_PHONE'],
+            'guests' => (int)$row['GUEST_COUNT'], 'status' => $status,
+            'start' => $row['START_AT']->format('Y-m-d H:i'),
+            'end' => $row['END_AT']->format('Y-m-d H:i'),
+            'created' => $row['CREATED_AT']->format('Y-m-d H:i'),
+            'comment' => (string)$row['COMMENT_TEXT'],
+            'transitions' => ReservationService::getAllowedTransitions($status),
+            'tables' => [],
+        ];
+    }
+
+    private static function attachTables(array &$items): void
+    {
+        if (!$items) {
+            return;
+        }
+        $positions = [];
+        foreach ($items as $index => $item) {
+            $positions[$item['id']] = $index;
+        }
+        $rows = ReservationTableRepositoryTable::getList([
+            'select' => ['RESERVATION_ID', 'TABLE_ID', 'TABLE_NAME' => 'TABLE.NAME'],
+            'filter' => ['@RESERVATION_ID' => array_keys($positions)],
+            'order' => ['TABLE_ID' => 'ASC'],
+        ]);
+        while ($row = $rows->fetch()) {
+            $items[$positions[(int)$row['RESERVATION_ID']]]['tables'][] = [
+                'id' => (int)$row['TABLE_ID'], 'name' => (string)$row['TABLE_NAME'],
+            ];
+        }
+    }
+
+    public static function detail($id): array
+    {
+        $row = ReservationRepositoryTable::getList([
+            'select' => self::selectFields(),
+            'filter' => ['=ID' => self::positiveId($id)], 'limit' => 1,
+        ])->fetch();
+        if (!$row) {
+            throw new \InvalidArgumentException('Бронь не найдена.');
+        }
+        $items = [self::formatRow($row)];
+        self::attachTables($items);
+        return $items[0];
+    }
+
+    public static function occupancy(string $value): array
+    {
+        $moment = self::moment($value);
+        $at = self::bitrixDate($moment);
+        $halls = self::halls();
+        $byHall = [];
+        foreach ($halls as $hall) {
+            $byHall[$hall['id']] = $hall + ['total' => 0, 'busy' => 0, 'free' => 0, 'unassigned' => 0];
+        }
+        $tables = TableRepositoryTable::getList([
+            'select' => ['ID', 'HALL_ID'],
+            'filter' => ['=ACTIVE' => 'Y', '@HALL_ID' => array_keys($byHall) ?: [0]],
+        ]);
+        $tableHalls = [];
+        while ($table = $tables->fetch()) {
+            $tableHalls[(int)$table['ID']] = (int)$table['HALL_ID'];
+            $byHall[(int)$table['HALL_ID']]['total']++;
+        }
+        $occupied = ReservationTableRepositoryTable::getList([
+            'select' => ['TABLE_ID'],
+            'filter' => [
+                '@RESERVATION.STATUS' => self::ACTIVE_STATUSES,
+                '<=RESERVATION.START_AT' => $at, '>RESERVATION.END_AT' => $at,
+                '@TABLE_ID' => array_keys($tableHalls) ?: [0],
+            ],
+            'group' => ['TABLE_ID'],
+        ]);
+        while ($row = $occupied->fetch()) {
+            $byHall[$tableHalls[(int)$row['TABLE_ID']]]['busy']++;
+        }
+        $unassigned = ReservationRepositoryTable::getList([
+            'select' => ['ID', 'HALL_ID'],
+            'runtime' => [new Entity\ReferenceField('ASSIGNMENT', ReservationTableRepositoryTable::class,
+                ['=this.ID' => 'ref.RESERVATION_ID'], ['join_type' => 'left'])],
+            'filter' => [
+                '@STATUS' => self::ACTIVE_STATUSES,
+                '<=START_AT' => $at, '>END_AT' => $at,
+                '=ASSIGNMENT.TABLE_ID' => null,
+            ],
+        ]);
+        $withoutHall = 0;
+        while ($row = $unassigned->fetch()) {
+            $hallId = (int)$row['HALL_ID'];
+            if (isset($byHall[$hallId])) {
+                $byHall[$hallId]['unassigned']++;
+            } else {
+                $withoutHall++;
+            }
+        }
+        foreach ($byHall as &$hall) {
+            $hall['free'] = $hall['total'] - $hall['busy'];
+        }
+        unset($hall);
+        return ['halls' => array_values($byHall), 'withoutHall' => $withoutHall, 'at' => $value];
+    }
+
+    public static function availableTables($reservationId, $hallId): array
+    {
+        $reservation = self::detail($reservationId);
+        $hallId = self::positiveId($hallId);
+        if ($reservation['tables'] || !in_array($reservation['status'], self::ACTIVE_STATUSES, true)) {
+            throw new \DomainException('Этой заявке нельзя назначить столы.');
+        }
+        $hall = HallRepositoryTable::getList([
+            'select' => ['ID'], 'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'], 'limit' => 1,
+        ])->fetch();
+        if (!$hall) {
+            throw new \InvalidArgumentException('Зал недоступен.');
+        }
+        $start = new \DateTimeImmutable(str_replace(' ', 'T', $reservation['start']));
+        $end = new \DateTimeImmutable(str_replace(' ', 'T', $reservation['end']));
+        $busy = ReservationTableRepositoryTable::getList([
+            'select' => ['TABLE_ID'],
+            'filter' => [
+                '=RESERVATION.HALL_ID' => $hallId, '@RESERVATION.STATUS' => self::ACTIVE_STATUSES,
+                '<RESERVATION.START_AT' => self::bitrixDate($end),
+                '>RESERVATION.END_AT' => self::bitrixDate($start),
+            ],
+            'group' => ['TABLE_ID'],
+        ]);
+        $busyIds = [];
+        while ($row = $busy->fetch()) {
+            $busyIds[] = (int)$row['TABLE_ID'];
+        }
+        $rows = TableRepositoryTable::getList([
+            'select' => ['ID', 'NAME', 'CAPACITY'],
+            'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
+            'order' => ['NAME' => 'ASC'],
+        ]);
+        $tables = [];
+        while ($row = $rows->fetch()) {
+            if (!in_array((int)$row['ID'], $busyIds, true)) {
+                $tables[] = ['id' => (int)$row['ID'], 'name' => (string)$row['NAME'], 'capacity' => (int)$row['CAPACITY']];
+            }
+        }
+        return $tables;
+    }
+
+    public static function dashboard($days): array
+    {
+        if (!in_array((int)$days, [7, 30], true)) {
+            throw new \InvalidArgumentException('Некорректный период.');
+        }
+        $days = (int)$days;
+        $today = new \DateTimeImmutable('today');
+        $first = $today->modify('-' . ($days - 1) . ' days');
+        $series = [];
+        for ($i = 0; $i < $days; $i++) {
+            $key = $first->modify('+' . $i . ' days')->format('Y-m-d');
+            $series[$key] = 0;
+        }
+        $metrics = ['total' => 0, 'guests' => 0, 'new' => 0, 'unassigned' => 0, 'canceled' => 0];
+        $rows = ReservationRepositoryTable::getList([
+            'select' => ['ID', 'STATUS', 'GUEST_COUNT', 'START_AT'],
+            'filter' => [
+                '>=START_AT' => self::bitrixDate($first),
+                '<START_AT' => self::bitrixDate($today->modify('+1 day')),
+            ],
+        ]);
+        $activeIds = [];
+        while ($row = $rows->fetch()) {
+            $status = (int)$row['STATUS'];
+            $series[$row['START_AT']->format('Y-m-d')]++;
+            $metrics['total']++;
+            if ($status === ReservationRepositoryTable::STATUS_NEW) {
+                $metrics['new']++;
+            }
+            if ($status === ReservationRepositoryTable::STATUS_CANCELED) {
+                $metrics['canceled']++;
+            }
+            if (in_array($status, [ReservationRepositoryTable::STATUS_NEW,
+                ReservationRepositoryTable::STATUS_APPROVED, ReservationRepositoryTable::STATUS_SUCCESS], true)) {
+                $metrics['guests'] += (int)$row['GUEST_COUNT'];
+            }
+            if (in_array($status, self::ACTIVE_STATUSES, true)) {
+                $activeIds[] = (int)$row['ID'];
+            }
+        }
+        if ($activeIds) {
+            $links = ReservationTableRepositoryTable::getList([
+                'select' => ['RESERVATION_ID'], 'filter' => ['@RESERVATION_ID' => $activeIds],
+                'group' => ['RESERVATION_ID'],
+            ]);
+            $assigned = [];
+            while ($link = $links->fetch()) {
+                $assigned[] = (int)$link['RESERVATION_ID'];
+            }
+            $metrics['unassigned'] = count(array_diff($activeIds, $assigned));
+        }
+        return ['metrics' => $metrics, 'series' => array_map(
+            static function ($date, $count) { return ['date' => $date, 'count' => $count]; },
+            array_keys($series), array_values($series)
+        ), 'from' => $first->format('Y-m-d'), 'to' => $today->format('Y-m-d')];
+    }
+}

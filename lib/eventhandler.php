@@ -15,6 +15,7 @@ class EventHandler
         $APPLICATION->SetAdditionalCSS(
             '/local/modules/restaurant.booking/include/themes/.default/booking.css'
         );
+        $APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/booking-menu.js');
     }
 
     public static function onBuildGlobalMenu(
@@ -34,6 +35,18 @@ class EventHandler
             'sort' => 300,
             'items_id' => 'global_menu_booking',
             'help' => 'booking',
+            'url' => 'booking_dashboard.php?lang=' . LANGUAGE_ID,
+        ];
+
+        $aModuleMenu[] = [
+            'parent_menu' => 'global_menu_booking',
+            'section' => 'restaurant_booking',
+            'sort' => 5,
+            'text' => 'Обзор',
+            'title' => 'Обзор бронирований',
+            'url' => 'booking_dashboard.php?lang=' . LANGUAGE_ID,
+            'icon' => 'iblock_menu_icon_iblocks',
+            'more_url' => ['booking_workspace_api.php'],
         ];
 
         $aModuleMenu[] = [
@@ -70,10 +83,11 @@ class EventHandler
             'sort' => 30,
             'text' => 'Брони',
             'title' => 'Управление бронированиями',
-            'url' => 'booking_reservation_list.php?lang=' . LANGUAGE_ID,
+            'url' => 'booking_reservation_board.php?lang=' . LANGUAGE_ID,
             'icon' => 'iblock_menu_icon_iblocks',
             'more_url' => [
                 'booking_reservation_edit.php',
+                'booking_reservation_list.php',
             ],
             'page_icon' => 'iblock_page_icon_sections',
         ];
