@@ -70,7 +70,7 @@
 .booking-view-switch button { min-width: 90px; min-height: 38px; padding: 6px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--booking-ink); font-weight: 700; }
 .booking-view-switch button[aria-pressed='true'] { background: #fff; color: var(--booking-accent); box-shadow: 0 2px 6px rgba(0, 0, 0, .1); }
 .booking-map-wrapper { position: relative; width: 100%; margin-top: 18px; overflow: hidden; border: 1px solid var(--booking-line); border-radius: 14px; background: #eff3ef; }
-.booking-map { width: 100%; min-height: 360px; }
+.booking-map { width: 100%; }
 .booking-map-controls { position: absolute; z-index: 2; top: 50%; right: 12px; display: grid; gap: 6px; transform: translateY(-50%); }
 .booking-map-controls button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--booking-line); border-radius: 9px; background: #fff; color: var(--booking-ink); box-shadow: 0 3px 8px rgba(0, 0, 0, .12); font-size: 22px; }
 .booking-table-dialog { position: absolute; z-index: 3; display: grid; gap: 3px; width: 235px; padding: 14px 36px 14px 15px; border: 1px solid var(--booking-line); border-radius: 12px; background: #fff; box-shadow: 0 10px 28px rgba(0, 0, 0, .18); font-size: 13px; }
@@ -78,6 +78,8 @@
 .booking-table-dialog__close { position: absolute; top: 5px; right: 8px; border: 0; background: transparent; font-size: 22px; }
 .booking-table-dialog__status.is-free, .booking-table-dialog__status.is-selected { color: var(--booking-accent); }
 .booking-table-dialog__status.is-busy { color: #b94b45; }
+.booking-table-dialog__status.is-closed, .booking-table-list button.is-closed { color: #64748b; }
+.booking-table-list button.is-closed { background: #f1f5f9; }
 .booking-table-list-wrapper { margin-top: 14px; border-top: 1px solid var(--booking-line); }
 .booking-table-list-wrapper summary { display: block; padding: 12px 0; color: var(--booking-accent); font-size: 13px; font-weight: 700; }
 .booking-table-list-wrapper summary::after { display: none; }

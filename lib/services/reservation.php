@@ -314,7 +314,11 @@ class ReservationService
 
         $connection = Application::getConnection();
         $lockName = $ids ? 'restaurant_booking_hall_' . $hallId : null;
+        if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
+            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
+        }
         if ($lockName && !$connection->lock($lockName, self::LOCK_TIMEOUT)) {
+            $connection->unlock(AvailabilityService::LOCK_NAME);
             throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
         }
 
@@ -333,6 +337,9 @@ class ReservationService
                     $busyIds = self::busyTableIdsForInterval($hallId, $start, $end);
                     if (array_intersect($ids, $busyIds)) {
                         throw new \DomainException('Выбранный столик уже занят на это время.');
+                    }
+                    if (AvailabilityService::closures($ids, $start, $end)) {
+                        throw new \DomainException('Выбранный столик временно закрыт на это время.');
                     }
                 }
 
@@ -363,6 +370,7 @@ class ReservationService
             if ($lockName) {
                 $connection->unlock($lockName);
             }
+            $connection->unlock(AvailabilityService::LOCK_NAME);
         }
 
         ManagerNotificationService::notifyCreated($reservationId);
@@ -393,7 +401,11 @@ class ReservationService
 
         $connection = Application::getConnection();
         $lockName = 'restaurant_booking_hall_' . $hallId;
+        if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
+            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
+        }
         if (!$connection->lock($lockName, self::LOCK_TIMEOUT)) {
+            $connection->unlock(AvailabilityService::LOCK_NAME);
             throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
         }
 
@@ -424,8 +436,12 @@ class ReservationService
                 self::validateTables($hallId, $ids);
                 $start = (new \DateTimeImmutable())->setTimestamp($reservation['START_AT']->getTimestamp());
                 $end = (new \DateTimeImmutable())->setTimestamp($reservation['END_AT']->getTimestamp());
+                BookingSettings::validateInterval($start, $end);
                 if (array_intersect($ids, self::busyTableIdsForInterval($hallId, $start, $end))) {
                     throw new \DomainException('Выбранный столик уже занят на это время.');
+                }
+                if (AvailabilityService::closures($ids, $start, $end)) {
+                    throw new \DomainException('Выбранный столик временно закрыт на это время.');
                 }
 
                 $result = ReservationRepositoryTable::update($reservationId, ['HALL_ID' => $hallId]);
@@ -440,6 +456,7 @@ class ReservationService
             }
         } finally {
             $connection->unlock($lockName);
+            $connection->unlock(AvailabilityService::LOCK_NAME);
         }
     }
 

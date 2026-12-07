@@ -8,7 +8,7 @@ class HallMap
 {
     const MAX_OBJECTS = 500;
 
-    private const CLASSES = ['Stage', 'Layer', 'Group', 'Circle', 'Rect', 'Ellipse', 'Line', 'Text'];
+    private const CLASSES = ['Stage', 'Layer', 'Group', 'Circle', 'Rect', 'Ellipse', 'Line', 'Text', 'Path'];
     private const TYPES = [
         'table', 'bar', 'stairs', 'partition', 'wall', 'column', 'room', 'door', 'window', 'exit',
         'plant', 'chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool', 'label', 'hostess',
@@ -19,7 +19,7 @@ class HallMap
         'corner-sofa', 'bar-stool',
     ];
     private const ATTRS = [
-        'x', 'y', 'width', 'height', 'radius', 'radiusX', 'radiusY', 'rotation',
+        'x', 'y', 'data', 'width', 'height', 'radius', 'radiusX', 'radiusY', 'rotation',
         'scaleX', 'scaleY', 'offsetX', 'offsetY', 'skewX', 'skewY', 'points', 'fill', 'stroke',
         'strokeWidth', 'cornerRadius', 'opacity', 'visible', 'listening', 'draggable',
         'name', 'uuid', 'tableId', 'objectType', 'variant', 'capacity', 'active',
@@ -95,7 +95,7 @@ class HallMap
     {
         $count++;
         if ($count > self::MAX_OBJECTS || $depth > 5 || !in_array($node['className'] ?? '', self::CLASSES, true)) {
-            throw new \DomainException('Карта содержит недопустимый объект.');
+            throw new \DomainException('Карта содержит недопустимый объект: ' . $node['className']);
         }
 
         $attrs = $node['attrs'] ?? [];

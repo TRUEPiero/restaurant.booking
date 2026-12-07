@@ -20,6 +20,7 @@ $MESS = [
     'RB_AJAX_COMMENT_LONG' => 'The comment is too long.',
     'RB_AJAX_RETRY' => 'Another booking is being processed. Please try again.',
     'RB_AJAX_CONFLICT' => 'The selected table is occupied at this time.',
+    'RB_AJAX_TABLE_CLOSED' => 'The selected table is temporarily closed at this time.',
     'RB_AJAX_WORKING_HOURS' => 'The entire visit must be within opening hours.',
     'RB_AJAX_TIME_STEP' => 'The start time must be in 10-minute increments.',
     'RB_AJAX_GENERIC' => 'Could not process the request. Please try later.',

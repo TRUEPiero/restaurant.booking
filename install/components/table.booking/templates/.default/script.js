@@ -1,4 +1,5 @@
 window.addEventListener('load', () => {
+    const editorMinScale = 0.4;
     const root = document.getElementById('restaurant-booking');
 
     if (!root || !window.Vue) {
@@ -46,6 +47,8 @@ window.addEventListener('load', () => {
             // Состояние столиков
             busy: [],
             busyIntervals: {},
+            closed: [],
+            closedIntervals: {},
             selected: [],
             focused: null,
 
@@ -81,7 +84,7 @@ window.addEventListener('load', () => {
                     const minutes = index * this.timeStep;
                     const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
                     return {value, available: this.isIntervalAllowed(
-                        this.bookingDate, value, this.hallId ? this.durationMinutes : 120
+                        this.bookingDate, value, this.selected.length ? this.durationMinutes : 120
                     )};
                 });
             },
@@ -202,6 +205,9 @@ window.addEventListener('load', () => {
             busy() {
                 this.updateTableColors();
             },
+            closed() {
+                this.updateTableColors();
+            },
 
             selected() {
                 this.updateTableColors();
@@ -237,6 +243,7 @@ window.addEventListener('load', () => {
             // Исходные размеры планировки.
             this.mapWidth = 0;
             this.mapHeight = 0;
+            this.mapBounds = null;
             this.baseScale = 1;
             this.mapZoom = 1;
             this.mapViewportReady = false;
@@ -302,24 +309,58 @@ window.addEventListener('load', () => {
                 if (`${dateKey}T${time}` <= serverNow || minute % this.timeStep !== 0) {
                     return false;
                 }
-                if (this.bookingSettings.ALL_DAY === 'Y') {
-                    return true;
-                }
-
                 const duration = durationMinutes === null
                     ? (this.selected.length ? this.durationMinutes : 120)
                     : durationMinutes;
                 const startMinute = hour * 60 + minute;
-                const [openHour, openMinute] = this.bookingSettings.OPEN_TIME.split(':').map(Number);
-                const [closeHour, closeMinute] = this.bookingSettings.CLOSE_TIME.split(':').map(Number);
-                const openMinuteOfDay = openHour * 60 + openMinute;
-                const closeMinuteOfDay = closeHour * 60 + closeMinute;
-                const overnight = closeMinuteOfDay <= openMinuteOfDay ? 1440 : 0;
-                for (const offset of [-1, 0]) {
-                    const workOpen = offset * 1440 + openMinuteOfDay;
-                    const workClose = offset * 1440 + closeMinuteOfDay + overnight;
-                    if (startMinute >= workOpen && startMinute + duration <= workClose) {
-                        return true;
+                const exceptions = Object.fromEntries((this.bookingSettings.DATE_EXCEPTIONS || [])
+                    .map(exception => [exception.DATE, exception]));
+                const closedWeekdays = this.bookingSettings.CLOSED_WEEKDAYS || [];
+                const intervals = [];
+                for (let offset = -1; offset <= Math.ceil((startMinute + duration) / 1440); offset++) {
+                    const day = this.dateFromKey(dateKey);
+                    day.setDate(day.getDate() + offset);
+                    const key = this.dateKey(day);
+                    const exception = exceptions[key];
+                    const weekday = (day.getDay() + 6) % 7 + 1;
+                    const mode = exception?.MODE || (closedWeekdays.includes(weekday) ? 'closed' : 'regular');
+                    if (mode === 'closed') {
+                        continue;
+                    }
+                    if (mode === 'all_day' || (mode === 'regular' && this.bookingSettings.ALL_DAY === 'Y')) {
+                        intervals.push([offset * 1440, (offset + 1) * 1440]);
+                        continue;
+                    }
+                    const open = (mode === 'hours' ? exception.OPEN_TIME : this.bookingSettings.OPEN_TIME)
+                        .split(':').map(Number);
+                    const close = (mode === 'hours' ? exception.CLOSE_TIME : this.bookingSettings.CLOSE_TIME)
+                        .split(':').map(Number);
+                    const from = offset * 1440 + open[0] * 60 + open[1];
+                    let to = offset * 1440 + close[0] * 60 + close[1];
+                    if (to <= from) {
+                        to += 1440;
+                    }
+                    const nextDay = new Date(day);
+                    nextDay.setDate(nextDay.getDate() + 1);
+                    const nextException = exceptions[this.dateKey(nextDay)];
+                    const nextWeekday = (nextDay.getDay() + 6) % 7 + 1;
+                    if (nextException?.MODE === 'closed' || (!nextException && closedWeekdays.includes(nextWeekday))) {
+                        to = Math.min(to, (offset + 1) * 1440);
+                    }
+                    intervals.push([from, to]);
+                }
+                intervals.sort((a, b) => a[0] - b[0]);
+                let coveredUntil = startMinute;
+                let started = false;
+                for (const [from, to] of intervals) {
+                    if (from <= coveredUntil && to > coveredUntil) {
+                        coveredUntil = to;
+                        started = true;
+                        if (coveredUntil >= startMinute + duration) {
+                            return true;
+                        }
+                    } else if (started && from > coveredUntil) {
+                        break;
                     }
                 }
                 return false;
@@ -328,7 +369,7 @@ window.addEventListener('load', () => {
             hasAvailableTime(dateKey) {
                 for (let minute = 0; minute < 1440; minute += this.timeStep) {
                     const time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-                    if (this.isIntervalAllowed(dateKey, time, this.hallId ? this.durationMinutes : 120)) {
+                    if (this.isIntervalAllowed(dateKey, time, this.selected.length ? this.durationMinutes : 120)) {
                         return true;
                     }
                 }
@@ -466,6 +507,8 @@ window.addEventListener('load', () => {
                         y: 1
                     });
 
+                    this.mapBounds = this.measureMapBounds();
+
                     this.renderBackground(json.attrs.background || {});
 
                     // Удаляем элементы управления редактора.
@@ -497,11 +540,10 @@ window.addEventListener('load', () => {
 
             renderBackground(background) {
                 const layer = new Konva.Layer({listening: false});
-                const container = this.$refs.mapContainer;
-                const viewportWidth = Math.max(this.mapWidth, container.clientWidth / 0.4);
-                const viewportHeight = Math.max(this.mapHeight, container.clientHeight / 0.4);
-                const x = -viewportWidth;
-                const y = -viewportHeight;
+                const viewportWidth = this.mapBounds.width;
+                const viewportHeight = this.mapBounds.height;
+                const x = this.mapBounds.x - viewportWidth;
+                const y = this.mapBounds.y - viewportHeight;
                 const width = viewportWidth * 3;
                 const height = viewportHeight * 3;
                 layer.add(new Konva.Rect({x, y, width, height, fill: background.color || '#ffffff', listening: false}));
@@ -544,6 +586,39 @@ window.addEventListener('load', () => {
                 }
                 this.stage.add(layer);
                 layer.moveToBottom();
+            },
+
+            measureMapBounds() {
+                const baseWidth = this.mapWidth / editorMinScale;
+                const baseHeight = this.mapHeight / editorMinScale;
+                const paddingX = baseWidth * 0.05;
+                const paddingY = baseHeight * 0.05;
+                let left = 0;
+                let top = 0;
+                let right = baseWidth;
+                let bottom = baseHeight;
+
+                this.stage.find(node => node.getAttr('objectType') || node.getAttr('tableId') != null)
+                    .forEach(node => {
+                        const rect = node.getClientRect({relativeTo: this.stage});
+                        if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y)
+                            || !Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
+                            return;
+                        }
+                        left = Math.min(left, rect.x - paddingX);
+                        top = Math.min(top, rect.y - paddingY);
+                        right = Math.max(right, rect.x + rect.width + paddingX);
+                        bottom = Math.max(bottom, rect.y + rect.height + paddingY);
+                    });
+
+                return {x: left, y: top, width: right - left, height: bottom - top};
+            },
+
+            fitMapPosition(scale, width, height) {
+                return {
+                    x: (width - this.mapBounds.width * scale) / 2 - this.mapBounds.x * scale,
+                    y: (height - this.mapBounds.height * scale) / 2 - this.mapBounds.y * scale
+                };
             },
 
             bindMapZoom() {
@@ -608,7 +683,7 @@ window.addEventListener('load', () => {
                 this.panPointer = null;
                 this.mapZoom = 1;
                 this.stage.scale({x: this.baseScale, y: this.baseScale});
-                this.stage.position({x: 0, y: 0});
+                this.stage.position(this.fitMapPosition(this.baseScale, this.stage.width(), this.stage.height()));
                 this.stage.batchDraw();
                 this.updateTableDialogPosition();
             },
@@ -830,6 +905,9 @@ window.addEventListener('load', () => {
              * Цвет столика в зависимости от состояния.
              */
             getTableColors(table) {
+                if (this.isClosed(table)) {
+                    return {fill: '#e5e7eb', stroke: '#64748b'};
+                }
                 // Занят.
                 if (this.isBusy(table)) {
                     return {
@@ -880,6 +958,10 @@ window.addEventListener('load', () => {
                     return this.t.TABLE_UNKNOWN;
                 }
 
+                if (this.isClosed(table)) {
+                    return this.t.TABLE_CLOSED;
+                }
+
                 if (this.isBusy(table)) {
                     return this.t.TABLE_BUSY;
                 }
@@ -912,7 +994,7 @@ window.addEventListener('load', () => {
                     return;
                 }
 
-                const height = Math.max(360, Math.min(700, width * this.mapHeight / this.mapWidth));
+                const height = width * this.mapHeight / this.mapWidth;
                 const previousWidth = this.stage.width();
                 const previousHeight = this.stage.height();
                 const previousScale = this.stage.scaleX();
@@ -922,9 +1004,9 @@ window.addEventListener('load', () => {
                     y: (previousHeight / 2 - previousPosition.y) / previousScale
                 } : null;
 
-                // Совпадает с исходным масштабом редактора, но на узком экране
-                // вписывает всю сохранённую сцену.
-                this.baseScale = Math.min(0.4, width / this.mapWidth, height / this.mapHeight);
+                // Карта хранит координаты редактора, открытого при масштабе 0.4.
+                // Показываем ту же область, уменьшая её до ширины публичного блока.
+                this.baseScale = Math.min(width / this.mapBounds.width, height / this.mapBounds.height);
                 const scale = this.baseScale * this.mapZoom;
 
                 this.stage.size({
@@ -942,6 +1024,8 @@ window.addEventListener('load', () => {
                         x: width / 2 - center.x * scale,
                         y: height / 2 - center.y * scale
                     });
+                } else {
+                    this.stage.position(this.fitMapPosition(scale, width, height));
                 }
 
                 this.mapViewportReady = true;
@@ -983,6 +1067,7 @@ window.addEventListener('load', () => {
 
                 this.mapWidth = 0;
                 this.mapHeight = 0;
+                this.mapBounds = null;
                 this.baseScale = 1;
                 this.mapZoom = 1;
                 this.mapViewportReady = false;
@@ -1064,7 +1149,8 @@ window.addEventListener('load', () => {
 
             changeDuration(minutes) {
                 this.durationMinutes = minutes;
-                if (this.bookingTime && !this.isIntervalAllowed(this.bookingDate, this.bookingTime, minutes)) {
+                if (this.bookingTime && !this.isIntervalAllowed(this.bookingDate, this.bookingTime,
+                    this.selected.length ? minutes : 120)) {
                     this.bookingTime = '';
                     this.$set(this.fieldErrors, 'time', this.t.TIME_ERROR);
                 }
@@ -1085,6 +1171,8 @@ window.addEventListener('load', () => {
 
                 this.busy = [];
                 this.busyIntervals = {};
+                this.closed = [];
+                this.closedIntervals = {};
                 this.availabilityLoaded = false;
                 this.loadingAvailability = false;
 
@@ -1110,7 +1198,9 @@ window.addEventListener('load', () => {
 
                     this.busy = data.busy_table_ids.map(Number);
                     this.busyIntervals = data.busy_table_intervals || {};
-                    this.selected = this.selected.filter(id => !this.busy.includes(id));
+                    this.closed = data.closed_table_ids.map(Number);
+                    this.closedIntervals = data.closed_table_intervals || {};
+                    this.selected = this.selected.filter(id => !this.busy.includes(id) && !this.closed.includes(id));
                     this.availabilityLoaded = true;
 
                 } catch (error) {
@@ -1130,6 +1220,14 @@ window.addEventListener('load', () => {
              */
             isBusy(table) {
                 return this.busy.includes(Number(table.ID));
+            },
+
+            isClosed(table) {
+                return this.closed.includes(Number(table.ID));
+            },
+
+            tableClosedIntervals(table) {
+                return this.closedIntervals[Number(table.ID)] || [];
             },
 
             tableBusyIntervals(table) {
@@ -1166,7 +1264,7 @@ window.addEventListener('load', () => {
                     table &&
                     table.ACTIVE === 'Y' &&
                     !this.submitting &&
-                    (!this.availabilityLoaded || !this.isBusy(table))
+                    (!this.availabilityLoaded || (!this.isBusy(table) && !this.isClosed(table)))
                 );
             },
 
@@ -1174,6 +1272,9 @@ window.addEventListener('load', () => {
              * CSS-класс для HTML-списка столиков.
              */
             tableClass(table) {
+                if (this.isClosed(table)) {
+                    return 'is-closed';
+                }
                 if (this.isBusy(table)) {
                     return 'is-busy';
                 }

@@ -222,7 +222,7 @@ class AdminReservationReadService
         $halls = self::halls();
         $byHall = [];
         foreach ($halls as $hall) {
-            $byHall[$hall['id']] = $hall + ['total' => 0, 'busy' => 0, 'free' => 0, 'unassigned' => 0];
+            $byHall[$hall['id']] = $hall + ['total' => 0, 'busy' => 0, 'closed' => 0, 'free' => 0, 'unassigned' => 0];
         }
         $tables = TableRepositoryTable::getList([
             'select' => ['ID', 'HALL_ID'],
@@ -242,8 +242,17 @@ class AdminReservationReadService
             ],
             'group' => ['TABLE_ID'],
         ]);
+        $busyIds = [];
         while ($row = $occupied->fetch()) {
-            $byHall[$tableHalls[(int)$row['TABLE_ID']]]['busy']++;
+            $tableId = (int)$row['TABLE_ID'];
+            $busyIds[] = $tableId;
+            $byHall[$tableHalls[$tableId]]['busy']++;
+        }
+        $closed = AvailabilityService::closures(array_keys($tableHalls), $moment, $moment->modify('+1 minute'));
+        foreach (array_keys($closed) as $tableId) {
+            if (!in_array($tableId, $busyIds, true)) {
+                $byHall[$tableHalls[$tableId]]['closed']++;
+            }
         }
         $unassigned = ReservationRepositoryTable::getList([
             'select' => ['ID', 'HALL_ID'],
@@ -265,7 +274,7 @@ class AdminReservationReadService
             }
         }
         foreach ($byHall as &$hall) {
-            $hall['free'] = $hall['total'] - $hall['busy'];
+            $hall['free'] = $hall['total'] - $hall['busy'] - $hall['closed'];
         }
         unset($hall);
         return ['halls' => array_values($byHall), 'withoutHall' => $withoutHall, 'at' => $value];
@@ -299,6 +308,14 @@ class AdminReservationReadService
         while ($row = $busy->fetch()) {
             $busyIds[] = (int)$row['TABLE_ID'];
         }
+        $allTableIds = [];
+        $tableRows = TableRepositoryTable::getList([
+            'select' => ['ID'], 'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
+        ]);
+        while ($tableRow = $tableRows->fetch()) {
+            $allTableIds[] = (int)$tableRow['ID'];
+        }
+        $closedIds = array_keys(AvailabilityService::closures($allTableIds, $start, $end));
         $rows = TableRepositoryTable::getList([
             'select' => ['ID', 'NAME', 'CAPACITY'],
             'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
@@ -306,7 +323,7 @@ class AdminReservationReadService
         ]);
         $tables = [];
         while ($row = $rows->fetch()) {
-            if (!in_array((int)$row['ID'], $busyIds, true)) {
+            if (!in_array((int)$row['ID'], $busyIds, true) && !in_array((int)$row['ID'], $closedIds, true)) {
                 $tables[] = ['id' => (int)$row['ID'], 'name' => (string)$row['NAME'], 'capacity' => (int)$row['CAPACITY']];
             }
         }

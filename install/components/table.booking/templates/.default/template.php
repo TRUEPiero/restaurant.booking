@@ -12,11 +12,11 @@ $messageKeys = [
     'TIME_STEP', 'NO_TABLE_DURATION', 'CHECKING', 'PLACE', 'HALL', 'NO_HALL', 'DURATION',
     'ZOOM_IN', 'ZOOM_OUT', 'CENTER', 'CAPACITY', 'SELECTED_COUNT', 'COMMENT',
     'COMMENT_HINT', 'SUBMIT', 'SUBMITTING', 'CLOSE', 'TABLES_LIST', 'TABLE_FREE',
-    'TABLE_BUSY', 'TABLE_SELECTED', 'TABLE_UNKNOWN', 'TABLE_CHECKING', 'CHOOSE_DATETIME',
+    'TABLE_BUSY', 'TABLE_CLOSED', 'TABLE_SELECTED', 'TABLE_UNKNOWN', 'TABLE_CHECKING', 'CHOOSE_DATETIME',
     'MAP_MISSING', 'MAP_ERROR', 'REQUEST_ERROR', 'NAME_ERROR', 'PHONE_ERROR',
     'GUESTS_ERROR', 'DATE_ERROR', 'TIME_ERROR', 'AVAILABILITY_ERROR', 'SUCCESS_TABLE',
     'SUCCESS_REQUEST', 'HOUR', 'MINUTE', 'NO_SLOTS', 'BOOKING_SUMMARY',
-    'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD',
+    'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD', 'CLOSED_PERIOD',
 ];
 $messages = [];
 foreach ($messageKeys as $key) {
@@ -147,6 +147,10 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                         <strong>{{ focused.NAME }}</strong>
                         <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
                         <span class="booking-table-dialog__status" :class="tableClass(focused)">{{ tableStatus(focused) }}</span>
+                        <div v-if="isClosed(focused)" class="booking-table-dialog__period">
+                            <small>{{ t.CLOSED_PERIOD }}</small>
+                            <span v-for="(interval, index) in tableClosedIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                        </div>
                         <div v-if="isBusy(focused)" class="booking-table-dialog__period">
                             <small>{{ t.BUSY_PERIOD }}</small>
                             <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
@@ -159,6 +163,9 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                         <button v-for="table in activeTables" :key="table.ID" type="button" :class="tableClass(table)"
                             :aria-pressed="isSelected(table)" :disabled="submitting" @click="choose(table)">
                             {{ table.NAME }} · {{ table.CAPACITY }} {{ seatLabel(table.CAPACITY) }} · {{ tableStatus(table) }}
+                            <span v-if="isClosed(table)" class="booking-table-list__period">
+                                <span v-for="(interval, index) in tableClosedIntervals(table)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                            </span>
                             <span v-if="isBusy(table)" class="booking-table-list__period">
                                 <span v-for="(interval, index) in tableBusyIntervals(table)" :key="index">{{ formatBusyInterval(interval) }}</span>
                             </span>
@@ -169,6 +176,10 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                         <strong>{{ focused.NAME }}</strong>
                         <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
                         <span>{{ tableStatus(focused) }}</span>
+                        <div v-if="isClosed(focused)" class="booking-table-dialog__period">
+                            <small>{{ t.CLOSED_PERIOD }}</small>
+                            <span v-for="(interval, index) in tableClosedIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                        </div>
                         <div v-if="isBusy(focused)" class="booking-table-dialog__period">
                             <small>{{ t.BUSY_PERIOD }}</small>
                             <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>

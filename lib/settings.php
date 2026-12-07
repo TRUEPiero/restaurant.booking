@@ -46,6 +46,42 @@ class BookingSettings
         $close = $values['CLOSE_TIME'] ?? null;
         $notifyManager = $values['NOTIFY_MANAGER'] ?? 'N';
         $emailValue = $values['MANAGER_EMAILS'] ?? '';
+        $weekdays = $values['CLOSED_WEEKDAYS'] ?? [];
+        $exceptions = $values['DATE_EXCEPTIONS'] ?? [];
+        if (!is_array($weekdays) || !is_array($exceptions)) {
+            throw new \InvalidArgumentException('Некорректный календарь доступности.');
+        }
+        $closedWeekdays = [];
+        foreach ($weekdays as $weekday) {
+            if (!is_scalar($weekday) || !ctype_digit((string)$weekday) || (int)$weekday < 1 || (int)$weekday > 7) {
+                throw new \InvalidArgumentException('Некорректный день недели.');
+            }
+            $closedWeekdays[(int)$weekday] = (int)$weekday;
+        }
+        sort($closedWeekdays);
+        $dateExceptions = [];
+        foreach ($exceptions as $exception) {
+            if (!is_array($exception)) {
+                throw new \InvalidArgumentException('Некорректное исключение из графика.');
+            }
+            $date = (string)($exception['DATE'] ?? '');
+            $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+            $mode = (string)($exception['MODE'] ?? '');
+            if (!$parsed || $parsed->format('Y-m-d') !== $date || isset($dateExceptions[$date])
+                || !in_array($mode, ['closed', 'regular', 'all_day', 'hours'], true)) {
+                throw new \InvalidArgumentException('Проверьте даты и режимы исключений из графика.');
+            }
+            $exceptionOpen = (string)($exception['OPEN_TIME'] ?? '');
+            $exceptionClose = (string)($exception['CLOSE_TIME'] ?? '');
+            if ($mode === 'hours' && (!self::isTime($exceptionOpen) || !self::isTime($exceptionClose)
+                || $exceptionOpen === $exceptionClose)) {
+                throw new \InvalidArgumentException('Укажите разные часы для исключения из графика.');
+            }
+            $dateExceptions[$date] = ['DATE' => $date, 'MODE' => $mode,
+                'OPEN_TIME' => $mode === 'hours' ? $exceptionOpen : '',
+                'CLOSE_TIME' => $mode === 'hours' ? $exceptionClose : ''];
+        }
+        ksort($dateExceptions);
 
         if ($allDay !== 'Y' && $allDay !== 'N') {
             throw new \InvalidArgumentException('Выберите режим работы.');
@@ -86,36 +122,91 @@ class BookingSettings
             'TIME_STEP' => self::TIME_STEP_MINUTES,
             'NOTIFY_MANAGER' => $notifyManager,
             'MANAGER_EMAILS' => implode(', ', $emails),
+            'CLOSED_WEEKDAYS' => array_values($closedWeekdays),
+            'DATE_EXCEPTIONS' => array_values($dateExceptions),
         ];
     }
 
-    public static function validateInterval(\DateTimeImmutable $start, \DateTimeImmutable $end): void
+    public static function validateInterval(\DateTimeImmutable $start, \DateTimeImmutable $end, ?array $settings = null): void
     {
-        $settings = self::get();
+        $settings = $settings === null ? self::get() : self::validate($settings);
         if ((int)$start->format('s') !== 0
             || (int)$start->format('i') % self::TIME_STEP_MINUTES !== 0) {
             throw new \InvalidArgumentException('Время начала должно соответствовать шагу ' . self::TIME_STEP_MINUTES . ' мин.');
         }
 
-        if ($settings['ALL_DAY'] === 'Y') {
+        if (self::isOpenInterval($start, $end, $settings)) {
             return;
         }
 
-        $day = $start->setTime(0, 0);
-        foreach ([$day->modify('-1 day'), $day] as $workDay) {
-            [$openHour, $openMinute] = array_map('intval', explode(':', $settings['OPEN_TIME']));
-            [$closeHour, $closeMinute] = array_map('intval', explode(':', $settings['CLOSE_TIME']));
-            $open = $workDay->setTime($openHour, $openMinute);
-            $close = $workDay->setTime($closeHour, $closeMinute);
-            if ($close <= $open) {
-                $close = $close->modify('+1 day');
+        throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+    }
+
+    public static function isOpenInterval(\DateTimeImmutable $start, \DateTimeImmutable $end, array $settings): bool
+    {
+        if ($end <= $start) {
+            return false;
+        }
+        $exceptions = array_column($settings['DATE_EXCEPTIONS'] ?? [], null, 'DATE');
+        $closedDays = $settings['CLOSED_WEEKDAYS'] ?? [];
+        $intervals = [];
+        $first = $start->setTime(0, 0)->modify('-1 day');
+        $last = $end->setTime(0, 0);
+        for ($day = $first; $day <= $last; $day = $day->modify('+1 day')) {
+            $date = $day->format('Y-m-d');
+            $exception = $exceptions[$date] ?? null;
+            $mode = $exception['MODE'] ?? (in_array((int)$day->format('N'), $closedDays, true) ? 'closed' : 'regular');
+            if ($mode === 'closed') {
+                continue;
             }
-            if ($start >= $open && $end <= $close) {
-                return;
+            if ($mode === 'all_day' || ($mode === 'regular' && $settings['ALL_DAY'] === 'Y')) {
+                $intervals[] = [$day, $day->modify('+1 day')];
+                continue;
+            }
+            $openTime = $mode === 'hours' ? $exception['OPEN_TIME'] : $settings['OPEN_TIME'];
+            $closeTime = $mode === 'hours' ? $exception['CLOSE_TIME'] : $settings['CLOSE_TIME'];
+            [$openHour, $openMinute] = array_map('intval', explode(':', $openTime));
+            [$closeHour, $closeMinute] = array_map('intval', explode(':', $closeTime));
+            $open = $day->setTime($openHour, $openMinute);
+            $close = $day->setTime($closeHour, $closeMinute);
+            $intervals[] = [$open, $close <= $open ? $close->modify('+1 day') : $close];
+        }
+        // Закрытый календарный день перекрывает часы предыдущего дня после полуночи.
+        foreach ($intervals as &$interval) {
+            for ($day = $first; $day <= $last; $day = $day->modify('+1 day')) {
+                $date = $day->format('Y-m-d');
+                $mode = $exceptions[$date]['MODE'] ?? (in_array((int)$day->format('N'), $closedDays, true) ? 'closed' : 'regular');
+                if ($mode === 'closed' && $interval[0] < $day && $interval[1] > $day) {
+                    $interval[1] = $day;
+                }
             }
         }
-
-        throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+        unset($interval);
+        usort($intervals, static function ($a, $b) { return $a[0] <=> $b[0]; });
+        $coveredUntil = null;
+        foreach ($intervals as [$open, $close]) {
+            if ($open > $start || $close <= $start) {
+                if ($coveredUntil !== null && $open > $coveredUntil) {
+                    break;
+                }
+                continue;
+            }
+            $coveredUntil = $close;
+            if ($coveredUntil >= $end) {
+                return true;
+            }
+        }
+        if ($coveredUntil !== null) {
+            foreach ($intervals as [$open, $close]) {
+                if ($open <= $coveredUntil && $close > $coveredUntil) {
+                    $coveredUntil = $close;
+                    if ($coveredUntil >= $end) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static function defaults(): array
@@ -127,6 +218,8 @@ class BookingSettings
             'TIME_STEP' => self::TIME_STEP_MINUTES,
             'NOTIFY_MANAGER' => 'N',
             'MANAGER_EMAILS' => '',
+            'CLOSED_WEEKDAYS' => [],
+            'DATE_EXCEPTIONS' => [],
         ];
     }
 

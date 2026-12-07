@@ -10,6 +10,8 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_be
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Restaurant\Booking\ReservationService;
+use Restaurant\Booking\AvailabilityService;
+use Restaurant\Booking\Repo\TableRepositoryTable;
 
 header('Content-Type: application/json; charset=UTF-8');
 Loc::loadMessages(__FILE__);
@@ -36,6 +38,18 @@ try {
                 'busy_table_ids' => array_map('intval', array_keys($intervals)),
                 'busy_table_intervals' => (object)$intervals,
             ];
+            $tableIds = [];
+            $tables = TableRepositoryTable::getList([
+                'select' => ['ID'], 'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
+            ]);
+            while ($table = $tables->fetch()) {
+                $tableIds[] = (int)$table['ID'];
+            }
+            $duration = (int)($request->getPost('duration_minutes') ?: ReservationService::DEFAULT_DURATION_MINUTES);
+            $end = $start->modify('+' . $duration . ' minutes');
+            $closures = AvailabilityService::closures($tableIds, $start, $end);
+            $result['closed_table_ids'] = array_map('intval', array_keys($closures));
+            $result['closed_table_intervals'] = (object)$closures;
             break;
         
         case "create":
@@ -86,6 +100,7 @@ try {
         'Комментарий слишком длинный.' => 'RB_AJAX_COMMENT_LONG',
         'В данный момент выполняется бронирование. Попробуйте ещё раз.' => 'RB_AJAX_RETRY',
         'Выбранный столик уже занят на это время.' => 'RB_AJAX_CONFLICT',
+        'Выбранный столик временно закрыт на это время.' => 'RB_AJAX_TABLE_CLOSED',
         'Весь визит должен проходить в рабочее время ресторана.' => 'RB_AJAX_WORKING_HOURS',
     ];
     $messageKey = $errorMessages[$error->getMessage()] ?? null;

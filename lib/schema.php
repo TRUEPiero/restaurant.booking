@@ -9,7 +9,7 @@ class SchemaMigrator
     public static function upgrade()
     {
         $version = Option::get('restaurant.booking', 'schema_version', '0');
-        if ($version === '3') {
+        if ($version === '4') {
             return;
         }
         $connection = Application::getConnection();
@@ -48,5 +48,9 @@ class SchemaMigrator
         $connection->queryExecute('ALTER TABLE booking_reservation MODIFY USER_ID int NULL');
         $connection->queryExecute('ALTER TABLE booking_reservation MODIFY HALL_ID int NULL');
         Option::set('restaurant.booking', 'schema_version', '3');
+        if (!$connection->isTableExists('booking_table_closure')) {
+            $connection->queryExecute('CREATE TABLE booking_table_closure (ID int NOT NULL AUTO_INCREMENT, TABLE_ID int NOT NULL, START_AT datetime NOT NULL, END_AT datetime NOT NULL, REASON text, PRIMARY KEY (ID), INDEX ix_booking_closure_table_start (TABLE_ID, START_AT), INDEX ix_booking_closure_end (END_AT)) ENGINE=InnoDB');
+        }
+        Option::set('restaurant.booking', 'schema_version', '4');
     }
 }

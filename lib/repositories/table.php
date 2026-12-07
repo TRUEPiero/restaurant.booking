@@ -1,7 +1,7 @@
 <?php
 namespace Restaurant\Booking\Repo;
 use Bitrix\Main\Entity;
-use Restaurant\Booking\ReservationTableService;
+use Restaurant\Booking\AvailabilityService;
 
 class TableRepositoryTable extends Entity\DataManager
 {
@@ -14,14 +14,12 @@ class TableRepositoryTable extends Entity\DataManager
         return 'booking_table';
     } 
 
-    // public static function OnBeforeDelete(Entity\Event $event) {
-    //     $result = new Entity\EventResult;
-    //     $data = $event->getParameter("primary");
-
-    //     ReservationTableService::deleteByTableId($data['ID']);
-
-    //     return $result;
-    // }
+    public static function OnBeforeDelete(Entity\Event $event)
+    {
+        $primary = $event->getParameter('primary');
+        AvailabilityService::removeTableClosures((int)$primary['ID']);
+        return new Entity\EventResult();
+    }
 
     public static function getMap() {
         return array(

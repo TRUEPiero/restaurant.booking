@@ -348,7 +348,8 @@ if ($message) {
                     <button type="button" v-if="drawingRoom" @click="finishRoom">Завершить контур</button>
                     <button type="button" v-if="drawingRoom" @click="cancelRoom">Отмена</button>
                     <button type="button" @click="addElement('wall')">Стена</button>
-                    <button type="button" @click="addElement('column')">Колонка</button>
+                    <!-- <button type="button" @click="addElement('column')">Колонка</button> -->
+                    <button type="button" @click="addElement('speaker')">Колонка</button>
                     <button type="button" @click="addElement('partition')">Перегородка</button>
                     <button type="button" @click="addElement('stairs')">Лестница</button>
                     <button type="button" @click="addElement('door')">Дверь</button>

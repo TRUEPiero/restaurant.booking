@@ -60,4 +60,6 @@ $MESS = [
     'RB_VIEW_MAP' => 'Map',
     'RB_VIEW_LIST' => 'List',
     'RB_BUSY_PERIOD' => 'Booked time',
+    'RB_TABLE_CLOSED' => 'Temporarily closed',
+    'RB_CLOSED_PERIOD' => 'Closure period',
 ];

@@ -21,3 +21,5 @@ $MESS['RB_PERIOD'] = 'Period';
 $MESS['RB_HALL'] = 'Hall';
 $MESS['RB_BUSY'] = 'Occupied';
 $MESS['RB_TOTAL'] = 'Total';
+
+$MESS['RB_CLOSED'] = 'Closed';

@@ -52,3 +52,5 @@ $MESS['RB_STATUS_CANCELED'] = 'Отменена';
 $MESS['RB_STATUS_APPROVED'] = 'Подтверждена';
 $MESS['RB_STATUS_SUCCESS'] = 'Завершена';
 $MESS['RB_STATUS_FAILED'] = 'Не состоялась';
+
+$MESS['RB_CLOSED'] = 'Закрыто';

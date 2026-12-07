@@ -23,6 +23,8 @@ class TableBookingComponent extends CBitrixComponent {
             'OPEN_TIME' => $settings['OPEN_TIME'],
             'CLOSE_TIME' => $settings['CLOSE_TIME'],
             'TIME_STEP' => $settings['TIME_STEP'],
+            'CLOSED_WEEKDAYS' => $settings['CLOSED_WEEKDAYS'],
+            'DATE_EXCEPTIONS' => $settings['DATE_EXCEPTIONS'],
         ];
         $this->arResult['USER_NAME'] = '';
         $this->arResult['USER_PHONE'] = '';

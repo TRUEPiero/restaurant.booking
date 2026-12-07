@@ -1,7 +1,9 @@
 <?php
 
 use Bitrix\Main\Loader;
+use Bitrix\Main\Application;
 use Restaurant\Booking\BookingSettings;
+use Restaurant\Booking\AvailabilityService;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
@@ -17,7 +19,9 @@ $tabs = [
 ];
 $tabControl = new CAdminTabControl('bookingSettings', $tabs);
 $settings = BookingSettings::get();
+$savedSettings = $settings;
 $message = null;
+$affectedIds = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_POST['apply']))) {
     try {
@@ -31,9 +35,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
             'CLOSE_TIME' => $_POST['CLOSE_TIME'] ?? null,
             'NOTIFY_MANAGER' => isset($_POST['NOTIFY_MANAGER']) ? 'Y' : 'N',
             'MANAGER_EMAILS' => $_POST['MANAGER_EMAILS'] ?? '',
+            'CLOSED_WEEKDAYS' => $_POST['CLOSED_WEEKDAYS'] ?? [],
+            'DATE_EXCEPTIONS' => $_POST['DATE_EXCEPTIONS'] ?? [],
         ]);
-        BookingSettings::save($settings);
-        $message = new CAdminMessage(['MESSAGE' => 'Настройки сохранены.', 'TYPE' => 'OK']);
+        $connection = Application::getConnection();
+        if (!$connection->lock(AvailabilityService::LOCK_NAME, 5)) {
+            throw new \RuntimeException('Настройки сейчас изменяются. Повторите попытку.');
+        }
+        try {
+            $calendarKeys = ['ALL_DAY', 'OPEN_TIME', 'CLOSE_TIME', 'CLOSED_WEEKDAYS', 'DATE_EXCEPTIONS'];
+            $calendarChanged = false;
+            foreach ($calendarKeys as $key) {
+                if ($settings[$key] !== $savedSettings[$key]) {
+                    $calendarChanged = true;
+                    break;
+                }
+            }
+            $affectedIds = $calendarChanged ? AvailabilityService::affectedBySettings($settings) : [];
+            if ($affectedIds && ($_POST['confirm_availability'] ?? '') !== 'Y') {
+                $message = new CAdminMessage([
+                    'MESSAGE' => 'Новый график затронет ' . count($affectedIds) . ' действующих броней.',
+                    'DETAILS' => implode(', ', array_map(static function ($id) {
+                        return '<a href="booking_reservation_board.php?search=' . $id . '">#' . $id . '</a>';
+                    }, $affectedIds)),
+                    'HTML' => true,
+                    'TYPE' => 'ERROR',
+                ]);
+            } else {
+                BookingSettings::save($settings);
+                $message = new CAdminMessage(['MESSAGE' => 'Настройки сохранены.', 'TYPE' => 'OK']);
+            }
+        } finally {
+            $connection->unlock(AvailabilityService::LOCK_NAME);
+        }
     } catch (\InvalidArgumentException $error) {
         $message = new CAdminMessage([
             'MESSAGE' => 'Проверьте настройки.',
@@ -88,6 +122,7 @@ $arAllOptions = array(
         "Уведомления",
         ["NOTIFY_MANAGER", "Уведомлять менеджера", $settings['NOTIFY_MANAGER'], ["checkbox", "Y"]],
     ],
+	"availability" => ['Доступность'],
 	"integrations" => array(),
 );
 $emailValues = $_POST['MANAGER_EMAILS'] ?? $settings['MANAGER_EMAILS'];
@@ -125,6 +160,40 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
             <input type="button" id="booking-add-manager-email" value="Добавить">
         </td>
     </tr>
+    <tr class="heading"><td colspan="2">Доступность</td></tr>
+    <tr>
+        <td>Выходные дни:</td>
+        <td>
+            <?php foreach (['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as $index => $label): ?>
+                <label><input type="checkbox" name="CLOSED_WEEKDAYS[]" value="<?= $index + 1 ?>"
+                    <?= in_array($index + 1, $settings['CLOSED_WEEKDAYS'], true) ? 'checked' : '' ?>> <?= $label ?></label>
+            <?php endforeach; ?>
+        </td>
+    </tr>
+    <tr>
+        <td>Исключения из графика:</td>
+        <td>
+            <div id="booking-date-exceptions">
+                <?php foreach ($settings['DATE_EXCEPTIONS'] as $index => $exception): ?>
+                    <div class="booking-exception-row">
+                        <input type="date" name="DATE_EXCEPTIONS[<?= $index ?>][DATE]" value="<?= htmlspecialcharsbx($exception['DATE']) ?>" required>
+                        <select name="DATE_EXCEPTIONS[<?= $index ?>][MODE]">
+                            <?php foreach (['closed' => 'Закрыто', 'regular' => 'Обычные часы', 'all_day' => 'Круглосуточно', 'hours' => 'Особые часы'] as $mode => $label): ?>
+                                <option value="<?= $mode ?>" <?= $exception['MODE'] === $mode ? 'selected' : '' ?>><?= $label ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <input type="time" name="DATE_EXCEPTIONS[<?= $index ?>][OPEN_TIME]" value="<?= htmlspecialcharsbx($exception['OPEN_TIME']) ?>">
+                        <input type="time" name="DATE_EXCEPTIONS[<?= $index ?>][CLOSE_TIME]" value="<?= htmlspecialcharsbx($exception['CLOSE_TIME']) ?>">
+                        <button type="button" class="booking-remove-exception">Удалить</button>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <button type="button" id="booking-add-exception">Добавить дату</button>
+        </td>
+    </tr>
+    <?php if ($affectedIds): ?>
+        <tr><td>Подтверждение:</td><td><label><input type="checkbox" name="confirm_availability" value="Y" required> Сохранить график, оставив существующие брони без изменений</label></td></tr>
+    <?php endif; ?>
     <?php $tabControl->BeginNextTab(); ?>
     <tr><td colspan="2">Доступных интеграций пока нет.</td></tr>
     <?php $tabControl->Buttons(['disabled' => false]); ?>
@@ -141,5 +210,24 @@ document.getElementById('booking-add-manager-email').addEventListener('click', f
     row.appendChild(input);
     document.getElementById('booking-manager-emails').appendChild(row);
     input.focus();
+});
+const exceptionList = document.getElementById('booking-date-exceptions');
+document.getElementById('booking-add-exception').addEventListener('click', function () {
+    const index = Date.now();
+    const row = document.createElement('div');
+    row.className = 'booking-exception-row';
+    row.innerHTML = `<input type="date" name="DATE_EXCEPTIONS[${index}][DATE]" required>
+        <select name="DATE_EXCEPTIONS[${index}][MODE]"><option value="closed">Закрыто</option>
+        <option value="regular">Обычные часы</option><option value="all_day">Круглосуточно</option>
+        <option value="hours">Особые часы</option></select>
+        <input type="time" name="DATE_EXCEPTIONS[${index}][OPEN_TIME]">
+        <input type="time" name="DATE_EXCEPTIONS[${index}][CLOSE_TIME]">
+        <button type="button" class="booking-remove-exception">Удалить</button>`;
+    exceptionList.appendChild(row);
+});
+exceptionList.addEventListener('click', function (event) {
+    if (event.target.classList.contains('booking-remove-exception')) {
+        event.target.closest('.booking-exception-row').remove();
+    }
 });
 </script>

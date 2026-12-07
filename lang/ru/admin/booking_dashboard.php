@@ -21,3 +21,5 @@ $MESS['RB_PERIOD'] = 'Период';
 $MESS['RB_HALL'] = 'Зал';
 $MESS['RB_BUSY'] = 'Занято';
 $MESS['RB_TOTAL'] = 'Всего';
+
+$MESS['RB_CLOSED'] = 'Закрыто';
