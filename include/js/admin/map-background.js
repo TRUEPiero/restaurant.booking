@@ -1,0 +1,47 @@
+(function () {
+    'use strict';
+
+    window.BookingMapBackground = {
+        render(layer, background, bounds, imageUrl, mapSize) {
+            layer.destroyChildren();
+            const {x, y} = bounds;
+            layer.add(new Konva.Rect({...bounds, fill: background.color || '#ffffff', listening: false}));
+
+            const addPattern = (image, scaleX = 1, scaleY = 1) => {
+                layer.add(new Konva.Rect({
+                    ...bounds, fillPatternImage: image, fillPatternScaleX: scaleX, fillPatternScaleY: scaleY,
+                    fillPatternOffsetX: x / scaleX, fillPatternOffsetY: y / scaleY, listening: false,
+                }));
+                layer.batchDraw();
+            };
+
+            if (background.kind === 'grid' || background.kind === 'tiles') {
+                const grid = background.kind === 'grid';
+                const tile = document.createElement('canvas');
+                tile.width = tile.height = grid ? 24 : 96;
+                const context = tile.getContext('2d');
+                if (grid) {
+                    context.fillStyle = '#d7ded9';
+                    context.fillRect(0, 0, 1, tile.height);
+                    context.fillRect(0, 0, tile.width, 1);
+                } else {
+                    context.fillStyle = '#e5e9e5';
+                    context.globalAlpha = 0.45;
+                    context.fillRect(0, 0, 48, 48);
+                    context.fillRect(48, 48, 48, 48);
+                }
+                addPattern(tile);
+            } else if (background.kind === 'image' && imageUrl) {
+                const base = layer.getChildren()[0];
+                const image = new Image();
+                image.onload = () => {
+                    if (base.getLayer() === layer && layer.getStage()) {
+                        addPattern(image, mapSize.width * 0.75 / image.width, mapSize.height * 0.75 / image.height);
+                    }
+                };
+                image.src = imageUrl;
+            }
+            layer.batchDraw();
+        },
+    };
+})();

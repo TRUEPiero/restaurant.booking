@@ -43,7 +43,7 @@ class AvailabilityService
     public static function affectedReservations(\DateTimeImmutable $start, \DateTimeImmutable $end, ?int $tableId = null): array
     {
         $filter = [
-            '@STATUS' => [ReservationRepositoryTable::STATUS_NEW, ReservationRepositoryTable::STATUS_APPROVED],
+            '@STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
             '<START_AT' => self::date($end),
             '>END_AT' => self::date($start > new \DateTimeImmutable() ? $start : new \DateTimeImmutable()),
         ];
@@ -76,7 +76,7 @@ class AvailabilityService
         $rows = ReservationRepositoryTable::getList([
             'select' => ['ID', 'START_AT', 'END_AT'],
             'filter' => [
-                '@STATUS' => [ReservationRepositoryTable::STATUS_NEW, ReservationRepositoryTable::STATUS_APPROVED],
+                '@STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
                 '>END_AT' => self::date(new \DateTimeImmutable()),
             ],
         ]);

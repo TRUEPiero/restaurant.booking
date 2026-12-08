@@ -1,0 +1,41 @@
+.rb-hostess-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 20px;
+    align-items: start;
+}
+.rb-hostess-panel { padding: clamp(14px, 2vw, 24px); }
+.rb-hostess-panel h2 { margin: 0 0 14px; font-size: 17px; }
+#booking-hostess .rb-toolbar { padding: 14px 18px; border: 1px solid var(--rb-line); border-radius: 14px; background: #fff; }
+#booking-hostess .rb-toolbar label { min-width: 130px; }
+#booking-hostess .rb-toolbar select { min-width: 170px; height: 39px; }
+.rb-hostess-visit + h2 { margin-top: 24px; }
+.rb-hostess-map { overflow: hidden; border: 1px solid var(--rb-line); border-radius: 10px; background: #edf2f4; }
+.rb-hostess-map .konvajs-content { margin: 0 auto; }
+.rb-hostess-tables { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
+.rb-hostess-tables li { padding: 5px 9px; border-radius: 8px; background: #e4f4ec; }
+.rb-hostess-tables [data-state="busy"] { background: #f9e3de; }
+.rb-hostess-tables [data-state="closed"] { background: #e5e9ec; }
+.rb-hostess-visit { padding: 12px; margin-bottom: 10px; border: 1px solid #e4ebf0; border-radius: 10px; line-height: 1.65; }
+.rb-hostess-visit-heading .rb-badge { padding: 2px 9px; border-radius: 12px; color: #155e54; background: #e4f4ec; }
+#booking-hostess .rb-hostess-panel .rb-empty { padding: 14px; margin: 0 0 16px; }
+.rb-hostess-visit-heading, .rb-hostess-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rb-hostess-visit-heading { justify-content: space-between; }
+.rb-hostess-actions { margin-top: 6px; }
+.rb-hostess-assignment { margin-top: 8px; }
+.rb-hostess-assignment fieldset { border: 1px solid #d5e0e8; border-radius: 8px; }
+.rb-hostess-assignment label { display: block; margin-bottom: 6px; }
+.rb-hostess-success { background: #e4f4ec; color: #16543b; }
+@media (max-width: 1050px) {
+    .rb-hostess-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+.rb-hostess-map-frame { position: relative; }
+.rb-hostess-map { height: clamp(300px, 52vh, 590px); cursor: grab; touch-action: none; }
+.rb-hostess-map:active { cursor: grabbing; }
+.rb-hostess-map-controls { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; gap: 6px; }
+.rb-hostess-map-controls .rb-button { width: 36px; height: 36px; padding: 0; justify-content: center; font-size: 18px; }
+
+.rb-hostess-table-button { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.rb-hostess-tables [data-state="busy"] { color: #842f23; }
+.rb-hostess-table-detail { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--rb-line); border-radius: 10px; line-height: 1.65; }

@@ -61,3 +61,11 @@ $MESS['RB_STATUS_SUCCESS'] = 'Completed';
 $MESS['RB_STATUS_FAILED'] = 'Did not take place';
 
 $MESS['RB_CLOSED'] = 'Closed';
+
+$MESS['RB_STATUS_ARRIVED'] = 'Arrived';
+
+$MESS['RB_TABS_LABEL'] = 'Bookings';
+
+$MESS['RB_TAB_LIST'] = 'List';
+
+$MESS['RB_TAB_STATISTICS'] = 'Statistics';

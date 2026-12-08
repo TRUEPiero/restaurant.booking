@@ -23,3 +23,9 @@ $MESS['RB_BUSY'] = 'Occupied';
 $MESS['RB_TOTAL'] = 'Total';
 
 $MESS['RB_CLOSED'] = 'Closed';
+
+$MESS['RB_TABS_LABEL'] = 'Bookings';
+
+$MESS['RB_TAB_LIST'] = 'List';
+
+$MESS['RB_TAB_STATISTICS'] = 'Statistics';

@@ -124,11 +124,16 @@ class ReservationService
     private static function busyTableIdsForInterval(
         int $hallId,
         \DateTimeImmutable $start,
-        \DateTimeImmutable $end
+        \DateTimeImmutable $end,
+        int $excludeReservationId = 0
     ): array {
+        $filter = self::busyTableFilter($hallId, $start, $end);
+        if ($excludeReservationId > 0) {
+            $filter['!=RESERVATION_ID'] = $excludeReservationId;
+        }
         $result = ReservationTableRepositoryTable::getList([
             'select' => ['TABLE_ID'],
-            'filter' => self::busyTableFilter($hallId, $start, $end),
+            'filter' => $filter,
             'group' => ['TABLE_ID'],
         ]);
 
@@ -175,10 +180,7 @@ class ReservationService
     ): array {
         return [
             '=RESERVATION.HALL_ID' => $hallId,
-            '@RESERVATION.STATUS' => [
-                ReservationRepositoryTable::STATUS_NEW,
-                ReservationRepositoryTable::STATUS_APPROVED,
-            ],
+            '@RESERVATION.STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
             '<RESERVATION.START_AT' => self::toBitrixDateTime($end),
             '>RESERVATION.END_AT' => self::toBitrixDateTime($start),
         ];
@@ -394,12 +396,32 @@ class ReservationService
         }
     }
 
-    public static function assignTables($reservationId, $hallId, $tableIds): void
+    public static function parseVisitInterval($start, $end): array
+    {
+        $interval = [];
+        foreach ([$start, $end] as $value) {
+            $date = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $value)
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value)
+                : false;
+            if (!$date || $date->format('Y-m-d\TH:i') !== $value) {
+                throw new \InvalidArgumentException('Укажите корректные дату и время начала и окончания визита.');
+            }
+            $interval[] = $date;
+        }
+
+        if ($interval[1] <= $interval[0]) {
+            throw new \InvalidArgumentException('Окончание визита должно быть позже начала.');
+        }
+
+        return $interval;
+    }
+
+    public static function assignTables($reservationId, $hallId, $tableIds, bool $allowMove = false, ?array $interval = null): void
     {
         $reservationId = (int)$reservationId;
         $hallId = (int)$hallId;
         $ids = self::normalizeTableIds($tableIds);
-        if ($reservationId <= 0 || $hallId <= 0 || !$ids) {
+        if ($reservationId <= 0 || $hallId < 0 || ($hallId === 0 && $ids) || (!$interval && !$ids)) {
             throw new \InvalidArgumentException('Выберите зал и столики.');
         }
 
@@ -408,7 +430,7 @@ class ReservationService
         if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
             throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
         }
-        if (!$connection->lock($lockName, self::LOCK_TIMEOUT)) {
+        if ($hallId > 0 && !$connection->lock($lockName, self::LOCK_TIMEOUT)) {
             $connection->unlock(AvailabilityService::LOCK_NAME);
             throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
         }
@@ -421,36 +443,55 @@ class ReservationService
                     'filter' => ['=ID' => $reservationId],
                     'limit' => 1,
                 ])->fetch();
-                if (!$reservation || !in_array((int)$reservation['STATUS'], [
-                    ReservationRepositoryTable::STATUS_NEW,
-                    ReservationRepositoryTable::STATUS_APPROVED,
-                ], true)) {
+                if (!$reservation || !in_array((int)$reservation['STATUS'], ReservationRepositoryTable::OCCUPYING_STATUSES, true)) {
                     throw new \InvalidArgumentException('Заявка недоступна для назначения столиков.');
                 }
                 $existing = ReservationTableRepositoryTable::getList([
                     'select' => ['TABLE_ID'],
                     'filter' => ['=RESERVATION_ID' => $reservationId],
-                    'limit' => 1,
-                ])->fetch();
-                if ($existing) {
+                ])->fetchAll();
+                if ($existing && !$allowMove) {
                     throw new \InvalidArgumentException('Столики уже назначены этой брони.');
                 }
 
-                self::validateHall($hallId);
-                self::validateTables($hallId, $ids);
-                $start = (new \DateTimeImmutable())->setTimestamp($reservation['START_AT']->getTimestamp());
-                $end = (new \DateTimeImmutable())->setTimestamp($reservation['END_AT']->getTimestamp());
+                if ($existing && !$ids) {
+                    throw new \InvalidArgumentException('Выберите столики для брони.');
+                }
+                if ($hallId > 0) {
+                    self::validateHall($hallId);
+                }
+                if ($ids) {
+                    self::validateTables($hallId, $ids);
+                }
+                [$start, $end] = $interval ?? [
+                    (new \DateTimeImmutable())->setTimestamp($reservation['START_AT']->getTimestamp()),
+                    (new \DateTimeImmutable())->setTimestamp($reservation['END_AT']->getTimestamp()),
+                ];
                 BookingSettings::validateInterval($start, $end);
-                if (array_intersect($ids, self::busyTableIdsForInterval($hallId, $start, $end))) {
+                if ($ids && array_intersect($ids, self::busyTableIdsForInterval($hallId, $start, $end, $reservationId))) {
                     throw new \DomainException('Выбранный столик уже занят на это время.');
                 }
-                if (AvailabilityService::closures($ids, $start, $end)) {
+                if ($ids && AvailabilityService::closures($ids, $start, $end)) {
                     throw new \DomainException('Выбранный столик временно закрыт на это время.');
                 }
 
-                $result = ReservationRepositoryTable::update($reservationId, ['HALL_ID' => $hallId]);
+                $fields = ['HALL_ID' => $hallId ?: null];
+                if ($interval !== null) {
+                    $fields['START_AT'] = self::toBitrixDateTime($start);
+                    $fields['END_AT'] = self::toBitrixDateTime($end);
+                }
+                $result = ReservationRepositoryTable::update($reservationId, $fields);
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+                }
+                foreach ($existing as $link) {
+                    $deleted = ReservationTableRepositoryTable::delete([
+                        'RESERVATION_ID' => $reservationId,
+                        'TABLE_ID' => (int)$link['TABLE_ID'],
+                    ]);
+                    if (!$deleted->isSuccess()) {
+                        throw new \RuntimeException(implode('; ', $deleted->getErrorMessages()));
+                    }
                 }
                 self::addTableLinks($reservationId, $ids);
                 $connection->commitTransaction();
@@ -459,7 +500,9 @@ class ReservationService
                 throw $error;
             }
         } finally {
-            $connection->unlock($lockName);
+            if ($hallId > 0) {
+                $connection->unlock($lockName);
+            }
             $connection->unlock(AvailabilityService::LOCK_NAME);
         }
     }
@@ -475,6 +518,7 @@ class ReservationService
             ReservationRepositoryTable::STATUS_APPROVED => 'Подтверждена',
             ReservationRepositoryTable::STATUS_SUCCESS => 'Завершена',
             ReservationRepositoryTable::STATUS_FAILED => 'Не состоялась',
+            ReservationRepositoryTable::STATUS_ARRIVED => 'Гости пришли',
         ];
     }
 
@@ -484,12 +528,16 @@ class ReservationService
             ReservationRepositoryTable::STATUS_NEW => [
                 ReservationRepositoryTable::STATUS_APPROVED,
                 ReservationRepositoryTable::STATUS_CANCELED,
+                ReservationRepositoryTable::STATUS_ARRIVED,
+                ReservationRepositoryTable::STATUS_FAILED,
             ],
             ReservationRepositoryTable::STATUS_APPROVED => [
+                ReservationRepositoryTable::STATUS_ARRIVED,
                 ReservationRepositoryTable::STATUS_CANCELED,
                 ReservationRepositoryTable::STATUS_SUCCESS,
                 ReservationRepositoryTable::STATUS_FAILED,
             ],
+            ReservationRepositoryTable::STATUS_ARRIVED => [ReservationRepositoryTable::STATUS_SUCCESS],
             ReservationRepositoryTable::STATUS_CANCELED => [],
             ReservationRepositoryTable::STATUS_SUCCESS => [],
             ReservationRepositoryTable::STATUS_FAILED => [],
@@ -500,20 +548,28 @@ class ReservationService
 
     public static function changeStatus(int $reservationId, int $status): void
     {
-        $reservation = ReservationRepositoryTable::getList([
-            'select' => ['ID', 'STATUS'],
-            'filter' => ['=ID' => $reservationId],
-            'limit' => 1,
-        ])->fetch();
-        if (!$reservation) {
-            throw new \InvalidArgumentException('Бронь не найдена.');
+        $connection = Application::getConnection();
+        if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
+            throw new \DomainException('Бронь обновляется. Попробуйте ещё раз.');
         }
-        if (!in_array($status, self::getAllowedTransitions((int)$reservation['STATUS']), true)) {
-            throw new \DomainException('Недопустимый переход статуса.');
-        }
-        $result = ReservationRepositoryTable::update($reservationId, ['STATUS' => $status]);
-        if (!$result->isSuccess()) {
-            throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+        try {
+            $reservation = ReservationRepositoryTable::getList([
+                'select' => ['ID', 'STATUS'],
+                'filter' => ['=ID' => $reservationId],
+                'limit' => 1,
+            ])->fetch();
+            if (!$reservation) {
+                throw new \InvalidArgumentException('Бронь не найдена.');
+            }
+            if (!in_array($status, self::getAllowedTransitions((int)$reservation['STATUS']), true)) {
+                throw new \DomainException('Недопустимый переход статуса.');
+            }
+            $result = ReservationRepositoryTable::update($reservationId, ['STATUS' => $status]);
+            if (!$result->isSuccess()) {
+                throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
+            }
+        } finally {
+            $connection->unlock(AvailabilityService::LOCK_NAME);
         }
     }
 }

@@ -12,23 +12,30 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_ad
 header('Content-Type: application/json; charset=UTF-8');
 
 try {
-    if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+    if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D' || !Loader::includeModule('restaurant.booking')) {
         http_response_code(403);
         throw new \RuntimeException('Доступ запрещён.');
     }
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->get('action');
     $method = $request->getRequestMethod();
-    if (in_array($action, ['assign', 'status', 'crm_retry'], true)) {
+    if (in_array($action, ['assign', 'move', 'status', 'crm_retry'], true)) {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
             http_response_code(403);
             throw new \RuntimeException('Сессия истекла или действие недоступно.');
         }
         if ($action === 'crm_retry') {
             CrmSyncService::retry((int)$request->getPost('id'));
-        } elseif ($action === 'assign') {
+        } elseif ($action === 'assign' || $action === 'move') {
+            $interval = $action === 'move'
+                ? ReservationService::parseVisitInterval($request->getPost('start'), $request->getPost('end'))
+                : null;
             ReservationService::assignTables(
-                $request->getPost('id'), $request->getPost('hallId'), $request->getPost('tableIds')
+                $request->getPost('id'),
+                $request->getPost('hallId'),
+                $request->getPost('tableIds') ?? [],
+                $action === 'move',
+                $interval
             );
         } else {
             ReservationService::changeStatus((int)$request->getPost('id'), (int)$request->getPost('status'));
@@ -51,6 +58,13 @@ try {
                 break;
             case 'available':
                 $data = ReadService::availableTables($request->getQuery('id'), $request->getQuery('hallId'));
+                break;
+            case 'hostess':
+                $data = ReadService::workspace($request->getQuery('hallId'), (string)$request->getQuery('at'));
+                break;
+            case 'hostess_available':
+                $interval = ReservationService::parseVisitInterval($request->getQuery('start'), $request->getQuery('end'));
+                $data = ReadService::availableTables($request->getQuery('id'), $request->getQuery('hallId'), true, $interval);
                 break;
             case 'dashboard':
                 $data = ReadService::dashboard($request->getQuery('days'));

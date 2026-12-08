@@ -845,56 +845,11 @@ BX.ready(function () {
                 if (!this.backgroundLayer) {
                     return;
                 }
-                this.backgroundLayer.destroyChildren();
-                const viewportWidth = this.stage.width() / minScale;
-                const viewportHeight = this.stage.height() / minScale;
-                const x = -viewportWidth;
-                const y = -viewportHeight;
-                const width = viewportWidth * 3;
-                const height = viewportHeight * 3;
-                this.backgroundLayer.add(new Konva.Rect({
-                    x, y, width, height, fill: this.background.color || '#ffffff', listening: false
-                }));
-                if (this.background.kind === 'tiles') {
-                    const tile = document.createElement('canvas');
-                    tile.width = tile.height = 96;
-                    const context = tile.getContext('2d');
-                    context.fillStyle = '#e5e9e5';
-                    context.globalAlpha = 0.45;
-                    context.fillRect(0, 0, 48, 48);
-                    context.fillRect(48, 48, 48, 48);
-                    this.backgroundLayer.add(new Konva.Rect({
-                        x, y, width, height, fillPatternImage: tile, listening: false
-                    }));
-                }
-                if (this.background.kind === 'grid') {
-                    const spacing = 24;
-                    for (let lineX = x; lineX <= x + width; lineX += spacing) {
-                        this.backgroundLayer.add(new Konva.Line({points: [lineX, y, lineX, y + height], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
-                    }
-                    for (let lineY = y; lineY <= y + height; lineY += spacing) {
-                        this.backgroundLayer.add(new Konva.Line({points: [x, lineY, x + width, lineY], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
-                    }
-                }
-                if (this.background.kind === 'image' && this.backgroundUrl) {
-                    const url = this.backgroundUrl;
-                    const image = new Image();
-                    image.onload = () => {
-                        if (this.background.kind === 'image' && this.backgroundUrl === url) {
-                            this.backgroundLayer.destroyChildren();
-                            this.backgroundLayer.add(new Konva.Rect({
-                                x, y, width, height,
-                                fillPatternImage: image,
-                                fillPatternScaleX: this.mapWidth * 0.75 / image.width,
-                                fillPatternScaleY: this.mapHeight * 0.75 / image.height,
-                                listening: false
-                            }));
-                            this.backgroundLayer.batchDraw();
-                        }
-                    };
-                    image.src = url;
-                }
-                this.backgroundLayer.batchDraw();
+                const width = this.stage.width() / minScale;
+                const height = this.stage.height() / minScale;
+                BookingMapBackground.render(this.backgroundLayer, this.background, {
+                    x: -width, y: -height, width: width * 3, height: height * 3,
+                }, this.backgroundUrl, {width: this.mapWidth, height: this.mapHeight});
             },
 
             saveProjectToForm() {

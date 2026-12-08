@@ -17,18 +17,24 @@ class HallService {
         }
 
         $existingTables = [];
+        $tableIdsByCode = [];
         if ($hallId > 0) {
             $rows = TableRepositoryTable::getList([
                 'select' => ['ID', 'CODE'],
                 'filter' => ['=HALL_ID' => $hallId],
+                'order' => ['ID' => 'ASC'],
             ]);
             while ($row = $rows->fetch()) {
                 $existingTables[(int)$row['ID']] = $row;
+                if ($row['CODE'] !== null && $row['CODE'] !== '') {
+                    $tableIdsByCode[$row['CODE']] = $tableIdsByCode[$row['CODE']] ?? (int)$row['ID'];
+                }
             }
         }
 
         $seenIds = [];
-        foreach ($tables as $table) {
+        foreach ($tables as $uuid => &$table) {
+            $table['ID'] = $table['ID'] ?: ($tableIdsByCode[$uuid] ?? 0);
             if ($table['ID'] === 0) {
                 continue;
             }
@@ -37,6 +43,7 @@ class HallService {
             }
             $seenIds[$table['ID']] = true;
         }
+        unset($table);
 
         $oldMap = [];
         if ($existingHall && $existingHall['MAP']) {
@@ -86,8 +93,10 @@ class HallService {
                 $hallId = (int)$result->getId();
             }
 
-            foreach ($map['children'] ?? [] as &$layer) {
-                foreach ($layer['children'] ?? [] as &$node) {
+            $map['children'] = $map['children'] ?? [];
+            foreach ($map['children'] as &$layer) {
+                $layer['children'] = $layer['children'] ?? [];
+                foreach ($layer['children'] as &$node) {
                     $attrs = &$node['attrs'];
                     $uuid = (string)($attrs['uuid'] ?? '');
                     if ($uuid === '' && !empty($attrs['tableId'])) {

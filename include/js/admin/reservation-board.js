@@ -150,7 +150,13 @@
                 finally { this.saving = false; }
             },
         },
-        mounted() { this.loadHalls(); this.loadList(); this.loadOccupancy(); },
+        mounted() {
+            this.loadHalls();
+            this.loadList();
+            this.loadOccupancy();
+            const bookingId = query.get('booking');
+            if (bookingId && /^[1-9][0-9]*$/.test(bookingId)) this.openDetail(bookingId);
+        },
     });
     });
 })();

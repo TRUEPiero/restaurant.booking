@@ -25,7 +25,10 @@ require_once $_SERVER['DOCUMENT_ROOT']
 ]);
 
 \CJSCore::RegisterExt('restaurant_booking_editor', [
-    'js' => '/local/js/restaurant.booking/admin/map-editor.js',
+    'js' => [
+        '/local/js/restaurant.booking/admin/map-background.js',
+        '/local/js/restaurant.booking/admin/map-editor.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-editor.js'),
+    ],
     'css' => '/local/css/restaurant.booking/admin/map-editor.css',
     'rel' => [
         'restaurant_booking_vue',

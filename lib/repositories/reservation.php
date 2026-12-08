@@ -11,6 +11,8 @@ class ReservationRepositoryTable extends Entity\DataManager
     const STATUS_APPROVED = 3;
     const STATUS_SUCCESS = 4;
     const STATUS_FAILED = 5;
+    const STATUS_ARRIVED = 6;
+    const OCCUPYING_STATUSES = [self::STATUS_NEW, self::STATUS_APPROVED, self::STATUS_ARRIVED];
 
     public static function getTableName()
     {
@@ -56,6 +58,7 @@ class ReservationRepositoryTable extends Entity\DataManager
                         self::STATUS_APPROVED,
                         self::STATUS_SUCCESS,
                         self::STATUS_FAILED,
+                        self::STATUS_ARRIVED,
                     ), 
                     'default_value' => self::STATUS_NEW
                 )

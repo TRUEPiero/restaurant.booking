@@ -23,3 +23,9 @@ $MESS['RB_BUSY'] = 'Занято';
 $MESS['RB_TOTAL'] = 'Всего';
 
 $MESS['RB_CLOSED'] = 'Закрыто';
+
+$MESS['RB_TABS_LABEL'] = 'Брони';
+
+$MESS['RB_TAB_LIST'] = 'Список';
+
+$MESS['RB_TAB_STATISTICS'] = 'Статистика';

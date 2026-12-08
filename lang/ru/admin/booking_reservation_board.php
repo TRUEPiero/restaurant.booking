@@ -61,3 +61,11 @@ $MESS['RB_STATUS_SUCCESS'] = 'Завершена';
 $MESS['RB_STATUS_FAILED'] = 'Не состоялась';
 
 $MESS['RB_CLOSED'] = 'Закрыто';
+
+$MESS['RB_STATUS_ARRIVED'] = 'Гости пришли';
+
+$MESS['RB_TABS_LABEL'] = 'Брони';
+
+$MESS['RB_TAB_LIST'] = 'Список';
+
+$MESS['RB_TAB_STATISTICS'] = 'Статистика';

@@ -215,6 +215,7 @@ foreach ($availableStatuses as $status) {
 
 $APPLICATION->SetTitle('Редактирование брони #' . $ID);
 
+$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/workspace.css');
 require $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_after.php';
 
@@ -258,6 +259,7 @@ if ($message) {
     action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>"
     name="post_form"
     id="post_form"
+    class="rb-booking-edit"
 >
 
     <?= bitrix_sessid_post() ?>
@@ -395,7 +397,7 @@ if ($message) {
         <?= htmlspecialcharsbx($crmLabels[$crm['status']] ?? $crm['status']) ?>
         <?php if ($crm['error'] !== ''): ?> · <?= htmlspecialcharsbx($crm['error']) ?><?php endif; ?>
         <?php foreach ($crm['links'] as $type => $url): ?>
-            <div><a href="<?= htmlspecialcharsbx($url) ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialcharsbx(ucfirst($type)) ?> ↗</a></div>
+            <div><a href="<?= htmlspecialcharsbx($url) ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialcharsbx(ucfirst($type)) ?> <span class="rb-direction rb-direction-diagonal" aria-hidden="true"></span></a></div>
         <?php endforeach; ?>
         <?php if ($crm['status'] === 'error'): ?><button type="submit" name="crm_retry" value="Y">Повторить отправку</button><?php endif; ?>
     </td></tr>

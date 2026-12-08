@@ -12,9 +12,11 @@ use Restaurant\Booking\Repo\TableRepositoryTable;
 class AdminReservationReadService
 {
     private const PAGE_SIZE = 25;
-    private const ACTIVE_STATUSES = [
-        ReservationRepositoryTable::STATUS_NEW,
-        ReservationRepositoryTable::STATUS_APPROVED,
+    private const ACTIVE_STATUSES = ReservationRepositoryTable::OCCUPYING_STATUSES;
+
+    private const GUEST_STATUSES = [
+        ReservationRepositoryTable::STATUS_NEW, ReservationRepositoryTable::STATUS_APPROVED,
+        ReservationRepositoryTable::STATUS_ARRIVED, ReservationRepositoryTable::STATUS_SUCCESS,
     ];
 
     private static function date(string $value): \DateTimeImmutable
@@ -99,7 +101,7 @@ class AdminReservationReadService
                 throw new \InvalidArgumentException('Некорректная группа статусов.');
             }
             $filter['@STATUS'] = $statusGroup === 'guests'
-                ? [ReservationRepositoryTable::STATUS_NEW, ReservationRepositoryTable::STATUS_APPROVED, ReservationRepositoryTable::STATUS_SUCCESS]
+                ? self::GUEST_STATUSES
                 : self::ACTIVE_STATUSES;
         }
         if ($status !== '') {
@@ -228,6 +230,83 @@ class AdminReservationReadService
         return $items[0];
     }
 
+    public static function workspace($hallId, string $value): array
+    {
+        $moment = self::moment($value);
+        $day = $moment->setTime(0, 0);
+        $halls = self::halls();
+        $hallId = $hallId === null || $hallId === '' ? ($halls[0]['id'] ?? 0) : self::positiveId($hallId);
+        $hall = null;
+        if ($hallId > 0) {
+            $hall = HallRepositoryTable::getList([
+                'select' => ['ID', 'MAP'],
+                'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'],
+                'limit' => 1,
+            ])->fetch();
+            if (!$hall) {
+                throw new \InvalidArgumentException('Зал недоступен.');
+            }
+        }
+
+        $rows = ReservationRepositoryTable::getList([
+            'select' => self::selectFields(),
+            'filter' => [
+                '<START_AT' => self::bitrixDate($day->modify('+1 day')),
+                '>END_AT' => self::bitrixDate($day),
+                ['LOGIC' => 'OR', '=HALL_ID' => $hallId, ['=HALL_ID' => null]],
+            ],
+            'order' => ['START_AT' => 'ASC', 'ID' => 'ASC'],
+        ]);
+        $items = [];
+        while ($row = $rows->fetch()) {
+            $item = self::formatRow($row);
+            $item['canAssign'] = in_array($item['status'], self::ACTIVE_STATUSES, true);
+            $items[] = $item;
+        }
+        self::attachTables($items);
+
+        $tables = [];
+        if ($hall) {
+            $closed = [];
+            $tableRows = TableRepositoryTable::getList([
+                'select' => ['ID', 'NAME', 'CAPACITY', 'CODE'],
+                'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
+                'order' => ['NAME' => 'ASC'],
+            ]);
+            $tableRows = $tableRows->fetchAll();
+            if ($tableRows) {
+                $closed = AvailabilityService::closures(array_column($tableRows, 'ID'), $moment, $moment->modify('+1 second'));
+            }
+            $busy = [];
+            $at = $moment->format('Y-m-d H:i');
+            foreach ($items as $item) {
+                if ($item['canAssign'] && $item['start'] <= $at && $item['end'] > $at) {
+                    foreach ($item['tables'] as $table) {
+                        $busy[$table['id']] = true;
+                    }
+                }
+            }
+            foreach ($tableRows as $row) {
+                $id = (int)$row['ID'];
+                $tables[] = [
+                    'id' => $id,
+                    'name' => (string)$row['NAME'],
+                    'capacity' => (int)$row['CAPACITY'],
+                    'code' => (string)$row['CODE'],
+                    'state' => isset($busy[$id]) ? 'busy' : (isset($closed[$id]) ? 'closed' : 'free'),
+                ];
+            }
+        }
+
+        $map = json_decode((string)($hall['MAP'] ?? ''), true);
+        $background = $map['attrs']['background'] ?? [];
+        $imageId = (int)($background['imageId'] ?? 0);
+        return [
+            'hallId' => $hallId, 'halls' => $halls, 'items' => $items, 'tables' => $tables,
+            'map' => $map, 'backgroundUrl' => $imageId > 0 ? (string)\CFile::GetPath($imageId) : '',
+        ];
+    }
+
     public static function occupancy(string $value): array
     {
         $moment = self::moment($value);
@@ -293,11 +372,11 @@ class AdminReservationReadService
         return ['halls' => array_values($byHall), 'withoutHall' => $withoutHall, 'at' => $value];
     }
 
-    public static function availableTables($reservationId, $hallId): array
+    public static function availableTables($reservationId, $hallId, bool $allowMove = false, ?array $interval = null): array
     {
         $reservation = self::detail($reservationId);
         $hallId = self::positiveId($hallId);
-        if ($reservation['tables'] || !in_array($reservation['status'], self::ACTIVE_STATUSES, true)) {
+        if ((!$allowMove && $reservation['tables']) || !in_array($reservation['status'], self::ACTIVE_STATUSES, true)) {
             throw new \DomainException('Этой заявке нельзя назначить столы.');
         }
         $hall = HallRepositoryTable::getList([
@@ -306,12 +385,15 @@ class AdminReservationReadService
         if (!$hall) {
             throw new \InvalidArgumentException('Зал недоступен.');
         }
-        $start = new \DateTimeImmutable(str_replace(' ', 'T', $reservation['start']));
-        $end = new \DateTimeImmutable(str_replace(' ', 'T', $reservation['end']));
+        [$start, $end] = $interval ?? [
+            self::moment(str_replace(' ', 'T', $reservation['start'])),
+            self::moment(str_replace(' ', 'T', $reservation['end'])),
+        ];
         $busy = ReservationTableRepositoryTable::getList([
             'select' => ['TABLE_ID'],
             'filter' => [
                 '=RESERVATION.HALL_ID' => $hallId, '@RESERVATION.STATUS' => self::ACTIVE_STATUSES,
+                '!=RESERVATION_ID' => $reservation['id'],
                 '<RESERVATION.START_AT' => self::bitrixDate($end),
                 '>RESERVATION.END_AT' => self::bitrixDate($start),
             ],
@@ -375,8 +457,7 @@ class AdminReservationReadService
             if ($status === ReservationRepositoryTable::STATUS_CANCELED) {
                 $metrics['canceled']++;
             }
-            if (in_array($status, [ReservationRepositoryTable::STATUS_NEW,
-                ReservationRepositoryTable::STATUS_APPROVED, ReservationRepositoryTable::STATUS_SUCCESS], true)) {
+            if (in_array($status, self::GUEST_STATUSES, true)) {
                 $metrics['guests'] += (int)$row['GUEST_COUNT'];
             }
             if (in_array($status, self::ACTIVE_STATUSES, true)) {
