@@ -28,6 +28,7 @@
         methods: {
             t(key) { return config.messages[key] || key; },
             tableNames(item) { return item.tables.length ? item.tables.map(table => table.name || '#' + table.id).join(', ') : this.t('NO_TABLE'); },
+            crmLabel(status) { return this.t('CRM_' + status.toUpperCase()); },
             async request(action, params, post) {
                 const url = new URL(config.api, location.href);
                 url.searchParams.set('action', action);
@@ -136,6 +137,17 @@
                     this.error = error.message;
                     await this.loadAvailable();
                 } finally { this.saving = false; }
+            },
+            async retryCrm() {
+                if (this.saving || !this.detail) return;
+                this.saving = true;
+                this.error = '';
+                try {
+                    this.detail = await this.request('crm_retry', {id: this.detail.id}, true);
+                    this.notice = this.t('SUCCESS');
+                    await this.loadList();
+                } catch (error) { this.error = error.message; }
+                finally { this.saving = false; }
             },
         },
         mounted() { this.loadHalls(); this.loadList(); this.loadOccupancy(); },

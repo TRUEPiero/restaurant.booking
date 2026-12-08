@@ -1,4 +1,11 @@
 <?php
+$MESS['RB_CRM'] = 'Bitrix24';
+$MESS['RB_CRM_NOT_REQUIRED'] = 'Not required';
+$MESS['RB_CRM_PENDING'] = 'Pending';
+$MESS['RB_CRM_SENDING'] = 'Sending';
+$MESS['RB_CRM_SENT'] = 'Sent';
+$MESS['RB_CRM_ERROR'] = 'Sync error';
+$MESS['RB_CRM_RETRY'] = 'Retry sync';
 $MESS['RB_ACCESS_DENIED'] = 'Access denied';
 $MESS['RB_BOARD_TITLE'] = 'Reservations';
 $MESS['RB_SEARCH'] = 'Search by ID, name or phone';

@@ -4,6 +4,9 @@ use Bitrix\Main\Loader;
 use Bitrix\Main\Application;
 use Restaurant\Booking\BookingSettings;
 use Restaurant\Booking\AvailabilityService;
+use Restaurant\Booking\CrmSettings;
+use Restaurant\Booking\CrmClient;
+use Restaurant\Booking\CrmCatalog;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
@@ -12,6 +15,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
     $APPLICATION->AuthForm('Доступ запрещён');
 }
+$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/options.css');
 
 $tabs = [
     ['DIV' => 'main', 'TAB' => 'Настройки', 'TITLE' => 'Настройки модуля'],
@@ -22,8 +26,45 @@ $settings = BookingSettings::get();
 $savedSettings = $settings;
 $message = null;
 $affectedIds = [];
+$crmSettings = CrmSettings::get();
+$crmCatalog = null;
+$crmError = '';
+$crmWebhook = (string)($_POST['CRM_WEBHOOK'] ?? CrmSettings::webhook());
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_POST['apply']))) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
+    try {
+        if (!check_bitrix_sessid()) {
+            throw new \RuntimeException('Сессия истекла. Обновите страницу.');
+        }
+        $crmSettings = [
+            'ENABLED' => isset($_POST['CRM_ENABLED']) ? 'Y' : 'N',
+            'MODE' => (string)($_POST['CRM_MODE'] ?? ''),
+            'RESPONSIBLE_ID' => (int)($_POST['CRM_RESPONSIBLE_ID'] ?? 0),
+            'CATEGORY_ID' => (int)($_POST['CRM_CATEGORY_ID'] ?? 0),
+            'STAGE_ID' => (string)($_POST['CRM_STAGE_ID'] ?? ''),
+            'FIELD_MAP' => $_POST['CRM_FIELD_MAP'] ?? [],
+            'LEAD_FIELD_MAP' => $_POST['CRM_LEAD_FIELD_MAP'] ?? [],
+        ];
+        CrmSettings::save($crmSettings, trim($crmWebhook));
+        $crmSettings = CrmSettings::get();
+        $crmWebhook = CrmSettings::webhook();
+        $message = new CAdminMessage(['MESSAGE' => 'Настройки интеграции сохранены.', 'TYPE' => 'OK']);
+    } catch (\Throwable $error) {
+        $crmError = $error instanceof \InvalidArgumentException ? $error->getMessage() : 'Не удалось проверить подключение или сохранить настройки. Проверьте вебхук и права в портале.';
+        $message = new CAdminMessage(['MESSAGE' => $crmError, 'TYPE' => 'ERROR']);
+    }
+}
+
+if ($crmCatalog === null && $crmWebhook !== '') {
+    try {
+        $crmCatalog = (new CrmCatalog(new CrmClient($crmWebhook)))->get();
+    } catch (\Throwable $error) {
+        $crmError = 'Не удалось получить справочники портала. Проверьте подключение.';
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_POST['apply']))
+    && !isset($_POST['CRM_SAVE'])) {
     try {
         if (!check_bitrix_sessid()) {
             throw new \RuntimeException('Сессия истекла. Обновите страницу.');
@@ -195,7 +236,62 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
         <tr><td>Подтверждение:</td><td><label><input type="checkbox" name="confirm_availability" value="Y" required> Сохранить график, оставив существующие брони без изменений</label></td></tr>
     <?php endif; ?>
     <?php $tabControl->BeginNextTab(); ?>
-    <tr><td colspan="2">Доступных интеграций пока нет.</td></tr>
+    <tr class="heading"><td colspan="2">Битрикс24</td></tr>
+    <tr><td>Интеграция:</td><td><label><input type="checkbox" name="CRM_ENABLED" value="Y" <?= $crmSettings['ENABLED'] === 'Y' ? 'checked' : '' ?>> Включена</label></td></tr>
+    <tr><td>Входящий вебхук:</td><td>
+        <input type="url" name="CRM_WEBHOOK" id="booking-crm-webhook" size="55" autocomplete="off" value="<?= htmlspecialcharsbx($crmWebhook) ?>" placeholder="https://portal.bitrix24.ru/rest/1/token/">
+        <div id="booking-crm-connection"><?= $crmWebhook !== '' ? 'Вебхук указан.' : 'Укажите вебхук, чтобы загрузить сотрудников и стадии.' ?></div>
+    </td></tr>
+    <tr><td>Режим:</td><td><select name="CRM_MODE" id="booking-crm-mode">
+        <?php foreach ([CrmSettings::MODE_CONTACT_DEAL => 'Контакт + сделка', CrmSettings::MODE_DEAL => 'Сделка', CrmSettings::MODE_LEAD => 'Лид'] as $value => $label): ?>
+            <option value="<?= $value ?>" <?= $crmSettings['MODE'] === $value ? 'selected' : '' ?> <?= $value === CrmSettings::MODE_LEAD && $crmCatalog && $crmCatalog['mode'] !== 1 ? 'disabled' : '' ?>><?= $label ?></option>
+        <?php endforeach; ?>
+    </select></td></tr>
+    <tr><td>Ответственный:</td><td><select name="CRM_RESPONSIBLE_ID" id="booking-crm-responsible">
+        <option value="0">Выберите сотрудника</option>
+        <?php foreach ($crmCatalog['users'] ?? [] as $employee): ?>
+            <?php $employeeName = trim(($employee['NAME'] ?? '') . ' ' . ($employee['LAST_NAME'] ?? ''))
+                ?: ($employee['LOGIN'] ?? $employee['EMAIL'] ?? '#' . (int)$employee['ID']); ?>
+            <option value="<?= (int)$employee['ID'] ?>" <?= (int)$crmSettings['RESPONSIBLE_ID'] === (int)$employee['ID'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($employeeName) ?></option>
+        <?php endforeach; ?>
+    </select></td></tr>
+    <tr class="booking-crm-deal"><td>Воронка:</td><td><select name="CRM_CATEGORY_ID" id="booking-crm-category">
+        <?php foreach ($crmCatalog['categories'] ?? [] as $category): ?>
+            <option value="<?= (int)$category['id'] ?>" <?= (int)$crmSettings['CATEGORY_ID'] === (int)$category['id'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($category['name']) ?></option>
+        <?php endforeach; ?>
+    </select></td></tr>
+    <tr><td>Стадия:</td><td><select name="CRM_STAGE_ID" id="booking-crm-stage">
+        <?php foreach ($crmCatalog['stages'] ?? [] as $categoryId => $stages): ?>
+            <?php foreach ($stages as $stage): ?>
+                <option data-category="<?= (int)$categoryId ?>" data-mode="deal" value="<?= htmlspecialcharsbx($stage['STATUS_ID']) ?>" <?= $crmSettings['MODE'] !== CrmSettings::MODE_LEAD && (int)$crmSettings['CATEGORY_ID'] === (int)$categoryId && $crmSettings['STAGE_ID'] === $stage['STATUS_ID'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($stage['NAME']) ?></option>
+            <?php endforeach; ?>
+        <?php endforeach; ?>
+        <?php foreach ($crmCatalog['leadStages'] ?? [] as $stage): ?>
+            <option data-mode="lead" value="<?= htmlspecialcharsbx($stage['STATUS_ID']) ?>" <?= $crmSettings['MODE'] === CrmSettings::MODE_LEAD && $crmSettings['STAGE_ID'] === $stage['STATUS_ID'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($stage['NAME']) ?></option>
+        <?php endforeach; ?>
+    </select></td></tr>
+    <?php foreach (['deal' => ['class' => 'booking-crm-deal', 'title' => 'Поля сделки для данных брони', 'name' => 'CRM_FIELD_MAP', 'key' => 'FIELD_MAP'],
+        'lead' => ['class' => 'booking-crm-lead', 'title' => 'Поля лида для данных брони', 'name' => 'CRM_LEAD_FIELD_MAP', 'key' => 'LEAD_FIELD_MAP']] as $entity => $group): ?>
+        <tr class="<?= $group['class'] ?> booking-crm-subheading"><td></td><td>
+            <div class="booking-crm-subheading__title"><?= $group['title'] ?></div>
+            <div class="booking-crm-subheading__description">Пустое поле не заполняется.</div>
+        </td></tr>
+        <?php foreach (['VISIT_AT' => 'Дата и время визита', 'GUEST_COUNT' => 'Количество гостей', 'HALL' => 'Зал', 'TABLES' => 'Столы', 'COMMENT' => 'Комментарий'] as $property => $label): ?>
+            <?php $selectedField = (string)($crmSettings[$group['key']][$property] ?? ''); ?>
+            <tr class="<?= $group['class'] ?>"><td><?= $label ?>:</td><td>
+                <select name="<?= $group['name'] ?>[<?= $property ?>]" data-crm-property="<?= $property ?>" data-crm-entity="<?= $entity ?>" data-allowed-types="<?= implode(',', CrmSettings::FIELD_TYPES[$property]) ?>">
+                    <option value="">Не передавать в отдельное поле</option>
+                    <?php foreach ($crmCatalog[$entity . 'Fields'] ?? [] as $field): ?>
+                        <?php if (in_array($field['type'], CrmSettings::FIELD_TYPES[$property], true)): ?>
+                            <option value="<?= htmlspecialcharsbx($field['code']) ?>" <?= $selectedField === $field['code'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($field['name']) ?> (<?= htmlspecialcharsbx($field['code']) ?>)</option>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </select>
+            </td></tr>
+        <?php endforeach; ?>
+        <tr class="<?= $group['class'] ?>"><td></td><td>Комментарий гостя также записывается в стандартный комментарий <?= $entity === 'lead' ? 'лида' : 'сделки' ?>.</td></tr>
+    <?php endforeach; ?>
+    <?php if ($crmError !== ''): ?><tr><td></td><td><?= htmlspecialcharsbx($crmError) ?></td></tr><?php endif; ?>
     <?php $tabControl->Buttons(['disabled' => false]); ?>
     <?php $tabControl->End(); ?>
 </form>
@@ -229,5 +325,115 @@ exceptionList.addEventListener('click', function (event) {
     if (event.target.classList.contains('booking-remove-exception')) {
         event.target.closest('.booking-exception-row').remove();
     }
+});
+const crmMode = document.getElementById('booking-crm-mode');
+const crmCategory = document.getElementById('booking-crm-category');
+const crmStage = document.getElementById('booking-crm-stage');
+const crmResponsible = document.getElementById('booking-crm-responsible');
+const crmWebhook = document.getElementById('booking-crm-webhook');
+const crmConnection = document.getElementById('booking-crm-connection');
+let loadedWebhook = <?= $crmCatalog !== null ? 'crmWebhook.value' : "''" ?>;
+function updateCrmStages() {
+    const isLead = crmMode.value === 'lead';
+    document.querySelectorAll('.booking-crm-deal').forEach(row => row.style.display = isLead ? 'none' : '');
+    document.querySelectorAll('.booking-crm-lead').forEach(row => row.style.display = isLead ? '' : 'none');
+    Array.from(crmStage.options).forEach(option => {
+        option.hidden = option.dataset.mode !== (isLead ? 'lead' : 'deal')
+            || (!isLead && option.dataset.category !== crmCategory.value);
+        option.disabled = option.hidden;
+    });
+    if (!crmStage.selectedOptions[0] || crmStage.selectedOptions[0].disabled) {
+        const first = Array.from(crmStage.options).find(option => !option.disabled);
+        if (first) first.selected = true;
+    }
+}
+async function loadCrmCatalog() {
+    const webhook = crmWebhook.value.trim();
+    if (!webhook) {
+        loadedWebhook = '';
+        crmConnection.textContent = 'Укажите вебхук, чтобы загрузить сотрудников и стадии.';
+        return;
+    }
+    crmConnection.textContent = 'Загружаем сотрудников и стадии…';
+    const form = new FormData();
+    form.append('sessid', '<?= bitrix_sessid() ?>');
+    form.append('webhook', webhook);
+    try {
+        const response = await fetch('/bitrix/admin/booking_crm_catalog.php?lang=<?= LANGUAGE_ID ?>', {
+            method: 'POST', credentials: 'same-origin', body: form
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Не удалось получить справочники.');
+        if (crmWebhook.value.trim() !== webhook) return;
+        const catalog = result.data;
+        const responsibleId = crmResponsible.value;
+        const categoryId = crmCategory.value;
+        const stageId = crmStage.value;
+        crmResponsible.replaceChildren(new Option('Выберите сотрудника', '0'));
+        catalog.users.forEach(employee => {
+            const name = [employee.NAME, employee.LAST_NAME].filter(Boolean).join(' ')
+                || employee.LOGIN || employee.EMAIL || '#' + employee.ID;
+            crmResponsible.add(new Option(name, String(employee.ID)));
+        });
+        crmResponsible.value = responsibleId;
+        crmCategory.replaceChildren();
+        catalog.categories.forEach(category => crmCategory.add(new Option(category.name, String(category.id))));
+        crmCategory.value = categoryId;
+        if (crmCategory.selectedIndex < 0 && crmCategory.options.length) crmCategory.selectedIndex = 0;
+        crmStage.replaceChildren();
+        Object.entries(catalog.stages).forEach(([id, stages]) => stages.forEach(stage => {
+            const option = new Option(stage.NAME, stage.STATUS_ID);
+            option.dataset.mode = 'deal';
+            option.dataset.category = id;
+            crmStage.add(option);
+        }));
+        catalog.leadStages.forEach(stage => {
+            const option = new Option(stage.NAME, stage.STATUS_ID);
+            option.dataset.mode = 'lead';
+            crmStage.add(option);
+        });
+        crmStage.value = stageId;
+        document.querySelectorAll('[data-crm-property]').forEach(select => {
+            const selectedField = select.value;
+            const allowed = select.dataset.allowedTypes.split(',');
+            select.replaceChildren(new Option('Не передавать в отдельное поле', ''));
+            const fields = select.dataset.crmEntity === 'lead' ? catalog.leadFields : catalog.dealFields;
+            Object.values(fields || {}).forEach(field => {
+                if (allowed.includes(field.type)) {
+                    select.add(new Option(field.name + ' (' + field.code + ')', field.code));
+                }
+            });
+            select.value = selectedField;
+            if (select.selectedIndex < 0) select.value = '';
+        });
+        const leadOption = crmMode.querySelector('option[value="lead"]');
+        leadOption.disabled = catalog.mode !== 1;
+        if (leadOption.disabled && crmMode.value === 'lead') crmMode.value = 'contact_deal';
+        updateCrmStages();
+        loadedWebhook = webhook;
+        crmConnection.textContent = 'Справочники загружены. Выберите ответственного и стадию.';
+    } catch (error) {
+        loadedWebhook = '';
+        crmConnection.textContent = error.message;
+    }
+}
+crmMode.addEventListener('change', updateCrmStages);
+crmCategory.addEventListener('change', updateCrmStages);
+crmWebhook.addEventListener('change', loadCrmCatalog);
+updateCrmStages();
+crmMode.closest('form').addEventListener('submit', function (event) {
+    if (!event.submitter || !['save', 'apply'].includes(event.submitter.name)
+        || crmMode.offsetParent === null) return;
+    if (document.querySelector('[name="CRM_ENABLED"]').checked
+        && crmWebhook.value.trim() !== loadedWebhook) {
+        event.preventDefault();
+        loadCrmCatalog();
+        return;
+    }
+    const marker = document.createElement('input');
+    marker.type = 'hidden';
+    marker.name = 'CRM_SAVE';
+    marker.value = 'Y';
+    this.appendChild(marker);
 });
 </script>

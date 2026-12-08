@@ -149,6 +149,7 @@ class AdminReservationReadService
             $items[] = self::formatRow($row);
         }
         self::attachTables($items);
+        self::attachCrm($items);
         return ['items' => $items, 'total' => (int)$total, 'page' => $page, 'pageSize' => self::PAGE_SIZE];
     }
 
@@ -177,6 +178,7 @@ class AdminReservationReadService
             'comment' => (string)$row['COMMENT_TEXT'],
             'transitions' => ReservationService::getAllowedTransitions($status),
             'tables' => [],
+            'crm' => ['status' => 'not_required', 'error' => '', 'links' => []],
         ];
     }
 
@@ -201,6 +203,16 @@ class AdminReservationReadService
         }
     }
 
+    private static function attachCrm(array &$items): void
+    {
+        $ids = array_column($items, 'id');
+        $summaries = CrmSyncService::summaries($ids);
+        foreach ($items as &$item) {
+            $item['crm'] = $summaries[$item['id']] ?? $item['crm'];
+        }
+        unset($item);
+    }
+
     public static function detail($id): array
     {
         $row = ReservationRepositoryTable::getList([
@@ -212,6 +224,7 @@ class AdminReservationReadService
         }
         $items = [self::formatRow($row)];
         self::attachTables($items);
+        self::attachCrm($items);
         return $items[0];
     }
 

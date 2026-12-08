@@ -107,6 +107,7 @@ class restaurant_booking extends CModule
 			throw new \RuntimeException('Не удалось подключить модуль для создания почтового шаблона.');
 		}
 		\Restaurant\Booking\ManagerNotificationService::ensureMailTemplate();
+		\Restaurant\Booking\SchemaMigrator::ensureAgent();
 
         RegisterModuleDependences(
             'main',
@@ -127,6 +128,7 @@ class restaurant_booking extends CModule
 
 	function UnInstallEvents()
 	{
+        \CAgent::RemoveAgent('\\Restaurant\\Booking\\CrmSyncService::runAgent();', $this->MODULE_ID);
         UnRegisterModuleDependences(
             'main',
             'OnBuildGlobalMenu',

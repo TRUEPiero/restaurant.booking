@@ -1,4 +1,11 @@
 <?php
+$MESS['RB_CRM'] = 'Битрикс24';
+$MESS['RB_CRM_NOT_REQUIRED'] = 'Не требуется';
+$MESS['RB_CRM_PENDING'] = 'Ожидает отправки';
+$MESS['RB_CRM_SENDING'] = 'Отправляется';
+$MESS['RB_CRM_SENT'] = 'Передана';
+$MESS['RB_CRM_ERROR'] = 'Ошибка передачи';
+$MESS['RB_CRM_RETRY'] = 'Повторить отправку';
 $MESS['RB_ACCESS_DENIED'] = 'Доступ запрещён';
 $MESS['RB_BOARD_TITLE'] = 'Брони';
 $MESS['RB_SEARCH'] = 'Поиск по ID, имени или телефону';

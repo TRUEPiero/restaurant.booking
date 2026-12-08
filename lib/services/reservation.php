@@ -361,6 +361,7 @@ class ReservationService
 
                 $reservationId = (int)$result->getId();
                 self::addTableLinks($reservationId, $ids);
+                $crmTaskId = CrmSyncService::enqueue($reservationId);
                 $connection->commitTransaction();
             } catch (\Throwable $error) {
                 $connection->rollbackTransaction();
@@ -373,6 +374,9 @@ class ReservationService
             $connection->unlock(AvailabilityService::LOCK_NAME);
         }
 
+        if ($crmTaskId !== null) {
+            CrmSyncService::dispatchAfterResponse($crmTaskId, $reservationId);
+        }
         ManagerNotificationService::notifyCreated($reservationId);
         return $reservationId;
     }

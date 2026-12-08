@@ -6,6 +6,7 @@ use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
 use Restaurant\Booking\ReservationService;
+use Restaurant\Booking\CrmSyncService;
 
 
 require_once $_SERVER['DOCUMENT_ROOT']
@@ -62,14 +63,16 @@ $allowed = ReservationService::getAllowedTransitions(
 
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
-    && (isset($_POST['save']) || isset($_POST['apply']) || isset($_POST['assign']))
+    && (isset($_POST['save']) || isset($_POST['apply']) || isset($_POST['assign']) || isset($_POST['crm_retry']))
 ) {
     try {
         if (!check_bitrix_sessid()) {
             throw new \RuntimeException('Сессия истекла');
         }
 
-        if (isset($_POST['assign'])) {
+        if (isset($_POST['crm_retry'])) {
+            CrmSyncService::retry($ID);
+        } elseif (isset($_POST['assign'])) {
             ReservationService::assignTables(
                 $ID,
                 $_POST['ASSIGN_HALL_ID'] ?? 0,
@@ -85,7 +88,7 @@ if (
             }
         }
 
-        if (isset($_POST['apply']) || isset($_POST['assign'])) {
+        if (isset($_POST['apply']) || isset($_POST['assign']) || isset($_POST['crm_retry'])) {
             LocalRedirect(
                 'booking_reservation_edit.php?ID=' . $ID
                 . '&mess=ok&lang=' . LANGUAGE_ID
@@ -184,6 +187,11 @@ $canAssign = !$tableIds && in_array($currentStatus, [
     ReservationRepositoryTable::STATUS_NEW,
     ReservationRepositoryTable::STATUS_APPROVED,
 ], true);
+$crm = CrmSyncService::summaries([$ID])[$ID] ?? ['status' => 'not_required', 'error' => '', 'links' => []];
+$crmLabels = [
+    'not_required' => 'Не требуется', 'pending' => 'Ожидает отправки',
+    'sending' => 'Отправляется', 'sent' => 'Передана', 'error' => 'Ошибка передачи',
+];
 
 
 // Доступные статусы
@@ -382,6 +390,15 @@ if ($message) {
             ) ?>
         </td>
     </tr>
+
+    <tr><td>Битрикс24:</td><td>
+        <?= htmlspecialcharsbx($crmLabels[$crm['status']] ?? $crm['status']) ?>
+        <?php if ($crm['error'] !== ''): ?> · <?= htmlspecialcharsbx($crm['error']) ?><?php endif; ?>
+        <?php foreach ($crm['links'] as $type => $url): ?>
+            <div><a href="<?= htmlspecialcharsbx($url) ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialcharsbx(ucfirst($type)) ?> ↗</a></div>
+        <?php endforeach; ?>
+        <?php if ($crm['status'] === 'error'): ?><button type="submit" name="crm_retry" value="Y">Повторить отправку</button><?php endif; ?>
+    </td></tr>
 
     <tr>
         <td>Статус:</td>

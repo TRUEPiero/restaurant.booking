@@ -1,0 +1,16 @@
+.booking-crm-subheading td:last-child {
+    border-top: 1px solid #d5dfe3;
+    padding-top: 18px !important;
+}
+
+.booking-crm-subheading__title {
+    color: #263a42;
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.booking-crm-subheading__description {
+    color: #687b83;
+    font-size: 12px;
+}

@@ -9,10 +9,19 @@ class SchemaMigrator
     public static function upgrade()
     {
         $version = Option::get('restaurant.booking', 'schema_version', '0');
-        if ($version === '4') {
+        if ($version === '6') {
+            if (Option::get('restaurant.booking', 'crm_agent_interval', '') !== '15') {
+                self::ensureAgent();
+                Option::set('restaurant.booking', 'crm_agent_interval', '15');
+            }
             return;
         }
         $connection = Application::getConnection();
+        if ($version === '5') {
+            self::addCrmFieldMap($connection);
+            Option::set('restaurant.booking', 'schema_version', '6');
+            return;
+        }
         if (!$connection->isTableExists('booking_hall') || !$connection->isTableExists('booking_table')) {
             return;
         }
@@ -52,5 +61,39 @@ class SchemaMigrator
             $connection->queryExecute('CREATE TABLE booking_table_closure (ID int NOT NULL AUTO_INCREMENT, TABLE_ID int NOT NULL, START_AT datetime NOT NULL, END_AT datetime NOT NULL, REASON text, PRIMARY KEY (ID), INDEX ix_booking_closure_table_start (TABLE_ID, START_AT), INDEX ix_booking_closure_end (END_AT)) ENGINE=InnoDB');
         }
         Option::set('restaurant.booking', 'schema_version', '4');
+        if (!$connection->isTableExists('booking_crm_sync')) {
+            $connection->queryExecute('CREATE TABLE booking_crm_sync (ID int NOT NULL AUTO_INCREMENT, RESERVATION_ID int NOT NULL, PORTAL_ID varchar(64) NOT NULL, PORTAL_HOST varchar(253) NOT NULL, MODE varchar(20) NOT NULL, RESPONSIBLE_ID int NOT NULL, CATEGORY_ID int NOT NULL DEFAULT 0, STAGE_ID varchar(100) NOT NULL, FIELD_MAP text NULL, STATUS varchar(20) NOT NULL, ATTEMPTS int NOT NULL DEFAULT 0, NEXT_ATTEMPT_AT datetime NULL, CLAIMED_AT datetime NULL, ERROR_CODE varchar(100) NULL, CONTACT_ID int NULL, DEAL_ID int NULL, LEAD_ID int NULL, PRIMARY KEY (ID), UNIQUE KEY ux_booking_crm_sync_reservation (RESERVATION_ID), INDEX ix_booking_crm_sync_queue (STATUS, NEXT_ATTEMPT_AT)) ENGINE=InnoDB');
+        }
+        self::ensureAgent();
+        Option::set('restaurant.booking', 'schema_version', '5');
+        self::addCrmFieldMap($connection);
+        Option::set('restaurant.booking', 'schema_version', '6');
+    }
+
+    private static function addCrmFieldMap($connection): void
+    {
+        if (!$connection->isTableExists('booking_crm_sync')) {
+            return;
+        }
+        $fields = array_change_key_case($connection->getTableFields('booking_crm_sync'), CASE_UPPER);
+        if (!isset($fields['FIELD_MAP'])) {
+            $connection->queryExecute('ALTER TABLE booking_crm_sync ADD FIELD_MAP text NULL');
+        }
+    }
+
+    public static function ensureAgent(): void
+    {
+        $name = '\\Restaurant\\Booking\\CrmSyncService::runAgent();';
+        $existing = \CAgent::GetList([], ['MODULE_ID' => 'restaurant.booking', 'NAME' => $name])->Fetch();
+        if (!$existing) {
+            if (!\CAgent::AddAgent($name, 'restaurant.booking', 'N', 15, '', 'Y')) {
+                throw new \RuntimeException('Не удалось зарегистрировать агент CRM.');
+            }
+        } elseif ((int)$existing['AGENT_INTERVAL'] !== 15) {
+            $next = \ConvertTimeStamp(time() + 15, 'FULL');
+            if (!\CAgent::Update((int)$existing['ID'], ['AGENT_INTERVAL' => 15, 'NEXT_EXEC' => $next])) {
+                throw new \RuntimeException('Не удалось обновить агент CRM.');
+            }
+        }
     }
 }

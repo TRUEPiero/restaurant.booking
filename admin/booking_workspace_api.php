@@ -4,6 +4,7 @@ use Bitrix\Main\Loader;
 use Bitrix\Main\Web\Json;
 use Restaurant\Booking\AdminReservationReadService as ReadService;
 use Restaurant\Booking\ReservationService;
+use Restaurant\Booking\CrmSyncService;
 
 define('ADMIN_AJAX_MODE', true);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
@@ -18,12 +19,14 @@ try {
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->get('action');
     $method = $request->getRequestMethod();
-    if (in_array($action, ['assign', 'status'], true)) {
+    if (in_array($action, ['assign', 'status', 'crm_retry'], true)) {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
             http_response_code(403);
             throw new \RuntimeException('Сессия истекла или действие недоступно.');
         }
-        if ($action === 'assign') {
+        if ($action === 'crm_retry') {
+            CrmSyncService::retry((int)$request->getPost('id'));
+        } elseif ($action === 'assign') {
             ReservationService::assignTables(
                 $request->getPost('id'), $request->getPost('hallId'), $request->getPost('tableIds')
             );
