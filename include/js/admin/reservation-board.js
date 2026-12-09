@@ -28,6 +28,7 @@
         methods: {
             t(key) { return config.messages[key] || key; },
             tableNames(item) { return item.tables.length ? item.tables.map(table => table.name || '#' + table.id).join(', ') : this.t('NO_TABLE'); },
+            sourceName(item) { return this.t('SOURCE_' + (item.source || 'public').toUpperCase()); },
             crmLabel(status) { return this.t('CRM_' + status.toUpperCase()); },
             async request(action, params, post) {
                 const url = new URL(config.api, location.href);

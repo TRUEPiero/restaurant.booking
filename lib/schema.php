@@ -9,7 +9,7 @@ class SchemaMigrator
     public static function upgrade()
     {
         $version = Option::get('restaurant.booking', 'schema_version', '0');
-        if ($version === '6') {
+        if ($version === '8') {
             if (Option::get('restaurant.booking', 'crm_agent_interval', '') !== '15') {
                 self::ensureAgent();
                 Option::set('restaurant.booking', 'crm_agent_interval', '15');
@@ -17,9 +17,20 @@ class SchemaMigrator
             return;
         }
         $connection = Application::getConnection();
+        if ($version === '7') {
+            self::addReservationSource($connection);
+            Option::set('restaurant.booking', 'schema_version', '8');
+            return;
+        }
+        if ($version === '6') {
+            self::addReservationSource($connection);
+            Option::set('restaurant.booking', 'schema_version', '8');
+            return;
+        }
         if ($version === '5') {
             self::addCrmFieldMap($connection);
-            Option::set('restaurant.booking', 'schema_version', '6');
+            self::addReservationSource($connection);
+            Option::set('restaurant.booking', 'schema_version', '8');
             return;
         }
         if (!$connection->isTableExists('booking_hall') || !$connection->isTableExists('booking_table')) {
@@ -67,7 +78,16 @@ class SchemaMigrator
         self::ensureAgent();
         Option::set('restaurant.booking', 'schema_version', '5');
         self::addCrmFieldMap($connection);
-        Option::set('restaurant.booking', 'schema_version', '6');
+        self::addReservationSource($connection);
+        Option::set('restaurant.booking', 'schema_version', '8');
+    }
+
+    private static function addReservationSource($connection): void
+    {
+        $fields = array_change_key_case($connection->getTableFields('booking_reservation'), CASE_UPPER);
+        if (!isset($fields['SOURCE'])) {
+            $connection->queryExecute("ALTER TABLE booking_reservation ADD SOURCE varchar(20) NOT NULL DEFAULT 'public'");
+        }
     }
 
     private static function addCrmFieldMap($connection): void

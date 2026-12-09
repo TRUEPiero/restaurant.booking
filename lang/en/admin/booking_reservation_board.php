@@ -69,3 +69,9 @@ $MESS['RB_TABS_LABEL'] = 'Bookings';
 $MESS['RB_TAB_LIST'] = 'List';
 
 $MESS['RB_TAB_STATISTICS'] = 'Statistics';
+$MESS['RB_SOURCE'] = 'Source';
+$MESS['RB_SOURCE_PUBLIC'] = 'Website';
+$MESS['RB_SOURCE_PHONE'] = 'Phone';
+$MESS['RB_SOURCE_WALK_IN'] = 'Walk-in';
+$MESS['RB_NO_CONTACT'] = 'No name';
+$MESS['RB_NO_PHONE'] = 'No phone';

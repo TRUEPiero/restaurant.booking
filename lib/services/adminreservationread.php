@@ -158,7 +158,7 @@ class AdminReservationReadService
     private static function selectFields(): array
     {
         return [
-            'ID', 'USER_ID', 'HALL_ID', 'CONTACT_NAME', 'CONTACT_PHONE', 'GUEST_COUNT',
+            'ID', 'USER_ID', 'HALL_ID', 'CONTACT_NAME', 'CONTACT_PHONE', 'SOURCE', 'GUEST_COUNT',
             'START_AT', 'END_AT', 'STATUS', 'COMMENT_TEXT', 'CREATED_AT',
             'HALL_NAME' => 'HALL.NAME', 'USER_LOGIN' => 'USER.LOGIN',
             'USER_NAME' => 'USER.NAME', 'USER_LAST_NAME' => 'USER.LAST_NAME',
@@ -173,6 +173,7 @@ class AdminReservationReadService
             'userName' => trim((string)$row['USER_NAME'] . ' ' . (string)$row['USER_LAST_NAME']) ?: (string)$row['USER_LOGIN'],
             'hallId' => (int)$row['HALL_ID'], 'hallName' => (string)$row['HALL_NAME'],
             'name' => (string)$row['CONTACT_NAME'], 'phone' => (string)$row['CONTACT_PHONE'],
+            'source' => (string)($row['SOURCE'] ?: ReservationRepositoryTable::SOURCE_PUBLIC),
             'guests' => (int)$row['GUEST_COUNT'], 'status' => $status,
             'start' => $row['START_AT']->format('Y-m-d H:i'),
             'end' => $row['END_AT']->format('Y-m-d H:i'),
@@ -370,6 +371,44 @@ class AdminReservationReadService
         }
         unset($hall);
         return ['halls' => array_values($byHall), 'withoutHall' => $withoutHall, 'at' => $value];
+    }
+
+    public static function manualAvailableTables($hallId, string $startValue, $duration, string $source): array
+    {
+        $hallId = self::positiveId($hallId);
+        $hall = HallRepositoryTable::getList([
+            'select' => ['ID'], 'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'], 'limit' => 1,
+        ])->fetch();
+        if (!$hall) {
+            throw new \InvalidArgumentException('Зал недоступен.');
+        }
+        if ($source === ReservationRepositoryTable::SOURCE_WALK_IN) {
+            $now = new \DateTimeImmutable();
+            $start = $now->setTime((int)$now->format('H'), (int)$now->format('i'));
+        } elseif ($source === ReservationRepositoryTable::SOURCE_PHONE) {
+            $start = ReservationService::parseStart($startValue);
+        } else {
+            throw new \InvalidArgumentException('Выберите тип ручной брони.');
+        }
+        $busy = ReservationService::busyTableIds($hallId, $start, $duration);
+        $end = $start->modify('+' . (int)$duration . ' minutes');
+        if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
+            throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+        }
+        $rows = TableRepositoryTable::getList([
+            'select' => ['ID', 'NAME', 'CAPACITY'],
+            'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
+            'order' => ['NAME' => 'ASC'],
+        ])->fetchAll();
+        $closed = AvailabilityService::closures(array_column($rows, 'ID'), $start, $end);
+        $available = [];
+        foreach ($rows as $row) {
+            $id = (int)$row['ID'];
+            if (!in_array($id, $busy, true) && !isset($closed[$id])) {
+                $available[] = ['id' => $id, 'name' => (string)$row['NAME'], 'capacity' => (int)$row['CAPACITY']];
+            }
+        }
+        return $available;
     }
 
     public static function availableTables($reservationId, $hallId, bool $allowMove = false, ?array $interval = null): array

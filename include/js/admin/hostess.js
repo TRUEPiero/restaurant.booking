@@ -1,29 +1,45 @@
 (function () {
     'use strict';
 
-    document.addEventListener('DOMContentLoaded', function () {
+    function mount() {
         const source = document.getElementById('booking-hostess-config');
-        if (!source) return;
+        const root = document.getElementById('booking-hostess');
+        if (!source || !root || root.__vue__ || typeof Vue === 'undefined') return;
 
         const config = JSON.parse(source.textContent);
+        const timeOptions = Array.from({length: 144}, (_, index) => {
+            const hours = String(Math.floor(index / 6)).padStart(2, '0');
+            const minutes = String(index % 6 * 10).padStart(2, '0');
+            return hours + ':' + minutes;
+        });
         let stage = null;
+        let tableBoxes = new Map();
+        let tableNodes = new Map();
+        let focusLayer = null;
+        let focusShade = null;
+        let focusedTableId = 0;
         let mapBounds = null;
+        let roomBounds = null;
         let fitScale = 1;
+        let renderFloor = null;
         let activePan = null;
         let resizeObserver = null;
         let loadVersion = 0;
         let selectionVersion = 0;
+        let createVersion = 0;
 
         new Vue({
             el: '#booking-hostess',
             data: {
                 date: config.now.slice(0, 10),
-                time: config.now.slice(11),
+                time: config.now.slice(11, 16),
                 hallId: 0,
                 halls: [],
                 items: [],
                 tables: [],
+                mapView: 'map',
                 selectedMapTable: null,
+                tablePopupStyle: {left: '12px', top: '12px'},
                 statuses: config.statuses,
                 actions: config.actions,
                 hasMap: false,
@@ -39,8 +55,28 @@
                 placesReady: false,
                 choices: [],
                 selectedTables: [],
+                createForm: null,
+                createDate: '',
+                createTime: '',
+                timeOptions,
+                createRequiresTable: false,
+                createRequestedTableId: 0,
+                createChoices: [],
+                createLoading: false,
+                createReady: false,
+                createError: '',
+                createdReservation: null,
             },
             computed: {
+                isCreateTimeValid() {
+                    return !this.createForm || this.createForm.source !== 'phone'
+                        || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(this.createTime);
+                },
+                requestedTableUnavailable() {
+                    return this.createReady && this.createForm
+                        && this.createForm.source === 'walk_in' && this.createRequestedTableId > 0
+                        && !this.createChoices.some(table => table.id === this.createRequestedTableId);
+                },
                 tableVisits() {
                     if (!this.selectedMapTable) return [];
                     const id = this.selectedMapTable.id;
@@ -57,6 +93,259 @@
                 t(key) { return config.messages[key] || key; },
                 tableNames(item) { return item.tables.map(table => table.name).join(', '); },
                 visitActions(item) { return item.transitions.filter(status => this.actions[status]); },
+                sourceName(item) { return this.t('SOURCE_' + (item.source || 'public').toUpperCase()); },
+                guestName(item) { return item.name || this.t('NO_CONTACT'); },
+                setMapView(view) {
+                    if (this.mapView === view) return;
+                    this.mapView = view;
+                    if (view === 'list') {
+                        this.closeTable();
+                    } else {
+                        this.$nextTick(() => {
+                            this.fitMap();
+                            if (renderFloor) renderFloor();
+                        });
+                    }
+                },
+                openTableFromList(table) {
+                    this.mapView = 'map';
+                    this.$nextTick(() => {
+                        this.fitMap();
+                        if (renderFloor) renderFloor();
+                        this.selectMapTable(table);
+                    });
+                },
+                selectMapTable(table) {
+                    if (this.createForm && table) {
+                        if (this.createForm.hallId !== this.hallId) {
+                            this.createForm.hallId = this.hallId;
+                            this.createForm.tableIds = [table.id];
+                            this.loadCreateTables();
+                            this.refreshMapSelection();
+                            return;
+                        }
+                        const available = this.createChoices.some(choice => choice.id === table.id);
+                        if (available) {
+                            const index = this.createForm.tableIds.indexOf(table.id);
+                            if (index >= 0) this.createForm.tableIds.splice(index, 1);
+                            else this.createForm.tableIds.push(table.id);
+                            this.changeCreateTables();
+                            this.refreshMapSelection();
+                        } else {
+                            this.createError = this.t('SELECT_AVAILABLE_TABLE');
+                        }
+                        return;
+                    }
+                    this.selectedMapTable = table;
+                    this.refreshMapSelection();
+                    this.$nextTick(() => this.updateTableFocus());
+                },
+                closeTable() {
+                    this.selectedMapTable = null;
+                    this.refreshMapSelection();
+                },
+                refreshMapSelection() {
+                    if (!stage) return;
+                    this.updateTableFocus();
+                },
+                updateTableFocus() {
+                    this.updateFocusLayer();
+                    const table = this.selectedMapTable;
+                    const box = table && tableBoxes.get(table.id);
+                    const frame = this.$refs.map;
+                    if (!stage || !box || !frame) {
+                        return;
+                    }
+
+                    const scale = stage.scaleX();
+                    const focus = {
+                        x: stage.x() + box.x * scale,
+                        y: stage.y() + box.y * scale,
+                        width: box.width * scale,
+                        height: box.height * scale,
+                    };
+                    const detail = this.$refs.tableDetail;
+                    const popupWidth = detail ? detail.offsetWidth : Math.min(340, frame.clientWidth - 24);
+                    const popupHeight = detail ? detail.offsetHeight : 260;
+                    const gap = 12;
+                    let left = focus.x + focus.width + gap;
+                    if (left + popupWidth > frame.clientWidth - gap) {
+                        left = focus.x - popupWidth - gap;
+                    }
+                    if (left < gap) {
+                        left = Math.max(gap, Math.min(focus.x, frame.clientWidth - popupWidth - gap));
+                    }
+                    const top = Math.max(gap, Math.min(
+                        focus.y + focus.height / 2 - popupHeight / 2,
+                        frame.clientHeight - popupHeight - gap
+                    ));
+                    this.tablePopupStyle = {left: left + 'px', top: top + 'px'};
+                },
+                updateFocusLayer() {
+                    if (!stage || !focusLayer) return;
+                    const tableId = this.selectedMapTable ? this.selectedMapTable.id : 0;
+                    if (tableId !== focusedTableId) {
+                        focusLayer.destroyChildren();
+                        focusShade = null;
+                        focusedTableId = tableId;
+                        const tableNode = tableNodes.get(tableId);
+                        if (tableNode) {
+                            focusShade = new Konva.Rect({fill: 'rgba(13,30,38,0.48)'});
+                            focusLayer.add(focusShade);
+                            const highlightedTable = Konva.Node.create(tableNode.toObject());
+                            highlightedTable.listening(false);
+                            highlightedTable.draggable(false);
+                            focusLayer.add(highlightedTable);
+                        }
+                    }
+                    if (focusShade) {
+                        const scale = stage.scaleX();
+                        focusShade.setAttrs({
+                            x: -stage.x() / scale, y: -stage.y() / scale,
+                            width: stage.width() / scale, height: stage.height() / scale,
+                        });
+                    }
+                    focusLayer.batchDraw();
+                },
+                openCreate(source, table = null) {
+                    if (table && table.state !== 'free') return;
+                    const localStart = this.date + 'T' + this.time;
+                    this.createForm = {
+                        source, hallId: table ? this.hallId : 0,
+                        tableIds: table ? [table.id] : [], start: localStart,
+                        duration: 120, guests: 2, name: '', phone: '', comment: '',
+                    };
+                    this.createDate = localStart.slice(0, 10);
+                    this.createTime = localStart.slice(11, 16);
+                    this.createRequiresTable = !!table;
+                    this.createRequestedTableId = table ? table.id : 0;
+                    this.selectedMapTable = null;
+                    this.createError = '';
+                    this.createdReservation = null;
+                    this.loadCreateTables();
+                    this.refreshMapSelection();
+                    this.$nextTick(() => {
+                        const input = this.$el.querySelector('.rb-hostess-create input');
+                        if (input) input.focus();
+                    });
+                },
+                closeCreate() {
+                    createVersion++;
+                    this.createForm = null;
+                    this.createRequiresTable = false;
+                    this.createRequestedTableId = 0;
+                    this.createChoices = [];
+                    this.createError = '';
+                    this.refreshMapSelection();
+                },
+                handleEscape(event) {
+                    if (event.key === 'Escape' && this.createForm) {
+                        this.closeCreate();
+                    } else if (event.key === 'Escape' && this.selectedMapTable) {
+                        this.closeTable();
+                    }
+                },
+                changeCreateTables() {
+                    if (this.createForm.tableIds.length) this.createError = '';
+                    if (this.createRequestedTableId
+                        && !this.createForm.tableIds.includes(this.createRequestedTableId)) {
+                        this.createRequestedTableId = 0;
+                    }
+                    this.refreshMapSelection();
+                    if (this.createForm.source === 'phone' && !this.createForm.tableIds.length) {
+                        this.createForm.duration = 120;
+                        this.loadCreateTables();
+                    }
+                },
+                changeCreateStart() {
+                    if (!this.createForm) return;
+                    if (!this.isCreateTimeValid) {
+                        createVersion++;
+                        this.createChoices = [];
+                        this.createReady = false;
+                        this.createLoading = false;
+                        this.createError = this.t('INVALID_VISIT_TIME');
+                        return;
+                    }
+                    this.createForm.start = this.createDate + 'T' + this.createTime;
+                    this.loadCreateTables();
+                },
+                async loadCreateTables() {
+                    const version = ++createVersion;
+                    const form = this.createForm;
+                    this.createChoices = [];
+                    this.createReady = false;
+                    this.createError = '';
+                    if (!form || !form.hallId) {
+                        if (form) {
+                            form.tableIds = [];
+                            form.duration = 120;
+                        }
+                        this.createLoading = false;
+                        this.createReady = true;
+                        return;
+                    }
+                    this.createLoading = true;
+                    try {
+                        const tables = await this.request('manual_available', {
+                            hallId: form.hallId, source: form.source,
+                            start: form.start, duration: form.duration,
+                        });
+                        if (this.createForm !== form || version !== createVersion) return;
+                        this.createChoices = tables;
+                        const available = new Set(tables.map(table => table.id));
+                        form.tableIds = form.tableIds.filter(id => available.has(id));
+                        if (this.createRequestedTableId && available.has(this.createRequestedTableId)
+                            && !form.tableIds.includes(this.createRequestedTableId)) {
+                            form.tableIds.push(this.createRequestedTableId);
+                        }
+                        this.refreshMapSelection();
+                        if (form.source === 'phone' && !form.tableIds.length && form.duration !== 120) {
+                            form.duration = 120;
+                            this.loadCreateTables();
+                            return;
+                        }
+                        this.createReady = true;
+                    } catch (error) {
+                        if (this.createForm === form && version === createVersion) this.createError = error.message;
+                    } finally {
+                        if (this.createForm === form && version === createVersion) this.createLoading = false;
+                    }
+                },
+                async submitCreate() {
+                    const form = this.createForm;
+                    if (!form || this.saving || this.createLoading || !this.createReady) return;
+                    if (!this.isCreateTimeValid) {
+                        this.createError = this.t('INVALID_VISIT_TIME');
+                        return;
+                    }
+                    if (form.source === 'walk_in' && !form.tableIds.length) {
+                        this.createError = this.t('SELECT_TABLE');
+                        return;
+                    }
+                    if (this.createRequiresTable && !form.tableIds.length) {
+                        this.createError = this.t('SELECT_AVAILABLE_TABLE');
+                        return;
+                    }
+                    this.saving = true;
+                    this.createError = '';
+                    try {
+                        const values = Object.assign({}, form, {tableIds: form.tableIds.slice()});
+                        const reservation = await this.request('manual_create', values, true);
+                        this.hallId = reservation.hallId || this.hallId;
+                        this.date = reservation.start.slice(0, 10);
+                        this.time = reservation.start.slice(11, 16);
+                        this.closeCreate();
+                        await this.load();
+                        this.createdReservation = reservation;
+                    } catch (error) {
+                        this.createError = error.message;
+                        await this.loadCreateTables();
+                        this.createError = error.message;
+                    } finally {
+                        this.saving = false;
+                    }
+                },
                 detailUrl(id) {
                     const url = new URL('booking_reservation_board.php', location.href);
                     url.searchParams.set('booking', id);
@@ -92,10 +381,10 @@
                     this.clearSelection();
                     this.error = '';
                     this.notice = '';
-                    this.items = [];
-                    this.tables = [];
-                    this.clearMap();
                     if (!this.date || !this.time) {
+                        this.items = [];
+                        this.tables = [];
+                        this.clearMap();
                         this.loading = false;
                         return;
                     }
@@ -106,13 +395,24 @@
                         if (this.hallId) params.hallId = this.hallId;
                         const data = await this.request('hostess', params);
                         if (version !== loadVersion) return;
+                        this.clearMap();
                         this.hallId = data.hallId;
                         this.halls = data.halls;
                         this.items = data.items;
                         this.tables = data.tables;
                         this.showMap(data.map, data.backgroundUrl);
+                        await this.$nextTick();
+                        if (this.hasMap) {
+                            this.fitMap();
+                            if (renderFloor) renderFloor();
+                        }
                     } catch (error) {
-                        if (version === loadVersion) this.error = error.message;
+                        if (version === loadVersion) {
+                            this.error = error.message;
+                            this.items = [];
+                            this.tables = [];
+                            this.clearMap();
+                        }
                     } finally {
                         if (version === loadVersion) this.loading = false;
                     }
@@ -122,9 +422,16 @@
                     this.selectedMapTable = null;
                     if (resizeObserver) resizeObserver.disconnect();
                     if (stage) stage.destroy();
+                    tableBoxes = new Map();
+                    tableNodes = new Map();
+                    focusLayer = null;
+                    focusShade = null;
+                    focusedTableId = 0;
                     resizeObserver = null;
                     stage = null;
                     mapBounds = null;
+                    roomBounds = null;
+                    renderFloor = null;
                     activePan = null;
                 },
                 showMap(map, backgroundUrl) {
@@ -139,6 +446,10 @@
                         stage.listening(true);
                         stage.getChildren().forEach(layer => layer.listening(false));
                         const content = stage.getClientRect({skipTransform: true});
+                        const room = stage.getChildren()
+                            .flatMap(layer => Array.from(layer.getChildren()))
+                            .find(node => node.getAttr('objectType') === 'room');
+                        roomBounds = room ? room.getClientRect({relativeTo: stage}) : null;
                         const left = Math.min(0, content.x - 20);
                         const top = Math.min(0, content.y - 20);
                         const right = Math.max(width, content.x + content.width + 20);
@@ -148,7 +459,7 @@
                         const floor = new Konva.Layer({listening: false});
                         stage.add(floor);
                         floor.moveToBottom();
-                        const renderFloor = () => {
+                        renderFloor = () => {
                             const viewportWidth = stage.width() / fitScale;
                             const viewportHeight = stage.height() / fitScale;
                             BookingMapBackground.render(floor, background, {
@@ -160,14 +471,15 @@
                         const tablesById = new Map(this.tables.map(table => [table.id, table]));
                         const tablesByCode = new Map(this.tables.filter(table => table.code).map(table => [table.code, table]));
                         const objects = stage.getChildren().flatMap(layer => Array.from(layer.getChildren()));
-                        const colors = {free: '#237650', busy: '#a43e2d', closed: '#445363'};
-                        const fills = {free: 'rgba(0,0,0,0.001)', busy: 'rgba(191,58,44,0.58)', closed: 'rgba(68,83,99,0.65)'};
                         objects.forEach(node => {
                             const table = tablesById.get(Number(node.getAttr('tableId')))
                                 || tablesByCode.get(node.getAttr('uuid'));
                             if (!table) return;
+                            const surface = node.getClassName() === 'Group'
+                                ? node.findOne('.table-surface') : node;
+                            if (surface && table.state === 'busy') surface.fill('#c9796d');
+                            if (surface && table.state === 'closed') surface.fill('#7c8991');
                             const box = node.getClientRect({relativeTo: stage});
-                            const color = colors[table.state];
                             const circle = node.getClassName() === 'Circle' || node.getClassName() === 'Ellipse';
                             const outline = circle
                                 ? new Konva.Ellipse({
@@ -175,23 +487,29 @@
                                     radiusX: box.width / 2, radiusY: box.height / 2,
                                 })
                                 : new Konva.Rect({x: box.x, y: box.y, width: box.width, height: box.height, cornerRadius: 4});
-                            outline.setAttrs({fill: fills[table.state], stroke: color, strokeWidth: 3, workspaceTableId: table.id});
+                            outline.setAttrs({fill: 'rgba(0,0,0,0.001)', strokeWidth: 0,
+                                workspaceTableId: table.id});
                             labels.add(outline);
+                            tableBoxes.set(table.id, box);
+                            tableNodes.set(table.id, node);
                         });
                         stage.add(labels);
+                        focusLayer = new Konva.Layer({listening: false});
+                        stage.add(focusLayer);
+                        this.refreshMapSelection();
                         this.hasMap = true;
                         const fit = () => {
                             if (!stage || !this.$refs.map.clientWidth) return;
                             this.fitMap();
                             renderFloor();
                         };
-                        this.$nextTick(fit);
                         if (window.ResizeObserver) {
                             resizeObserver = new ResizeObserver(fit);
                             resizeObserver.observe(this.$refs.map);
                         }
                     } catch (error) {
                         this.clearMap();
+                        this.error = this.t('ERROR');
                     }
                 },
                 fitMap() {
@@ -200,13 +518,20 @@
                     const height = this.$refs.map.clientHeight;
                     if (!width || !height) return;
                     fitScale = Math.min(width / mapBounds.width, height / mapBounds.height);
+                    const centerX = roomBounds
+                        ? roomBounds.x + roomBounds.width / 2
+                        : mapBounds.left + mapBounds.width / 2;
+                    const centerY = roomBounds
+                        ? roomBounds.y + roomBounds.height / 2
+                        : mapBounds.top + mapBounds.height / 2;
                     stage.size({width, height});
                     stage.scale({x: fitScale, y: fitScale});
                     stage.position({
-                        x: (width - mapBounds.width * fitScale) / 2 - mapBounds.left * fitScale,
-                        y: (height - mapBounds.height * fitScale) / 2 - mapBounds.top * fitScale,
+                        x: width / 2 - centerX * fitScale,
+                        y: height / 2 - centerY * fitScale,
                     });
                     stage.batchDraw();
+                    this.updateTableFocus();
                 },
                 zoomMap(factor, point) {
                     if (!stage) return;
@@ -223,6 +548,7 @@
                     });
                     stage.scale({x: next, y: next});
                     stage.batchDraw();
+                    this.updateTableFocus();
                 },
                 zoomWheel(event) {
                     const bounds = this.$refs.map.getBoundingClientRect();
@@ -246,6 +572,7 @@
                     if (activePan.moved && stage.scaleX() > fitScale) {
                         stage.position({x: activePan.viewX + dx, y: activePan.viewY + dy});
                         stage.batchDraw();
+                        this.updateTableFocus();
                     }
                 },
                 stopPan(event) {
@@ -257,7 +584,9 @@
                     let node = stage.getIntersection({x: event.clientX - bounds.left, y: event.clientY - bounds.top});
                     while (node && !node.getAttr('workspaceTableId')) node = node.getParent();
                     if (node) {
-                        this.selectedMapTable = this.tables.find(table => table.id === node.getAttr('workspaceTableId')) || null;
+                        this.selectMapTable(this.tables.find(table => table.id === node.getAttr('workspaceTableId')) || null);
+                    } else if (this.selectedMapTable) {
+                        this.closeTable();
                     }
                 },
                 clearSelection() {
@@ -338,8 +667,20 @@
                     }
                 },
             },
-            mounted() { this.load(); },
-            beforeDestroy() { this.clearMap(); },
+            mounted() {
+                window.addEventListener('keydown', this.handleEscape);
+                this.load();
+            },
+            beforeDestroy() {
+                window.removeEventListener('keydown', this.handleEscape);
+                this.clearMap();
+            },
         });
-    });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', mount, {once: true});
+    } else {
+        mount();
+    }
 })();

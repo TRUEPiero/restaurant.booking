@@ -203,7 +203,8 @@ class CrmSyncService
             'TITLE' => 'Бронь #' . $reservation['ID'],
             'ASSIGNED_BY_ID' => (int)$task['RESPONSIBLE_ID'],
         ] + $origin;
-        if ($task['MODE'] === CrmSettings::MODE_CONTACT_DEAL) {
+        if ($task['MODE'] === CrmSettings::MODE_CONTACT_DEAL
+            && trim((string)$reservation['CONTACT_PHONE']) !== '') {
             $contactId = (int)$task['CONTACT_ID'];
             if ($contactId <= 0) {
                 $contactId = self::contact($client, $reservation);
@@ -213,11 +214,15 @@ class CrmSyncService
         }
         if ($task['MODE'] === CrmSettings::MODE_LEAD) {
             $fields = $common + [
-                'NAME' => (string)$reservation['CONTACT_NAME'],
-                'PHONE' => [['VALUE' => (string)$reservation['CONTACT_PHONE'], 'VALUE_TYPE' => 'WORK']],
                 'STATUS_ID' => (string)$task['STAGE_ID'],
                 'COMMENTS' => self::dealComment($reservation),
             ];
+            if (trim((string)$reservation['CONTACT_NAME']) !== '') {
+                $fields['NAME'] = (string)$reservation['CONTACT_NAME'];
+            }
+            if (trim((string)$reservation['CONTACT_PHONE']) !== '') {
+                $fields['PHONE'] = [['VALUE' => (string)$reservation['CONTACT_PHONE'], 'VALUE_TYPE' => 'WORK']];
+            }
             $fields += self::mappedFields($reservation, $task);
             self::createEntity($task, $client, 'lead', $fields);
             return;
@@ -237,9 +242,16 @@ class CrmSyncService
     private static function dealComment(array $reservation): string
     {
         $lines = [
-            'Гость: ' . $reservation['CONTACT_NAME'],
-            'Телефон: ' . $reservation['CONTACT_PHONE'],
+            'Визит: ' . $reservation['START_AT']->format('d.m.Y H:i')
+                . ' — ' . $reservation['END_AT']->format('d.m.Y H:i'),
+            'Гостей: ' . (int)$reservation['GUEST_COUNT'],
         ];
+        if (trim((string)$reservation['CONTACT_NAME']) !== '') {
+            $lines[] = 'Гость: ' . $reservation['CONTACT_NAME'];
+        }
+        if (trim((string)$reservation['CONTACT_PHONE']) !== '') {
+            $lines[] = 'Телефон: ' . $reservation['CONTACT_PHONE'];
+        }
         if (trim((string)$reservation['COMMENT_TEXT']) !== '') {
             $lines[] = 'Комментарий: ' . $reservation['COMMENT_TEXT'];
         }
@@ -306,10 +318,11 @@ class CrmSyncService
         if ($ids) {
             return (int)$ids[0];
         }
-        $result = $client->call('crm.contact.add', ['fields' => [
-            'NAME' => (string)$reservation['CONTACT_NAME'],
-            'PHONE' => [['VALUE' => (string)$reservation['CONTACT_PHONE'], 'VALUE_TYPE' => 'WORK']],
-        ]])['result'];
+        $fields = ['PHONE' => [['VALUE' => (string)$reservation['CONTACT_PHONE'], 'VALUE_TYPE' => 'WORK']]];
+        if (trim((string)$reservation['CONTACT_NAME']) !== '') {
+            $fields['NAME'] = (string)$reservation['CONTACT_NAME'];
+        }
+        $result = $client->call('crm.contact.add', ['fields' => $fields])['result'];
         if ((int)$result <= 0) {
             throw new \RuntimeException('CRM_CONTACT_ERROR');
         }

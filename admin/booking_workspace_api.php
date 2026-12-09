@@ -19,12 +19,25 @@ try {
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->get('action');
     $method = $request->getRequestMethod();
-    if (in_array($action, ['assign', 'move', 'status', 'crm_retry'], true)) {
+    if (in_array($action, ['assign', 'move', 'status', 'crm_retry', 'manual_create'], true)) {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
             http_response_code(403);
             throw new \RuntimeException('Сессия истекла или действие недоступно.');
         }
-        if ($action === 'crm_retry') {
+        if ($action === 'manual_create') {
+            $reservationId = ReservationService::createManual(
+                (string)$request->getPost('source'),
+                $request->getPost('hallId'),
+                $request->getPost('tableIds') ?? [],
+                $request->getPost('start'),
+                $request->getPost('duration'),
+                $request->getPost('name'),
+                $request->getPost('phone'),
+                $request->getPost('guests'),
+                $request->getPost('comment')
+            );
+            $data = ReadService::detail($reservationId);
+        } elseif ($action === 'crm_retry') {
             CrmSyncService::retry((int)$request->getPost('id'));
         } elseif ($action === 'assign' || $action === 'move') {
             $interval = $action === 'move'
@@ -40,7 +53,9 @@ try {
         } else {
             ReservationService::changeStatus((int)$request->getPost('id'), (int)$request->getPost('status'));
         }
-        $data = ReadService::detail($request->getPost('id'));
+        if ($action !== 'manual_create') {
+            $data = ReadService::detail($request->getPost('id'));
+        }
     } else {
         if ($method !== 'GET') {
             http_response_code(405);
@@ -65,6 +80,12 @@ try {
             case 'hostess_available':
                 $interval = ReservationService::parseVisitInterval($request->getQuery('start'), $request->getQuery('end'));
                 $data = ReadService::availableTables($request->getQuery('id'), $request->getQuery('hallId'), true, $interval);
+                break;
+            case 'manual_available':
+                $data = ReadService::manualAvailableTables(
+                    $request->getQuery('hallId'), (string)$request->getQuery('start'),
+                    $request->getQuery('duration'), (string)$request->getQuery('source')
+                );
                 break;
             case 'dashboard':
                 $data = ReadService::dashboard($request->getQuery('days'));

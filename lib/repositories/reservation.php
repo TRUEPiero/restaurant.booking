@@ -12,6 +12,9 @@ class ReservationRepositoryTable extends Entity\DataManager
     const STATUS_SUCCESS = 4;
     const STATUS_FAILED = 5;
     const STATUS_ARRIVED = 6;
+    const SOURCE_PUBLIC = 'public';
+    const SOURCE_PHONE = 'phone';
+    const SOURCE_WALK_IN = 'walk_in';
     const OCCUPYING_STATUSES = [self::STATUS_NEW, self::STATUS_APPROVED, self::STATUS_ARRIVED];
 
     public static function getTableName()
@@ -41,6 +44,7 @@ class ReservationRepositoryTable extends Entity\DataManager
             new Entity\IntegerField('HALL_ID'),
             new Entity\StringField('CONTACT_NAME'),
             new Entity\StringField('CONTACT_PHONE'),
+            new Entity\EnumField('SOURCE', ['values' => [self::SOURCE_PUBLIC, self::SOURCE_PHONE, self::SOURCE_WALK_IN], 'default_value' => self::SOURCE_PUBLIC]),
             new Entity\IntegerField('GUEST_COUNT'),
             new Entity\ReferenceField(
                 'HALL',

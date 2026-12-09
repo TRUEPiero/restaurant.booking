@@ -306,6 +306,85 @@ class ReservationService
             : self::DEFAULT_DURATION_MINUTES;
         $end = self::getEnd($start, $duration);
         [$name, $phone, $guestCount] = self::validateContact($name, $phone, $guestCount);
+        return self::save($userId, $hallId, $ids, $start, $end, $name, $phone, $guestCount,
+            $comment, ReservationRepositoryTable::SOURCE_PUBLIC, ReservationRepositoryTable::STATUS_NEW);
+    }
+
+    public static function createManual(
+        string $source,
+        $hallId,
+        $tableIds,
+        $startValue,
+        $durationMinutes,
+        $name,
+        $phone,
+        $guestCount,
+        $comment
+    ): int {
+        if (!in_array($source, [ReservationRepositoryTable::SOURCE_PHONE, ReservationRepositoryTable::SOURCE_WALK_IN], true)) {
+            throw new \InvalidArgumentException('Выберите тип ручной брони.');
+        }
+        $hallId = (int)$hallId;
+        $ids = self::normalizeTableIds($tableIds);
+        if ($hallId < 0 || ($ids && $hallId === 0)) {
+            throw new \InvalidArgumentException('Выберите зал для выбранных столиков.');
+        }
+        if ($source === ReservationRepositoryTable::SOURCE_WALK_IN && !$ids) {
+            throw new \InvalidArgumentException('Для посадки выберите хотя бы один стол.');
+        }
+
+        if ($source === ReservationRepositoryTable::SOURCE_WALK_IN) {
+            $now = new \DateTimeImmutable();
+            $start = $now->setTime((int)$now->format('H'), (int)$now->format('i'));
+        } else {
+            $start = self::parseStart($startValue);
+        }
+        $duration = $ids ? self::validateDuration($durationMinutes) : self::DEFAULT_DURATION_MINUTES;
+        $end = self::getEnd($start, $duration);
+        [$name, $phone, $guestCount] = self::validateManualContact($name, $phone, $guestCount);
+
+        return self::save(0, $hallId, $ids, $start, $end, $name, $phone, $guestCount, $comment,
+            $source, $source === ReservationRepositoryTable::SOURCE_WALK_IN
+                ? ReservationRepositoryTable::STATUS_ARRIVED : ReservationRepositoryTable::STATUS_NEW);
+    }
+
+    private static function validateManualContact($name, $phone, $guestCount): array
+    {
+        if (!is_string($name) || !is_string($phone)) {
+            throw new \InvalidArgumentException('Проверьте имя и телефон.');
+        }
+        $name = trim($name);
+        $phone = trim($phone);
+        if (strlen($name) > 255) {
+            throw new \InvalidArgumentException('Имя слишком длинное.');
+        }
+        if ($phone !== '') {
+            $digits = preg_replace('/\D+/', '', $phone);
+            if (strlen($phone) > 50 || !preg_match('/^\+?[0-9()\s-]+$/', $phone)
+                || strlen($digits) < 10 || strlen($digits) > 15) {
+                throw new \InvalidArgumentException('Укажите корректный номер телефона.');
+            }
+        }
+        if (!is_scalar($guestCount) || !ctype_digit((string)$guestCount)
+            || (int)$guestCount < 1 || (int)$guestCount > 1000) {
+            throw new \InvalidArgumentException('Укажите количество гостей.');
+        }
+        return [$name, $phone, (int)$guestCount];
+    }
+
+    private static function save(
+        int $userId,
+        int $hallId,
+        array $ids,
+        \DateTimeImmutable $start,
+        \DateTimeImmutable $end,
+        string $name,
+        string $phone,
+        int $guestCount,
+        $comment,
+        string $source,
+        int $status
+    ): int {
         if ($comment !== null && !is_string($comment)) {
             throw new \InvalidArgumentException('Некорректный комментарий.');
         }
@@ -327,10 +406,16 @@ class ReservationService
         try {
             $connection->startTransaction();
             try {
-                if ($start->getTimestamp() <= time()) {
+                if ($source !== ReservationRepositoryTable::SOURCE_WALK_IN && $start->getTimestamp() <= time()) {
                     throw new \InvalidArgumentException('Время брони должно быть в будущем.');
                 }
-                BookingSettings::validateInterval($start, $end);
+                if ($source !== ReservationRepositoryTable::SOURCE_PUBLIC) {
+                    if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
+                        throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+                    }
+                } else {
+                    BookingSettings::validateInterval($start, $end);
+                }
                 if ($hallId > 0) {
                     self::validateHall($hallId);
                 }
@@ -350,10 +435,11 @@ class ReservationService
                     'HALL_ID' => $hallId > 0 ? $hallId : null,
                     'CONTACT_NAME' => $name,
                     'CONTACT_PHONE' => $phone,
+                    'SOURCE' => $source,
                     'GUEST_COUNT' => $guestCount,
                     'START_AT' => self::toBitrixDateTime($start),
                     'END_AT' => self::toBitrixDateTime($end),
-                    'STATUS' => ReservationRepositoryTable::STATUS_NEW,
+                    'STATUS' => $status,
                     'COMMENT_TEXT' => $comment,
                     'CREATED_AT' => new BitrixDateTime(),
                 ]);
@@ -467,7 +553,9 @@ class ReservationService
                     (new \DateTimeImmutable())->setTimestamp($reservation['START_AT']->getTimestamp()),
                     (new \DateTimeImmutable())->setTimestamp($reservation['END_AT']->getTimestamp()),
                 ];
-                BookingSettings::validateInterval($start, $end);
+                if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
+                    throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+                }
                 if ($ids && array_intersect($ids, self::busyTableIdsForInterval($hallId, $start, $end, $reservationId))) {
                     throw new \DomainException('Выбранный столик уже занят на это время.');
                 }
