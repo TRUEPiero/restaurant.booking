@@ -46,8 +46,9 @@ foreach (['workspace', 'hostess'] as $style) {
     $cssPath = __DIR__ . '/../include/css/admin/' . $style . '.css';
     $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/' . $style . '.css?v=' . filemtime($cssPath));
 }
-foreach (['vue.min.js', 'konva.min.js', 'admin/map-background.js'] as $script) {
-    $APPLICATION->AddHeadScript('/local/js/restaurant.booking/' . $script);
+foreach (['vue.min.js', 'konva.min.js', 'admin/map-themes.js', 'admin/map-background.js'] as $script) {
+    $scriptPath = __DIR__ . '/../include/js/' . $script;
+    $APPLICATION->AddHeadScript('/local/js/restaurant.booking/' . $script . '?v=' . filemtime($scriptPath));
 }
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 ?>

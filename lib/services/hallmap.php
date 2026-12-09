@@ -11,7 +11,7 @@ class HallMap
     private const CLASSES = ['Stage', 'Layer', 'Group', 'Circle', 'Rect', 'Ellipse', 'Line', 'Text', 'Path'];
     private const TYPES = [
         'table', 'bar', 'stairs', 'partition', 'wall', 'column', 'room', 'door', 'window', 'exit',
-        'plant', 'chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool', 'label', 'hostess',
+        'plant', 'chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool', 'label', 'hostess', 'speaker',
     ];
     private const VARIANTS = [
         'circle', 'square', 'rectangle', 'oval', 'round-4', 'round-6', 'square-dressed',
@@ -24,8 +24,9 @@ class HallMap
         'strokeWidth', 'cornerRadius', 'opacity', 'visible', 'listening', 'draggable',
         'name', 'uuid', 'tableId', 'objectType', 'variant', 'capacity', 'active',
         'text', 'fontSize', 'fontFamily', 'fontStyle', 'align', 'verticalAlign',
-        'padding', 'lineCap', 'lineJoin', 'closed', 'dash', 'tension', 'background',
-        'roomVertices', 'cornerRadii',
+        'padding', 'letterSpacing', 'lineCap', 'lineJoin', 'closed', 'dash', 'tension', 'background',
+        'strokeEnabled',
+        'roomVertices', 'cornerRadii', 'themeId',
     ];
 
     public static function decode(string $json): array
@@ -106,7 +107,7 @@ class HallMap
             if (!in_array($name, self::ATTRS, true)) {
                 throw new \DomainException('Недопустимое свойство объекта карты: ' . $name);
             }
-            if (($name === 'background' && $depth !== 0)
+            if ((in_array($name, ['background', 'themeId'], true) && $depth !== 0)
                 || (in_array($name, ['tableId', 'objectType', 'uuid', 'capacity', 'active', 'variant'], true) && $depth !== 2)) {
                 throw new \DomainException('Свойство объекта расположено не в том слое.');
             }
@@ -114,9 +115,12 @@ class HallMap
                 && (!is_numeric($value) || abs((float)$value) > 10000 || (in_array($name, ['width', 'height', 'radius', 'radiusX', 'radiusY'], true) && (float)$value <= 0) || (in_array($name, ['scaleX', 'scaleY'], true) && (float)$value == 0))) {
                 throw new \DomainException('Некорректный размер или положение объекта.');
             }
-            if (in_array($name, ['strokeWidth', 'cornerRadius', 'fontSize', 'padding'], true)
+            if (in_array($name, ['strokeWidth', 'cornerRadius', 'fontSize', 'padding', 'letterSpacing'], true)
                 && (!is_numeric($value) || (float)$value < 0 || (float)$value > 200)) {
                 throw new \DomainException('Некорректный размер оформления объекта.');
+            }
+            if ($name === 'strokeEnabled' && !is_bool($value)) {
+                throw new \DomainException('Некорректное свойство контура объекта.');
             }
             if ($name === 'opacity' && (!is_numeric($value) || (float)$value < 0 || (float)$value > 1)) {
                 throw new \DomainException('Некорректная прозрачность объекта.');
@@ -141,6 +145,9 @@ class HallMap
             }
             if ($name === 'background') {
                 self::validateBackground($value);
+            }
+            if ($name === 'themeId' && !in_array($value, ['quiet-olive', 'warm-amber'], true)) {
+                throw new \DomainException('Неизвестная тема карты.');
             }
             if (in_array($name, ['points', 'dash', 'roomVertices'], true)
                 && (!is_array($value)
@@ -184,13 +191,17 @@ class HallMap
     private static function validateBackground($background): void
     {
         if (!is_array($background)
-            || !in_array($background['kind'] ?? '', ['color', 'grid', 'tiles', 'image'], true)
+            || !in_array($background['kind'] ?? '', ['color', 'grid', 'tiles', 'image', 'theme'], true)
             || !preg_match('/^#[0-9a-fA-F]{6}$/', (string)($background['color'] ?? ''))
             || !is_numeric($background['imageId'] ?? 0)
             || (int)$background['imageId'] < 0) {
             throw new \DomainException('Некорректный фон карты.');
         }
-        if (array_diff(array_keys($background), ['kind', 'color', 'imageId'])) {
+        if (array_diff(array_keys($background), ['kind', 'color', 'imageId', 'presetId'])
+            || (($background['kind'] ?? '') === 'theme'
+                && !in_array($background['presetId'] ?? '', ['olive-mist', 'warm-sand', 'light-slate'], true))
+            || (isset($background['presetId'])
+                && !in_array($background['presetId'], ['olive-mist', 'warm-sand', 'light-slate'], true))) {
             throw new \DomainException('Некорректные свойства фона.');
         }
     }

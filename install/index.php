@@ -179,6 +179,28 @@ class restaurant_booking extends CModule
         return true;
 	}
 
+    private function installStarterHall(): void
+    {
+        $existing = \Restaurant\Booking\Repo\HallRepositoryTable::getList([
+            'select' => ['ID'],
+            'filter' => ['=CODE' => 'sample-main-hall'],
+            'limit' => 1,
+        ])->fetch();
+        if ($existing) {
+            return;
+        }
+
+        $map = file_get_contents(__DIR__ . '/seed/starter-hall.json');
+        if ($map === false) {
+            throw new \RuntimeException('Не удалось прочитать стартовую карту зала.');
+        }
+        \Restaurant\Booking\HallService::save(0, [
+            'CODE' => 'sample-main-hall',
+            'NAME' => 'Основной зал',
+            'ACTIVE' => 'Y',
+        ], $map);
+    }
+
 	function UnInstallFiles()
 	{
 
@@ -207,6 +229,7 @@ class restaurant_booking extends CModule
 		        RegisterModule($this->MODULE_ID);
 				$this->InstallEvents();
 				$this->InstallFiles();
+				$this->installStarterHall();
 			}
 			$GLOBALS["errors"] = $this->errors;			
 		}

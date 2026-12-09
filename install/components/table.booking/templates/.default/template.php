@@ -4,7 +4,14 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 }
 \CJSCore::RegisterExt('restaurant_booking_vue', ['js' => '/local/js/restaurant.booking/vue.min.js']);
 \CJSCore::RegisterExt('restaurant_booking_konva', ['js' => '/local/js/restaurant.booking/konva.min.js']);
-\CJSCore::Init(['restaurant_booking_vue', 'restaurant_booking_konva']);
+\CJSCore::RegisterExt('restaurant_booking_map_background', [
+    'js' => [
+        '/local/js/restaurant.booking/admin/map-themes.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-themes.js'),
+        '/local/js/restaurant.booking/admin/map-background.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-background.js'),
+    ],
+    'rel' => ['restaurant_booking_konva'],
+]);
+\CJSCore::Init(['restaurant_booking_vue', 'restaurant_booking_map_background']);
 
 $messageKeys = [
     'TITLE', 'INTRO', 'CONTACTS', 'NAME', 'PHONE', 'GUESTS', 'DATE', 'TIME', 'SELECT_DATE',

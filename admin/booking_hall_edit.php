@@ -16,8 +16,9 @@ require_once $_SERVER['DOCUMENT_ROOT']
 \CJSCore::RegisterExt('restaurant_booking_elements', [
     'js' => [
         '/local/js/restaurant.booking/admin/elements/BaseElements.js',
+        '/local/js/restaurant.booking/admin/map-themes.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-themes.js'),
         '/local/js/restaurant.booking/admin/elements/Table.js',
-        '/local/js/restaurant.booking/admin/elements/ElementFactory.js',
+        '/local/js/restaurant.booking/admin/elements/ElementFactory.js?v=' . filemtime(__DIR__ . '/../include/js/admin/elements/ElementFactory.js'),
     ],
     'rel' => [
         'restaurant_booking_konva',
@@ -26,7 +27,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 
 \CJSCore::RegisterExt('restaurant_booking_editor', [
     'js' => [
-        '/local/js/restaurant.booking/admin/map-background.js',
+        '/local/js/restaurant.booking/admin/map-background.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-background.js'),
         '/local/js/restaurant.booking/admin/map-editor.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-editor.js'),
     ],
     'css' => '/local/css/restaurant.booking/admin/map-editor.css',
@@ -381,6 +382,12 @@ if ($message) {
                     </button>
                     <div v-show="!settingsCollapsed" id="hall-editor-settings-content" class="hall-editor__panel-content">
                     <div v-show="!selectionCount" class="hall-editor__background-settings">
+                        <label><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_ELEMENT_THEME')) ?>
+                            <select v-model="themeId" @change="onThemeChange">
+                                <option value="quiet-olive"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_THEME_QUIET_OLIVE')) ?></option>
+                                <option value="warm-amber"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_THEME_WARM_AMBER')) ?></option>
+                            </select>
+                        </label>
                         <h3>Фон зала</h3>
                         <label>Тип фона
                             <select v-model="background.kind" @change="renderBackground">
@@ -388,6 +395,14 @@ if ($message) {
                                 <option value="grid">Сетка</option>
                                 <option value="tiles">Плитка</option>
                                 <option value="image">Изображение</option>
+                                <option value="theme"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_BACKGROUND_THEME')) ?></option>
+                            </select>
+                        </label>
+                        <label v-if="background.kind === 'theme'"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_BACKGROUND_PRESET')) ?>
+                            <select v-model="background.presetId" @change="renderBackground">
+                                <option value="olive-mist"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_PRESET_OLIVE_MIST')) ?></option>
+                                <option value="warm-sand"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_PRESET_WARM_SAND')) ?></option>
+                                <option value="light-slate"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_PRESET_LIGHT_SLATE')) ?></option>
                             </select>
                         </label>
                         <label>Цвет <input type="color" v-model="background.color" @input="renderBackground"></label>

@@ -7,6 +7,18 @@
             const {x, y} = bounds;
             layer.add(new Konva.Rect({...bounds, fill: background.color || '#ffffff', listening: false}));
 
+            if (background.kind === 'theme') {
+                const colors = BookingMapThemes.getBackground(background.presetId);
+                if (colors) {
+                    layer.add(new Konva.Rect({
+                        ...bounds, listening: false,
+                        fillLinearGradientStartPoint: {x: -x, y: -y},
+                        fillLinearGradientEndPoint: {x: mapSize.width - x, y: mapSize.height - y},
+                        fillLinearGradientColorStops: [0, colors[0], 1, colors[1]]
+                    }));
+                }
+            }
+
             const addPattern = (image, scaleX = 1, scaleY = 1) => {
                 layer.add(new Konva.Rect({
                     ...bounds, fillPatternImage: image, fillPatternScaleX: scaleX, fillPatternScaleY: scaleY,

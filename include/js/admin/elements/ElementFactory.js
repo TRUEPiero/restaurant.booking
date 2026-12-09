@@ -1,21 +1,11 @@
 class ElementFactory {
-    static colors = {
-        surface: '#ffffff',
-        surfaceStroke: '#617c6e',
-        dark: '#53665b',
-        light: '#dce5df',
-        muted: '#82968a',
-        border: '#b0beb4',
-        cushion: '#f3f6f3',
-        upholstery: '#c6d1ca',
-        wall: '#66776e',
-        wallStroke: '#4d6155',
-        glass: '#e0f0f3',
-        glassStroke: '#86a4af',
-        plant: '#bfd2c1',
-        plantStroke: '#829c86',
-        text: '#53665b'
-    };
+    static themeId = BookingMapThemes.defaultThemeId;
+    static colors = BookingMapThemes.getTheme(BookingMapThemes.defaultThemeId).colors;
+
+    static useTheme(themeId) {
+        this.themeId = themeId;
+        this.colors = BookingMapThemes.getTheme(themeId).colors;
+    }
 
     static create(type, options = {}) {
         if (type === 'table') {
@@ -72,6 +62,11 @@ class ElementFactory {
                 ...extra
             });
 
+        if (this.themeId === 'warm-amber'
+            && this.addWarmElement(group, type, attrs, rectangle, circle, line, text, colors)) {
+            return group;
+        }
+
         switch (type) {
             case 'wall':
                 group.add(rectangle(
@@ -82,7 +77,7 @@ class ElementFactory {
 
                 group.add(line(
                     [-76, -5, 76, -5],
-                    '#a9b7ae', 1.5
+                    colors.wallDetail, 1.5
                 ));
 
                 break;
@@ -175,13 +170,13 @@ class ElementFactory {
                 }
 
                 // Направление движения
-                group.add(new Konva.Arrow({
-                    points: [0, 35, 0, -35],
-                    pointerLength: 8,
-                    pointerWidth: 8,
-                    stroke: colors.dark,
+                group.add(line([0, 35, 0, -35], colors.dark, 2.5));
+                group.add(new Konva.Line({
+                    points: [-8, -27, 0, -35, 8, -27],
+                    closed: true,
                     fill: colors.dark,
-                    strokeWidth: 2.5
+                    stroke: colors.dark,
+                    strokeWidth: 1
                 }));
 
                 break;
@@ -426,6 +421,158 @@ class ElementFactory {
         }
 
         return group;
+    }
+
+    static addWarmElement(group, type, attrs, rectangle, circle, line, text, colors) {
+        switch (type) {
+            case 'wall':
+                group.add(rectangle(-80, -12, 160, 24, colors.wall, 3, {stroke: colors.wallStroke, strokeWidth: 3}));
+                group.add(line([-76, -6, 76, -6], colors.wallDetail, 2));
+                group.add(line([-76, 6, 76, 6], colors.wallDetail, 2));
+                return true;
+
+            case 'partition':
+                group.add(rectangle(-80, -9, 160, 18, colors.wall, 3, {stroke: colors.wallStroke}));
+                for (let x = -65; x <= 65; x += 22) {
+                    group.add(line([x, -7, x, 7], colors.wallDetail, 2));
+                }
+                return true;
+
+            case 'door':
+            case 'exit':
+                group.add(rectangle(-50, -6, 12, 12, colors.wall, 2));
+                group.add(rectangle(38, -6, 12, 12, colors.wall, 2));
+                group.add(rectangle(-39, -70, 8, 70, colors.wall, 3, {stroke: colors.wallStroke}));
+                group.add(line([-37, -60, -37, -10], colors.wallDetail, 2));
+                group.add(new Konva.Path({
+                    data: 'M -38 -70 A 70 70 0 0 1 32 0',
+                    stroke: colors.muted, strokeWidth: 2, dash: [6, 4]
+                }));
+                group.add(circle(-37, -12, 4, colors.tableTop, {stroke: colors.tableEdge}));
+                if (type === 'exit') {
+                    group.add(rectangle(-22, -39, 44, 20, colors.cushion, 5, {stroke: colors.border}));
+                    group.add(text('EXIT', -22, -35, 44, 11, {fontStyle: 'bold'}));
+                }
+                return true;
+
+            case 'window':
+                group.add(rectangle(-76, -12, 152, 24, colors.wall, 3, {stroke: colors.wallStroke}));
+                group.add(rectangle(-70, -8, 140, 16, colors.glass, 2, {stroke: colors.glassStroke}));
+                [-35, 0, 35].forEach(x => group.add(line([x, -8, x, 8], colors.wallDetail, 2)));
+                return true;
+
+            case 'stairs':
+                group.add(rectangle(-60, -50, 120, 100, colors.light, 7, {stroke: colors.wallStroke}));
+                for (let y = -38; y <= 38; y += 12) {
+                    group.add(line([-53, y, 53, y], colors.wallDetail, 3));
+                }
+                return true;
+
+            case 'bar':
+                group.add(rectangle(-82, -38, 164, 80, colors.wall, 14, {stroke: colors.wallStroke, strokeWidth: 3}));
+                group.add(rectangle(-74, -32, 148, 55, colors.tableTop, 11,
+                    {stroke: colors.tableEdge, strokeWidth: 3}));
+                group.add(rectangle(-76, 16, 152, 22, colors.upholstery, 5, {stroke: colors.wallStroke}));
+                for (let x = -62; x <= 62; x += 20) {
+                    group.add(line([x, 20, x, 35], colors.wallDetail, 1.5));
+                }
+                group.add(text('BAR', -35, -13, 70, 18, {fontStyle: 'bold'}));
+                [-50, 0, 50].forEach(x => {
+                    group.add(circle(x, 65, 16, colors.wall, {stroke: colors.tableEdge}));
+                    group.add(circle(x, 65, 11, colors.upholstery, {stroke: colors.tableDetail}));
+                });
+                return true;
+
+            case 'hostess':
+                group.add(new Konva.Ellipse({radiusX: 44, radiusY: 37, fill: colors.wall,
+                    stroke: colors.wallStroke, strokeWidth: 3}));
+                group.add(new Konva.Ellipse({radiusX: 36, radiusY: 29, fill: colors.tableTop,
+                    stroke: colors.tableEdge, strokeWidth: 2}));
+                group.add(rectangle(-15, -20, 30, 30, colors.dark, 4, {stroke: colors.wallStroke}));
+                group.add(rectangle(-11, -16, 22, 21, colors.cushion, 2, {stroke: colors.border}));
+                group.add(line([-24, 21, 24, 21], colors.tableEdge, 2));
+                return true;
+
+            case 'plant':
+                group.add(rectangle(-31, -31, 62, 62, colors.wall, 12,
+                    {stroke: colors.wallStroke, strokeWidth: 3}));
+                group.add(rectangle(-25, -25, 50, 50, colors.cushion, 9, {stroke: colors.border}));
+                [[0, -13], [-13, 0], [13, 0], [-8, 12], [8, 12]].forEach(([x, y]) => {
+                    group.add(new Konva.Ellipse({x, y, radiusX: 10, radiusY: 16,
+                        rotation: x * 2, fill: colors.plant, stroke: colors.plantStroke, strokeWidth: 2}));
+                });
+                group.add(circle(0, 2, 5, colors.plantStroke, {strokeWidth: 1}));
+                return true;
+
+            case 'speaker':
+                group.add(rectangle(-30, -44, 60, 88, colors.wall, 8,
+                    {stroke: colors.wallStroke, strokeWidth: 3}));
+                group.add(rectangle(-23, -37, 46, 74, colors.light, 5, {stroke: colors.tableEdge}));
+                group.add(circle(0, -16, 11, colors.tableTop, {stroke: colors.tableEdge}));
+                group.add(circle(0, 17, 18, colors.upholstery, {stroke: colors.tableEdge}));
+                group.add(circle(0, 17, 9, colors.wall, {stroke: colors.wallStroke}));
+                return true;
+
+            case 'label':
+                group.add(text(attrs.text || 'Надпись', -100, -15, 200, 22, {fontStyle: 'bold'}));
+                group.add(line([-42, 13, 42, 13], colors.tableEdge, 2));
+                return true;
+
+            case 'chair':
+            case 'armchair':
+            case 'sofa':
+            case 'corner-sofa':
+            case 'bar-stool':
+                this.addWarmFurniture(group, type, rectangle, circle, line, colors);
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    static addWarmFurniture(group, type, rectangle, circle, line, colors) {
+        if (type === 'bar-stool') {
+            group.add(circle(0, 0, 28, colors.wall, {stroke: colors.wallStroke, strokeWidth: 3}));
+            group.add(rectangle(-18, -18, 36, 36, colors.upholstery, 10,
+                {stroke: colors.tableDetail, strokeWidth: 2}));
+            group.add(line([-11, 0, 11, 0], colors.tableDetail, 2));
+            return;
+        }
+
+        if (type === 'chair') {
+            group.add(rectangle(-24, -23, 48, 47, colors.wall, 10,
+                {stroke: colors.wallStroke, strokeWidth: 3}));
+            group.add(rectangle(-19, -4, 38, 25, colors.upholstery, 8,
+                {stroke: colors.tableDetail, strokeWidth: 2}));
+            group.add(rectangle(-18, -19, 36, 13, colors.cushion, 6,
+                {stroke: colors.border, strokeWidth: 1.5}));
+            return;
+        }
+
+        const corner = type === 'corner-sofa';
+        const sofa = type === 'sofa' || corner;
+        const width = sofa ? 156 : 74;
+        const left = -width / 2;
+        const seats = sofa ? 3 : 1;
+        group.add(rectangle(left, -38, width, 78, colors.wall, 14,
+            {stroke: colors.wallStroke, strokeWidth: 3}));
+        group.add(rectangle(left + 8, -31, width - 16, 62, colors.upholstery, 11,
+            {stroke: colors.tableDetail, strokeWidth: 2}));
+        const cushionWidth = (width - 30) / seats;
+        for (let index = 0; index < seats; index++) {
+            const x = left + 15 + cushionWidth * index;
+            group.add(rectangle(x + 2, -3, cushionWidth - 4, 29, colors.cushion, 7,
+                {stroke: colors.border, strokeWidth: 1.5}));
+            group.add(circle(x + cushionWidth / 2, -20, 2.5, colors.tableDetail, {strokeWidth: 1}));
+        }
+        group.add(line([left + 11, -29, left + width - 11, -29], colors.tableEdge, 2));
+        if (corner) {
+            group.add(rectangle(width / 2 - 48, 28, 48, 57, colors.wall, 11,
+                {stroke: colors.wallStroke, strokeWidth: 3}));
+            group.add(rectangle(width / 2 - 41, 32, 34, 46, colors.upholstery, 8,
+                {stroke: colors.tableDetail, strokeWidth: 2}));
+        }
     }
 
     static addFurniture(group, type, rectangle, circle, line, colors) {

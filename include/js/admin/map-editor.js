@@ -36,7 +36,8 @@ BX.ready(function () {
                 drawingRoom: false,
                 paletteCollapsed: false,
                 settingsCollapsed: false,
-                background: {kind: 'color', color: '#ffffff', imageId: 0},
+                background: {kind: 'color', color: '#ffffff', imageId: 0, presetId: 'olive-mist'},
+                themeId: BookingMapThemes.defaultThemeId,
                 backgroundUrl: root.dataset.backgroundUrl || '',
                 error: '',
                 notice: '',
@@ -81,6 +82,7 @@ BX.ready(function () {
             this.form = document.getElementById('post_form');
             this.createStage();
             this.loadProject();
+            this.appliedThemeId = this.themeId;
             this.mapWidth = this.stage.width();
             this.mapHeight = this.stage.height();
             this.resizeStage();
@@ -120,6 +122,64 @@ BX.ready(function () {
         },
 
         methods: {
+            onThemeChange() {
+                const previousTheme = BookingMapThemes.getTheme(this.appliedThemeId);
+                const nextTheme = BookingMapThemes.getTheme(this.themeId);
+                if (previousTheme === nextTheme) {
+                    return;
+                }
+
+                ElementFactory.useTheme(this.themeId);
+                const replacements = [];
+                try {
+                    this.layer.getChildren().forEach(node => {
+                        const type = node.getAttr('objectType');
+                        if (!type || type === 'room' || type === 'column') {
+                            return;
+                        }
+                        replacements.push({
+                            oldNode: node,
+                            newNode: ElementFactory.create(type, {...node.getAttrs()}),
+                            index: node.getZIndex()
+                        });
+                    });
+                } catch (error) {
+                    ElementFactory.useTheme(this.appliedThemeId);
+                    this.themeId = this.appliedThemeId;
+                    this.error = error.message;
+                    return;
+                }
+
+                const selectedIds = this.selectedNodes.map(node => node.getAttr('uuid'));
+                this.select(null);
+                replacements.forEach(({oldNode, newNode, index}) => {
+                    oldNode.destroy();
+                    this.layer.add(newNode);
+                    newNode.zIndex(index);
+                });
+                this.layer.getChildren().forEach(node => {
+                    if (node.getAttr('objectType') !== 'room') {
+                        return;
+                    }
+                    ['fill', 'stroke', 'strokeWidth', 'opacity'].forEach(property => {
+                        const value = node.getAttr(property);
+                        const oldValue = previousTheme.room[property];
+                        if (value === oldValue || (typeof value === 'string' && typeof oldValue === 'string'
+                            && value.toLowerCase() === oldValue.toLowerCase())) {
+                            node.setAttr(property, nextTheme.room[property]);
+                        }
+                    });
+                });
+                if (this.roomPreview) {
+                    this.roomPreview.stroke(nextTheme.room.stroke);
+                }
+
+                this.appliedThemeId = this.themeId;
+                this.selectNodes(this.layer.getChildren().filter(node => selectedIds.includes(node.getAttr('uuid'))));
+                this.error = '';
+                this.layer.batchDraw();
+            },
+
             resizeStage() {
                 const width = document.getElementById('canvas').clientWidth;
                 if (!width || !this.stage || this.stage.width() === width) {
@@ -152,7 +212,9 @@ BX.ready(function () {
                     if (!this.layer) {
                         throw new Error('Слой карты отсутствует.');
                     }
-                    this.background = map.attrs.background || this.background;
+                    this.background = {...this.background, ...(map.attrs.background || {})};
+                    this.themeId = map.attrs.themeId || BookingMapThemes.defaultThemeId;
+                    ElementFactory.useTheme(this.themeId);
                     Array.from(this.layer.getChildren()).forEach(node => {
                         if (!node.getAttr('uuid')) {
                             node.setAttr('uuid', crypto.randomUUID());
@@ -454,7 +516,7 @@ BX.ready(function () {
                 this.drawingRoom = true;
                 this.roomPoints = [];
                 this.roomPreview = new Konva.Line({
-                    points: [], stroke: '#4c6c60', strokeWidth: 3,
+                    points: [], stroke: BookingMapThemes.getTheme(this.themeId).room.stroke, strokeWidth: 3,
                     dash: [10, 6], listening: false, name: 'room-preview'
                 });
                 this.layer.add(this.roomPreview);
@@ -508,7 +570,7 @@ BX.ready(function () {
                     points: [...this.roomPoints], closed: true,
                     roomVertices: [...this.roomPoints],
                     cornerRadii: Array(this.roomPoints.length / 2).fill(0),
-                    fill: '#b8cbc2', stroke: '#4c6c60', strokeWidth: 8,
+                    ...BookingMapThemes.getTheme(this.themeId).room,
                     draggable: true, objectType: 'room', uuid: crypto.randomUUID()
                 });
                 this.cancelRoom();
@@ -906,6 +968,7 @@ BX.ready(function () {
                 map.attrs.width = this.mapWidth;
                 map.attrs.height = this.mapHeight;
                 map.attrs.background = this.background;
+                map.attrs.themeId = this.themeId;
                 map.children = map.children.filter(layer => layer.attrs.name !== 'editor-background');
                 map.children.forEach(layer => {
                     layer.children = (layer.children || []).filter(node =>

@@ -1,5 +1,4 @@
 window.addEventListener('load', () => {
-    const editorMinScale = 0.4;
     const root = document.getElementById('restaurant-booking');
 
     if (!root || !window.Vue) {
@@ -546,57 +545,19 @@ window.addEventListener('load', () => {
                 const y = this.mapBounds.y - viewportHeight;
                 const width = viewportWidth * 3;
                 const height = viewportHeight * 3;
-                layer.add(new Konva.Rect({x, y, width, height, fill: background.color || '#ffffff', listening: false}));
-                if (background.kind === 'tiles') {
-                    const tile = document.createElement('canvas');
-                    tile.width = tile.height = 96;
-                    const context = tile.getContext('2d');
-                    context.fillStyle = '#e5e9e5';
-                    context.globalAlpha = 0.45;
-                    context.fillRect(0, 0, 48, 48);
-                    context.fillRect(48, 48, 48, 48);
-                    layer.add(new Konva.Rect({x, y, width, height, fillPatternImage: tile, listening: false}));
-                }
-                if (background.kind === 'grid') {
-                    const spacing = 24;
-                    for (let lineX = x; lineX <= x + width; lineX += spacing) {
-                        layer.add(new Konva.Line({points: [lineX, y, lineX, y + height], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
-                    }
-                    for (let lineY = y; lineY <= y + height; lineY += spacing) {
-                        layer.add(new Konva.Line({points: [x, lineY, x + width, lineY], stroke: '#d7ded9', strokeWidth: 1, listening: false}));
-                    }
-                }
-                if (background.kind === 'image' && this.hall.BACKGROUND_URL) {
-                    const image = new Image();
-                    image.onload = () => {
-                        if (!this.stage || layer.getStage() !== this.stage) {
-                            return;
-                        }
-                        layer.destroyChildren();
-                        layer.add(new Konva.Rect({
-                            x, y, width, height,
-                            fillPatternImage: image,
-                            fillPatternScaleX: this.mapWidth * 0.75 / image.width,
-                            fillPatternScaleY: this.mapHeight * 0.75 / image.height,
-                            listening: false
-                        }));
-                        layer.batchDraw();
-                    };
-                    image.src = this.hall.BACKGROUND_URL;
-                }
                 this.stage.add(layer);
                 layer.moveToBottom();
+                BookingMapBackground.render(layer, background, {x, y, width, height},
+                    this.hall.BACKGROUND_URL, {width: this.mapWidth, height: this.mapHeight});
             },
 
             measureMapBounds() {
-                const baseWidth = this.mapWidth / editorMinScale;
-                const baseHeight = this.mapHeight / editorMinScale;
-                const paddingX = baseWidth * 0.05;
-                const paddingY = baseHeight * 0.05;
-                let left = 0;
-                let top = 0;
-                let right = baseWidth;
-                let bottom = baseHeight;
+                const room = this.stage.find(node => node.getAttr('objectType') === 'room')[0];
+                const roomRect = room ? room.getClientRect({relativeTo: this.stage}) : null;
+                let left = roomRect ? roomRect.x : 0;
+                let top = roomRect ? roomRect.y : 0;
+                let right = roomRect ? roomRect.x + roomRect.width : this.mapWidth;
+                let bottom = roomRect ? roomRect.y + roomRect.height : this.mapHeight;
 
                 this.stage.find(node => node.getAttr('objectType') || node.getAttr('tableId') != null)
                     .forEach(node => {
@@ -605,13 +566,18 @@ window.addEventListener('load', () => {
                             || !Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
                             return;
                         }
-                        left = Math.min(left, rect.x - paddingX);
-                        top = Math.min(top, rect.y - paddingY);
-                        right = Math.max(right, rect.x + rect.width + paddingX);
-                        bottom = Math.max(bottom, rect.y + rect.height + paddingY);
+                        left = Math.min(left, rect.x);
+                        top = Math.min(top, rect.y);
+                        right = Math.max(right, rect.x + rect.width);
+                        bottom = Math.max(bottom, rect.y + rect.height);
                     });
 
-                return {x: left, y: top, width: right - left, height: bottom - top};
+                const padding = 20;
+                return {
+                    x: left - padding, y: top - padding,
+                    width: right - left + padding * 2,
+                    height: bottom - top + padding * 2
+                };
             },
 
             fitMapPosition(scale, width, height) {
@@ -994,7 +960,7 @@ window.addEventListener('load', () => {
                     return;
                 }
 
-                const height = width * this.mapHeight / this.mapWidth;
+                const height = width * this.mapBounds.height / this.mapBounds.width;
                 const previousWidth = this.stage.width();
                 const previousHeight = this.stage.height();
                 const previousScale = this.stage.scaleX();
@@ -1004,8 +970,7 @@ window.addEventListener('load', () => {
                     y: (previousHeight / 2 - previousPosition.y) / previousScale
                 } : null;
 
-                // Карта хранит координаты редактора, открытого при масштабе 0.4.
-                // Показываем ту же область, уменьшая её до ширины публичного блока.
+                // Подгоняем видимую планировку под ширину публичного блока.
                 this.baseScale = Math.min(width / this.mapBounds.width, height / this.mapBounds.height);
                 const scale = this.baseScale * this.mapZoom;
 

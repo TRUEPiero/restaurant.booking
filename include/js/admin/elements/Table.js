@@ -33,11 +33,12 @@ class Table extends BaseElement {
 
     createSurface(variant) {
         const colors = ElementFactory.colors;
+        const warm = ElementFactory.themeId === 'warm-amber';
         const common = {
             name: 'table-surface',
-            fill: colors.surface,
-            stroke: colors.surfaceStroke,
-            strokeWidth: 2.5
+            fill: colors.tableTop,
+            stroke: colors.tableEdge,
+            strokeWidth: warm ? 5 : 2.5
         };
 
         if (variant === 'circle' || variant === 'round-4' || variant === 'round-6') {
@@ -53,13 +54,32 @@ class Table extends BaseElement {
             y: variant === 'square' || variant === 'rectangle' ? 0 : -dimensions.height / 2,
             width: dimensions.width,
             height: dimensions.height,
-            cornerRadius: 7,
+            cornerRadius: warm ? 18 : 7,
             ...common
         });
     }
 
     createSurfaceDetail(variant) {
         const colors = ElementFactory.colors;
+        if (ElementFactory.themeId === 'warm-amber') {
+            const detail = new Konva.Group({name: 'table-detail', listening: false});
+            const common = {stroke: colors.tableDetail, strokeWidth: 2, listening: false};
+            if (variant === 'circle' || variant === 'round-4' || variant === 'round-6') {
+                detail.add(new Konva.Circle({radius: 37, ...common}));
+            } else if (variant === 'oval' || variant === 'oval-dressed') {
+                detail.add(new Konva.Ellipse({radiusX: 59, radiusY: 34, ...common}));
+            } else {
+                const dimensions = this.getDimensions(variant);
+                detail.add(new Konva.Rect({
+                    x: -dimensions.width / 2 + 11, y: -dimensions.height / 2 + 11,
+                    width: dimensions.width - 22, height: dimensions.height - 22,
+                    cornerRadius: 10, ...common
+                }));
+            }
+            detail.add(new Konva.Circle({radius: 7, fill: colors.cushion,
+                stroke: colors.tableEdge, strokeWidth: 1.5, listening: false}));
+            return detail;
+        }
         const common = {
             name: 'table-detail',
             stroke: colors.border,
