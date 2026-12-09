@@ -426,10 +426,20 @@ if ($message) {
                         <label v-if="selected.objectType === 'room'">Цвет зала
                             <input type="color" v-model="selected.fill" @input="changeProperty('fill', selected.fill)">
                         </label>
+                        <label v-if="selected.objectType === 'room'">Цвет границы
+                            <input type="color" v-model="selected.stroke" @input="changeProperty('stroke', selected.stroke)">
+                        </label>
+                        <label v-if="selected.objectType === 'room'">Ширина границы: {{ selected.strokeWidth }}
+                            <input type="range" min="0" max="30" step="1" v-model.number="selected.strokeWidth" @input="changeProperty('strokeWidth', selected.strokeWidth)">
+                        </label>
+                        <label v-if="selected.objectType === 'room'">Прозрачность зала: {{ Math.round((1 - selected.opacity) * 100) }}%
+                            <input type="range" min="0" max="1" step="0.05" v-model.number="selected.opacity" @input="changeProperty('opacity', selected.opacity)">
+                        </label>
                         <label v-if="selected.objectType === 'room' && selectedCorner !== null">Скругление угла {{ selectedCorner + 1 }}
                             <input type="range" min="0" max="100" step="5" v-model.number="selectedCornerRadius" @input="setRoomCornerRadius(selectedCornerRadius)">
                         </label>
-                        <p v-if="selected.objectType === 'room'">Дважды щёлкните по стороне, чтобы добавить угол. Выберите маркер угла для скругления или перетащите его.</p>
+                        <button v-if="selected.objectType === 'room' && selectedCorner !== null" type="button" @click="removeRoomVertex">Удалить выбранный угол</button>
+                        <p v-if="selected.objectType === 'room'">Дважды щёлкните по стороне, чтобы добавить угол. Выберите маркер угла, чтобы переместить, скруглить или удалить его кнопкой либо клавишей Delete.</p>
                         <button type="button" @click="removeSelected">Удалить объект</button>
                     </template>
                     <p v-if="error" class="hall-editor__error" role="alert">{{ error }}</p>

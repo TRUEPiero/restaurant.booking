@@ -11,47 +11,89 @@ class Table extends BaseElement {
     create() {
         const variant = this.options.variant || 'circle';
         const capacity = this.options.capacity || Table.capacities[variant] || 1;
-        const attrs = {...this.options, objectType: 'table', variant, capacity};
-
-        if (variant === 'circle') {
-            return new Konva.Circle({radius: 48, fill: '#69ad87', stroke: '#47735d', strokeWidth: 3, ...attrs});
-        }
-        if (variant === 'square' || variant === 'rectangle') {
-            return new Konva.Rect({
-                width: variant === 'square' ? 90 : 140,
-                height: 90,
-                cornerRadius: 5,
-                fill: '#69ad87',
-                stroke: '#47735d',
-                strokeWidth: 3,
-                ...attrs
-            });
-        }
-        if (variant === 'oval') {
-            return new Konva.Ellipse({radiusX: 70, radiusY: 45, fill: '#69ad87', stroke: '#47735d', strokeWidth: 3, ...attrs});
+        const attrs = {
+            ...this.options,
+            objectType: 'table',
+            variant,
+            capacity
+        };
+        const surface = this.createSurface(variant);
+        if (!Table.capacities[variant]) {
+            surface.setAttrs(attrs);
+            return surface;
         }
 
         const group = new Konva.Group(attrs);
-        group.add(this.createSurface(variant));
+        group.add(surface);
+        group.add(this.createSurfaceDetail(variant));
         this.addSeats(group, variant);
+
         return group;
     }
 
     createSurface(variant) {
-        const common = {name: 'table-surface', fill: '#69ad87', stroke: '#47735d', strokeWidth: 3};
-        if (variant === 'round-4' || variant === 'round-6') {
+        const colors = ElementFactory.colors;
+        const common = {
+            name: 'table-surface',
+            fill: colors.surface,
+            stroke: colors.surfaceStroke,
+            strokeWidth: 2.5
+        };
+
+        if (variant === 'circle' || variant === 'round-4' || variant === 'round-6') {
             return new Konva.Circle({radius: 48, ...common});
         }
-        if (variant === 'oval-dressed') {
+        if (variant === 'oval' || variant === 'oval-dressed') {
             return new Konva.Ellipse({radiusX: 70, radiusY: 45, ...common});
         }
-        const dimensions = {
-            'square-dressed': [90, 90],
-            'rectangle-dressed': [140, 80],
-            banquet: [150, 100]
+
+        const dimensions = this.getDimensions(variant);
+        return new Konva.Rect({
+            x: variant === 'square' || variant === 'rectangle' ? 0 : -dimensions.width / 2,
+            y: variant === 'square' || variant === 'rectangle' ? 0 : -dimensions.height / 2,
+            width: dimensions.width,
+            height: dimensions.height,
+            cornerRadius: 7,
+            ...common
+        });
+    }
+
+    createSurfaceDetail(variant) {
+        const colors = ElementFactory.colors;
+        const common = {
+            name: 'table-detail',
+            stroke: colors.border,
+            strokeWidth: 1.5,
+            listening: false
         };
-        const [width, height] = dimensions[variant] || dimensions['square-dressed'];
-        return new Konva.Rect({x: -width / 2, y: -height / 2, width, height, cornerRadius: 7, ...common});
+
+        if (variant === 'circle' || variant === 'round-4' || variant === 'round-6') {
+            return new Konva.Circle({radius: 41, ...common});
+        }
+        if (variant === 'oval' || variant === 'oval-dressed') {
+            return new Konva.Ellipse({radiusX: 63, radiusY: 38, ...common});
+        }
+
+        const dimensions = this.getDimensions(variant);
+        return new Konva.Rect({
+            x: -dimensions.width / 2 + 7,
+            y: -dimensions.height / 2 + 7,
+            width: dimensions.width - 14,
+            height: dimensions.height - 14,
+            cornerRadius: 4,
+            ...common
+        });
+    }
+
+    getDimensions(variant) {
+        const dimensions = {
+            square: {width: 90, height: 90},
+            rectangle: {width: 140, height: 90},
+            'square-dressed': {width: 90, height: 90},
+            'rectangle-dressed': {width: 140, height: 80},
+            banquet: {width: 150, height: 100}
+        };
+        return dimensions[variant] || dimensions.square;
     }
 
     addSeats(group, variant) {
@@ -61,12 +103,17 @@ class Table extends BaseElement {
             const radiusX = variant === 'oval-dressed' ? 90 : 68;
             const radiusY = variant === 'oval-dressed' ? 65 : 68;
             for (let index = 0; index < count; index++) {
-                const angle = (index * Math.PI * 2) / count;
-                positions.push([Math.sin(angle) * radiusX, -Math.cos(angle) * radiusY, index * 360 / count]);
+                const angle = index * Math.PI * 2 / count;
+                positions.push([
+                    Math.sin(angle) * radiusX,
+                    -Math.cos(angle) * radiusY,
+                    index * 360 / count
+                ]);
             }
         } else {
-            const halfWidth = variant === 'square-dressed' ? 45 : 70;
-            const halfHeight = variant === 'banquet' ? 50 : variant === 'square-dressed' ? 45 : 40;
+            const dimensions = this.getDimensions(variant);
+            const halfWidth = dimensions.width / 2;
+            const halfHeight = dimensions.height / 2;
             positions.push([0, -halfHeight - 18, 0], [0, halfHeight + 18, 180]);
             const sideRows = variant === 'banquet' ? [-30, 0, 30]
                 : variant === 'square-dressed' ? [0] : [-22, 22];
@@ -74,11 +121,15 @@ class Table extends BaseElement {
                 positions.push([-halfWidth - 18, y, -90], [halfWidth + 18, y, 90]);
             }
         }
-        positions.forEach(([x, y, rotation]) => {
-            group.add(new Konva.Rect({
-                x, y, width: 26, height: 26, offsetX: 13, offsetY: 13, rotation,
-                cornerRadius: 7, fill: '#a8c5b5', stroke: '#47735d', strokeWidth: 2
-            }));
-        });
+
+        positions.forEach(([x, y, rotation]) => group.add(this.createSeat(x, y, rotation)));
+    }
+
+    createSeat(x, y, rotation) {
+        const seat = new Konva.Group({x, y, rotation, scaleX: 0.58, scaleY: 0.58});
+        const chair = ElementFactory.create('chair');
+        Array.from(chair.getChildren()).forEach(part => part.moveTo(seat));
+        chair.destroy();
+        return seat;
     }
 }

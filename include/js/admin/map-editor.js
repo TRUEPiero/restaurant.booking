@@ -153,12 +153,19 @@ BX.ready(function () {
                         throw new Error('Слой карты отсутствует.');
                     }
                     this.background = map.attrs.background || this.background;
-                    this.layer.getChildren().forEach(node => {
+                    Array.from(this.layer.getChildren()).forEach(node => {
                         if (!node.getAttr('uuid')) {
                             node.setAttr('uuid', crypto.randomUUID());
                         }
                         if (node.getAttr('tableId') != null && !node.getAttr('objectType')) {
                             node.setAttr('objectType', 'table');
+                        }
+                        if (node.getAttr('objectType') === 'table') {
+                            const index = node.getZIndex();
+                            const updated = ElementFactory.create('table', node.getAttrs());
+                            node.destroy();
+                            this.layer.add(updated);
+                            updated.zIndex(index);
                         }
                     });
                 } catch (error) {
@@ -368,6 +375,11 @@ BX.ready(function () {
                 this.currentNode = node;
                 this.activeUUID = node ? node.getAttr('uuid') : null;
                 this.selected = node ? {...node.getAttrs()} : null;
+                if (node && node.getAttr('objectType') === 'room') {
+                    this.selected.stroke = node.stroke() || '#4c6c60';
+                    this.selected.strokeWidth = node.strokeWidth();
+                    this.selected.opacity = node.opacity();
+                }
                 this.transformer.nodes(nodes);
                 this.transformer.forceUpdate();
                 this.transformer.moveToTop();
@@ -582,6 +594,30 @@ BX.ready(function () {
                 radii[this.selectedCorner] = Number(radius);
                 this.currentNode.setAttr('cornerRadii', radii);
                 this.updateRoomShape(this.currentNode);
+            },
+
+            removeRoomVertex() {
+                const room = this.currentNode;
+                if (!room || room.getAttr('objectType') !== 'room' || this.selectedCorner === null) {
+                    return;
+                }
+
+                const vertices = room.getAttr('roomVertices').slice();
+                if (vertices.length <= 6) {
+                    this.error = 'Контур зала должен содержать не менее трёх углов.';
+                    return;
+                }
+
+                const radii = room.getAttr('cornerRadii').slice();
+                vertices.splice(this.selectedCorner * 2, 2);
+                radii.splice(this.selectedCorner, 1);
+                room.setAttrs({roomVertices: vertices, cornerRadii: radii});
+                this.selectedCorner = null;
+                this.selectedCornerRadius = 0;
+                this.clearRoomAnchors();
+                this.updateRoomShape(room);
+                this.showRoomAnchors(room);
+                this.error = '';
             },
 
             insertRoomVertex(room) {
@@ -814,7 +850,12 @@ BX.ready(function () {
                 }
                 if (event.key === 'Delete' && this.selectedNodes.length) {
                     event.preventDefault();
-                    this.removeSelected();
+                    if (this.currentNode && this.currentNode.getAttr('objectType') === 'room'
+                        && this.selectedCorner !== null) {
+                        this.removeRoomVertex();
+                    } else {
+                        this.removeSelected();
+                    }
                 }
             },
 

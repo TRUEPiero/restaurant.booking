@@ -6,7 +6,7 @@ use Bitrix\Main\Web\Json;
 
 class HallMap
 {
-    const MAX_OBJECTS = 500;
+    const MAX_OBJECTS = 2000;
 
     private const CLASSES = ['Stage', 'Layer', 'Group', 'Circle', 'Rect', 'Ellipse', 'Line', 'Text', 'Path'];
     private const TYPES = [
