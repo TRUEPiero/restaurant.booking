@@ -62,6 +62,8 @@ window.addEventListener('load', () => {
             availabilityLoaded: false,
             availabilityRequest: 0,
 
+            managementLink: '',
+            linkCopied: false,
             success: false
         },
 
@@ -1321,6 +1323,18 @@ window.addEventListener('load', () => {
             /**
              * Создание бронирования.
              */
+            async copyManagementLink() {
+                this.linkCopied = false;
+                try {
+                    await navigator.clipboard.writeText(this.managementLink);
+                    this.linkCopied = true;
+                } catch (error) {
+                    const field = this.$refs.managementLink;
+                    field.focus();
+                    field.select();
+                }
+            },
+
             async submit() {
                 if (this.submitting) {
                     return;
@@ -1361,6 +1375,12 @@ window.addEventListener('load', () => {
                         : this.t.SUCCESS_REQUEST.replace('%s', data.reservation_id);
                     this.notice = {type: 'success', text: successMessage};
 
+                    if (data.guest_access && config.manageUrl) {
+                        const link = new URL(config.manageUrl, location.origin);
+                        link.searchParams.set('lang', this.language);
+                        link.hash = data.guest_access;
+                        this.managementLink = link.href;
+                    }
                     this.success = true;
 
                 } catch (error) {

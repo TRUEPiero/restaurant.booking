@@ -1,8 +1,9 @@
 (function () {
     'use strict';
-    document.addEventListener('DOMContentLoaded', function () {
+    function mount() {
+        const root = document.getElementById('booking-dashboard');
         const config = window.bookingDashboardConfig;
-        if (!config || !document.getElementById('booking-dashboard')) return;
+        if (!root || root.__vue__ || !config || typeof Vue === 'undefined') return false;
         const now = new Date();
         const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
         new Vue({
@@ -50,5 +51,13 @@
             },
             mounted() { this.loadDashboard(); this.loadOccupancy(); },
         });
-    });
+        return true;
+    }
+
+    if (!mount()) {
+        const observer = new MutationObserver(function () {
+            if (mount()) observer.disconnect();
+        });
+        observer.observe(document.documentElement, {childList: true, subtree: true});
+    }
 })();

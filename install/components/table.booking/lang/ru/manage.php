@@ -1,0 +1,30 @@
+<?php
+
+$MESS['RB_MANAGE_TITLE'] = 'Управление бронью';
+$MESS['RB_MANAGE_INVALID_LINK'] = 'Ссылка на бронь недействительна или срок её действия истёк.';
+$MESS['RB_MANAGE_ERROR'] = 'Не удалось загрузить данные. Попробуйте ещё раз.';
+$MESS['RB_MANAGE_SESSION'] = 'Сессия истекла. Обновите страницу.';
+$MESS['RB_MANAGE_START'] = 'Начало визита';
+$MESS['RB_MANAGE_END'] = 'Окончание визита';
+$MESS['RB_MANAGE_GUESTS'] = 'Количество гостей';
+$MESS['RB_MANAGE_HALL'] = 'Зал';
+$MESS['RB_MANAGE_TABLES'] = 'Столики';
+$MESS['RB_MANAGE_STATUS'] = 'Статус';
+$MESS['RB_MANAGE_NO_HALL'] = 'Зал не назначен';
+$MESS['RB_MANAGE_NO_TABLE'] = 'Столик не назначен';
+$MESS['RB_MANAGE_CANCEL'] = 'Отменить бронь';
+$MESS['RB_MANAGE_CONFIRM'] = 'Подтвердите отмену брони.';
+$MESS['RB_MANAGE_KEEP'] = 'Оставить бронь';
+$MESS['RB_MANAGE_LOADING'] = 'Загрузка…';
+$MESS['RB_MANAGE_CANCELED'] = 'Отменена';
+$MESS['RB_MANAGE_NEW'] = 'Новая';
+$MESS['RB_MANAGE_APPROVED'] = 'Подтверждена';
+$MESS['RB_MANAGE_ARRIVED'] = 'Гости пришли';
+$MESS['RB_MANAGE_COMPLETED'] = 'Завершена';
+$MESS['RB_MANAGE_FAILED'] = 'Не состоялась';
+$MESS['RB_MANAGE_UNAVAILABLE'] = 'Эту бронь больше нельзя отменить.';
+$MESS['RB_MANAGE_MINE'] = 'Мои брони';
+$MESS['RB_MANAGE_EMPTY'] = 'Броней пока нет.';
+$MESS['RB_MANAGE_LOGIN_REQUIRED'] = 'Войдите на сайт, чтобы посмотреть свои брони.';
+$MESS['RB_MANAGE_NEXT'] = 'Далее';
+$MESS['RB_MANAGE_PREVIOUS'] = 'Назад';

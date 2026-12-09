@@ -15,7 +15,7 @@ $messageKeys = [
     'TABLE_BUSY', 'TABLE_CLOSED', 'TABLE_SELECTED', 'TABLE_UNKNOWN', 'TABLE_CHECKING', 'CHOOSE_DATETIME',
     'MAP_MISSING', 'MAP_ERROR', 'REQUEST_ERROR', 'NAME_ERROR', 'PHONE_ERROR',
     'GUESTS_ERROR', 'DATE_ERROR', 'TIME_ERROR', 'AVAILABILITY_ERROR', 'SUCCESS_TABLE',
-    'SUCCESS_REQUEST', 'HOUR', 'MINUTE', 'NO_SLOTS', 'BOOKING_SUMMARY',
+    'MANAGE', 'COPY_LINK', 'SAVE_LINK', 'COPIED', 'SUCCESS_REQUEST', 'HOUR', 'MINUTE', 'NO_SLOTS', 'BOOKING_SUMMARY',
     'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD', 'CLOSED_PERIOD',
 ];
 $messages = [];
@@ -28,6 +28,7 @@ $data = [
     'userPhone' => $arResult['USER_PHONE'],
     'bookingSettings' => $arResult['BOOKING_SETTINGS'],
     'endpoint' => $this->getComponent()->getPath() . '/ajax.php',
+    'manageUrl' => '/booking/manage.php',
     'sessid' => bitrix_sessid(),
     'messages' => $messages,
     'locale' => LANGUAGE_ID,
@@ -37,11 +38,23 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
 ?>
 <section id="restaurant-booking" class="restaurant-booking" data-config="<?= $config ?>">
     <header class="booking-header"><h2><?= htmlspecialcharsbx(GetMessage('RB_TITLE')) ?></h2><p><?= htmlspecialcharsbx(GetMessage('RB_INTRO')) ?></p></header>
+    <?php if ($GLOBALS['USER']->IsAuthorized()): ?>
+        <p><a class="booking-manage-button" href="/booking/manage.php?view=mine&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>"><?= htmlspecialcharsbx(GetMessage('RB_MY_BOOKINGS')) ?></a></p>
+    <?php endif; ?>
     <div v-if="notice.text" class="booking-notice" :class="'booking-notice--' + notice.type" :role="notice.type === 'error' ? 'alert' : 'status'">
         <span class="booking-notice__icon" aria-hidden="true">{{ notice.type === 'error' ? '!' : '✓' }}</span>
         <span>{{ notice.text }}</span>
         <button type="button" class="booking-notice__close" :aria-label="t.CLOSE" @click="notice.text = ''">×</button>
     </div>
+    <section v-if="managementLink" class="booking-section booking-management-link">
+        <p>{{ t.SAVE_LINK }}</p>
+        <div class="booking-management-actions">
+            <a class="booking-manage-button" :href="managementLink" rel="noreferrer">{{ t.MANAGE }}</a>
+            <button type="button" class="booking-manage-button" @click="copyManagementLink">{{ t.COPY_LINK }}</button>
+        </div>
+        <input ref="managementLink" type="url" :value="managementLink" :aria-label="t.MANAGE" readonly>
+        <p v-if="linkCopied" role="status">{{ t.COPIED }}</p>
+    </section>
     <form v-if="!success" class="booking-form" novalidate @submit.prevent="submit">
         <section class="booking-section"><h3>{{ t.CONTACTS }}</h3>
             <div class="booking-grid booking-grid--three">

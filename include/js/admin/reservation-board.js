@@ -1,11 +1,10 @@
 (function () {
     'use strict';
 
-    document.addEventListener('DOMContentLoaded', function () {
+    function mount() {
+    const root = document.getElementById('booking-board');
     const config = window.bookingBoardConfig;
-    if (!config || !document.getElementById('booking-board')) {
-        return;
-    }
+    if (!root || root.__vue__ || !config || typeof Vue === 'undefined') return false;
 
     const defaults = {search: '', from: '', to: '', hall: '', status: '', statusGroup: '', unassigned: '', sort: 'START_AT'};
     const query = new URLSearchParams(location.search);
@@ -158,5 +157,13 @@
             if (bookingId && /^[1-9][0-9]*$/.test(bookingId)) this.openDetail(bookingId);
         },
     });
-    });
+    return true;
+    }
+
+    if (!mount()) {
+        const observer = new MutationObserver(function () {
+            if (mount()) observer.disconnect();
+        });
+        observer.observe(document.documentElement, {childList: true, subtree: true});
+    }
 })();

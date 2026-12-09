@@ -25,3 +25,5 @@ $MESS = [
     'RB_AJAX_TIME_STEP' => 'The start time must be in 10-minute increments.',
     'RB_AJAX_GENERIC' => 'Could not process the request. Please try later.',
 ];
+
+$MESS['RB_AJAX_HTTPS_REQUIRED'] = 'Open the booking page over HTTPS.';

@@ -104,3 +104,17 @@
     .booking-place__body { padding: 0 16px 16px; }
     .booking-table-dialog { left: 8px !important; right: 8px; bottom: 8px; top: auto !important; width: auto; }
 }
+
+.booking-management { max-width: 640px; margin: 32px auto; }
+.booking-management dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.booking-management dd { margin: 0; overflow-wrap: anywhere; }
+.booking-management [hidden] { display: none; }
+.booking-management-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.booking-management-link input { width: 100%; }
+.booking-manage-button {
+    display: inline-flex; align-items: center; padding: 9px 14px; border: 1px solid #b9cfbf;
+    border-radius: 8px; background: #edf6ef; color: #174e34; font: inherit; text-decoration: none; cursor: pointer;
+}
+.booking-manage-button:focus-visible { outline: 2px solid #287049; outline-offset: 2px; }
+
+.booking-management [data-bookings] { display: grid; gap: 8px; padding: 0; list-style: none; }

@@ -1,0 +1,30 @@
+<?php
+
+$MESS['RB_MANAGE_TITLE'] = 'Manage booking';
+$MESS['RB_MANAGE_INVALID_LINK'] = 'This booking link is invalid or has expired.';
+$MESS['RB_MANAGE_ERROR'] = 'Could not load the booking. Please try again.';
+$MESS['RB_MANAGE_SESSION'] = 'The session has expired. Reload the page.';
+$MESS['RB_MANAGE_START'] = 'Visit starts';
+$MESS['RB_MANAGE_END'] = 'Visit ends';
+$MESS['RB_MANAGE_GUESTS'] = 'Guests';
+$MESS['RB_MANAGE_HALL'] = 'Hall';
+$MESS['RB_MANAGE_TABLES'] = 'Tables';
+$MESS['RB_MANAGE_STATUS'] = 'Status';
+$MESS['RB_MANAGE_NO_HALL'] = 'No hall assigned';
+$MESS['RB_MANAGE_NO_TABLE'] = 'No table assigned';
+$MESS['RB_MANAGE_CANCEL'] = 'Cancel booking';
+$MESS['RB_MANAGE_CONFIRM'] = 'Confirm that you want to cancel the booking.';
+$MESS['RB_MANAGE_KEEP'] = 'Keep booking';
+$MESS['RB_MANAGE_LOADING'] = 'Loading…';
+$MESS['RB_MANAGE_CANCELED'] = 'Canceled';
+$MESS['RB_MANAGE_NEW'] = 'New';
+$MESS['RB_MANAGE_APPROVED'] = 'Confirmed';
+$MESS['RB_MANAGE_ARRIVED'] = 'Arrived';
+$MESS['RB_MANAGE_COMPLETED'] = 'Completed';
+$MESS['RB_MANAGE_FAILED'] = 'No-show';
+$MESS['RB_MANAGE_UNAVAILABLE'] = 'This booking can no longer be canceled.';
+$MESS['RB_MANAGE_MINE'] = 'My bookings';
+$MESS['RB_MANAGE_EMPTY'] = 'No bookings yet.';
+$MESS['RB_MANAGE_LOGIN_REQUIRED'] = 'Sign in to view your bookings.';
+$MESS['RB_MANAGE_NEXT'] = 'Next';
+$MESS['RB_MANAGE_PREVIOUS'] = 'Previous';

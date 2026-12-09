@@ -41,6 +41,7 @@ class ReservationRepositoryTable extends Entity\DataManager
             new Entity\IntegerField('HALL_ID'),
             new Entity\StringField('CONTACT_NAME'),
             new Entity\StringField('CONTACT_PHONE'),
+            new Entity\StringField('GUEST_TOKEN_HASH'),
             new Entity\IntegerField('GUEST_COUNT'),
             new Entity\ReferenceField(
                 'HALL',

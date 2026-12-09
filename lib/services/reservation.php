@@ -291,7 +291,8 @@ class ReservationService
         $name,
         $phone,
         $guestCount,
-        $comment
+        $comment,
+        ?string $guestTokenHash = null
     ): int {
         $userId = (int)$userId;
         $hallId = (int)$hallId;
@@ -355,6 +356,7 @@ class ReservationService
                     'END_AT' => self::toBitrixDateTime($end),
                     'STATUS' => ReservationRepositoryTable::STATUS_NEW,
                     'COMMENT_TEXT' => $comment,
+                    'GUEST_TOKEN_HASH' => $guestTokenHash,
                     'CREATED_AT' => new BitrixDateTime(),
                 ]);
                 if (!$result->isSuccess()) {

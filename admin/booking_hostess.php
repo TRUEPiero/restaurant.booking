@@ -43,12 +43,8 @@ $APPLICATION->SetTitle($messages['TITLE']);
 foreach (['workspace', 'hostess'] as $style) {
     $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/' . $style . '.css');
 }
-foreach (['vue.min.js', 'konva.min.js', 'admin/map-background.js', 'admin/hostess.js'] as $script) {
-    $url = '/local/js/restaurant.booking/' . $script;
-    if ($script === 'admin/hostess.js') {
-        $url .= '?v=' . filemtime(__DIR__ . '/../include/js/' . $script);
-    }
-    $APPLICATION->AddHeadScript($url);
+foreach (['vue.min.js', 'konva.min.js', 'admin/map-background.js'] as $script) {
+    $APPLICATION->AddHeadScript('/local/js/restaurant.booking/' . $script);
 }
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 ?>
@@ -159,4 +155,5 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
         </section>
     </div>
 </div>
+<script src="/local/js/restaurant.booking/admin/hostess.js?v=<?= filemtime(__DIR__ . '/../include/js/admin/hostess.js') ?>"></script>
 <?php require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

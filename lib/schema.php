@@ -9,17 +9,21 @@ class SchemaMigrator
     public static function upgrade()
     {
         $version = Option::get('restaurant.booking', 'schema_version', '0');
+        if ($version === '7') {
+            return;
+        }
         if ($version === '6') {
             if (Option::get('restaurant.booking', 'crm_agent_interval', '') !== '15') {
                 self::ensureAgent();
                 Option::set('restaurant.booking', 'crm_agent_interval', '15');
             }
+            self::addGuestAccess(Application::getConnection());
             return;
         }
         $connection = Application::getConnection();
         if ($version === '5') {
             self::addCrmFieldMap($connection);
-            Option::set('restaurant.booking', 'schema_version', '6');
+            self::addGuestAccess($connection);
             return;
         }
         if (!$connection->isTableExists('booking_hall') || !$connection->isTableExists('booking_table')) {
@@ -67,7 +71,16 @@ class SchemaMigrator
         self::ensureAgent();
         Option::set('restaurant.booking', 'schema_version', '5');
         self::addCrmFieldMap($connection);
-        Option::set('restaurant.booking', 'schema_version', '6');
+        self::addGuestAccess($connection);
+    }
+
+    private static function addGuestAccess($connection): void
+    {
+        $fields = array_change_key_case($connection->getTableFields('booking_reservation'), CASE_UPPER);
+        if (!isset($fields['GUEST_TOKEN_HASH'])) {
+            $connection->queryExecute('ALTER TABLE booking_reservation ADD GUEST_TOKEN_HASH char(64) NULL');
+        }
+        Option::set('restaurant.booking', 'schema_version', '7');
     }
 
     private static function addCrmFieldMap($connection): void

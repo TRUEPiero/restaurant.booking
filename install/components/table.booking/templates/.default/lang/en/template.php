@@ -63,3 +63,13 @@ $MESS = [
     'RB_TABLE_CLOSED' => 'Temporarily closed',
     'RB_CLOSED_PERIOD' => 'Closure period',
 ];
+
+$MESS['RB_MANAGE'] = 'Manage booking';
+
+$MESS['RB_COPY_LINK'] = 'Copy link';
+
+$MESS['RB_SAVE_LINK'] = 'Save your personal link to view or cancel the booking.';
+
+$MESS['RB_COPIED'] = 'Link copied.';
+
+$MESS['RB_MY_BOOKINGS'] = 'My bookings';

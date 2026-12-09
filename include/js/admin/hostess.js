@@ -1,9 +1,11 @@
 (function () {
     'use strict';
 
-    document.addEventListener('DOMContentLoaded', function () {
+    function mount() {
+        const root = document.getElementById('booking-hostess');
+        if (!root || root.__vue__) return false;
         const source = document.getElementById('booking-hostess-config');
-        if (!source) return;
+        if (!source || typeof Vue === 'undefined') return false;
 
         const config = JSON.parse(source.textContent);
         let stage = null;
@@ -341,5 +343,13 @@
             mounted() { this.load(); },
             beforeDestroy() { this.clearMap(); },
         });
-    });
+        return true;
+    }
+
+    if (!mount()) {
+        const observer = new MutationObserver(function () {
+            if (mount()) observer.disconnect();
+        });
+        observer.observe(document.documentElement, {childList: true, subtree: true});
+    }
 })();

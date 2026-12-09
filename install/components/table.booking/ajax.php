@@ -53,6 +53,10 @@ try {
             break;
         
         case "create":
+            if (!$request->isHttps()) {
+                throw new \InvalidArgumentException(Loc::getMessage('RB_AJAX_HTTPS_REQUIRED'));
+            }
+            header('Cache-Control: no-store, private');
 
             $ids = $request->getPost('table_ids');
             if ($ids === null) {
@@ -61,7 +65,8 @@ try {
             if (!is_array($ids)) {
                 throw new \InvalidArgumentException(Loc::getMessage('RB_AJAX_TABLES_INVALID'));
             }
-            $result = array('reservation_id' => ReservationService::create(
+            $token = bin2hex(random_bytes(32));
+            $reservationId = ReservationService::create(
                 $GLOBALS['USER']->GetID(),
                 $hallId,
                 $ids,
@@ -70,8 +75,10 @@ try {
                 $request->getPost('name'),
                 $request->getPost('phone'),
                 $request->getPost('guest_count'),
-                $request->getPost('comment')
-            ));
+                $request->getPost('comment'),
+                hash('sha256', $token)
+            );
+            $result = ['reservation_id' => $reservationId, 'guest_access' => $reservationId . '.' . $token];
 
             break;
 

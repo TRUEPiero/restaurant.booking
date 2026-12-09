@@ -176,6 +176,11 @@ class restaurant_booking extends CModule
             true
         );
 
+        $publicRoute = $_SERVER['DOCUMENT_ROOT'] . '/booking/manage.php';
+        if (!is_file($publicRoute)) {
+            CopyDirFiles(__DIR__ . '/public/booking', dirname($publicRoute), false, true);
+        }
+
         return true;
 	}
 
