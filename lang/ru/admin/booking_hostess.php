@@ -15,6 +15,7 @@ $MESS['RB_HOSTESS_UNASSIGNED'] = 'Заявки без стола';
 $MESS['RB_HOSTESS_GUESTS'] = 'Гостей';
 $MESS['RB_HOSTESS_FREE'] = 'Свободен';
 $MESS['RB_HOSTESS_BUSY'] = 'Занят';
+$MESS['RB_HOSTESS_BUSY_UNTIL'] = 'Занят до #TIME#';
 $MESS['RB_HOSTESS_CLOSED'] = 'Закрыт';
 $MESS['RB_HOSTESS_NO_MAP'] = 'Схема зала недоступна.';
 $MESS['RB_HOSTESS_NO_VISITS'] = 'Броней нет.';

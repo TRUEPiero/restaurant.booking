@@ -14,7 +14,7 @@ if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D
 
 $messages = [];
 foreach (['TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIGNED', 'GUESTS',
-    'FREE', 'BUSY', 'CLOSED', 'ZOOM_IN', 'ZOOM_OUT', 'RESET_VIEW', 'TABLE_VISITS', 'SEATS', 'NO_MAP', 'NO_VISITS', 'NO_TABLES', 'LOADING', 'ERROR',
+    'FREE', 'BUSY', 'BUSY_UNTIL', 'CLOSED', 'ZOOM_IN', 'ZOOM_OUT', 'RESET_VIEW', 'TABLE_VISITS', 'SEATS', 'NO_MAP', 'NO_VISITS', 'NO_TABLES', 'LOADING', 'ERROR',
     'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'SAVED', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
     'NEW_BOOKING', 'WALK_IN', 'CREATE', 'NAME', 'PHONE', 'COMMENT', 'DURATION', 'MINUTES', 'AVAILABLE_TABLES', 'SELECT_TABLE', 'SELECT_AVAILABLE_TABLE', 'NO_CONTACT', 'CREATED',
     'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'MAP_VIEW', 'LIST_VIEW', 'NO_HALL_TABLES', 'WALK_IN_NOW', 'SELECTED_TABLE_UNAVAILABLE'] as $key) {
@@ -142,6 +142,8 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
             <div v-show="hasMap && mapView === 'map'" class="rb-hostess-map-frame">
                 <div ref="map" class="rb-hostess-map" @wheel.prevent="zoomWheel" @pointerdown="startPan"
                     @pointermove="pan" @pointerup="stopPan" @pointercancel="stopPan" @lostpointercapture="stopPan"></div>
+                <span v-for="badge in busyLabels" :key="badge.id" class="rb-hostess-busy-label"
+                    :style="{left: badge.left, top: badge.top}">{{ badge.text }}</span>
                 <div v-if="loading && mapView === 'map'" class="rb-hostess-map-loading" role="status">
                     <span class="rb-hostess-spinner" aria-hidden="true"></span>{{ t('LOADING') }}
                 </div>

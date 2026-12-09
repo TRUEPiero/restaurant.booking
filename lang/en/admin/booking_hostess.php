@@ -15,6 +15,7 @@ $MESS['RB_HOSTESS_UNASSIGNED'] = 'Requests without a table';
 $MESS['RB_HOSTESS_GUESTS'] = 'Guests';
 $MESS['RB_HOSTESS_FREE'] = 'Free';
 $MESS['RB_HOSTESS_BUSY'] = 'Occupied';
+$MESS['RB_HOSTESS_BUSY_UNTIL'] = 'Occupied until #TIME#';
 $MESS['RB_HOSTESS_CLOSED'] = 'Closed';
 $MESS['RB_HOSTESS_NO_MAP'] = 'Hall plan unavailable.';
 $MESS['RB_HOSTESS_NO_VISITS'] = 'No bookings.';

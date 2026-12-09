@@ -23,7 +23,7 @@ $messageKeys = [
     'MAP_MISSING', 'MAP_ERROR', 'REQUEST_ERROR', 'NAME_ERROR', 'PHONE_ERROR',
     'GUESTS_ERROR', 'DATE_ERROR', 'TIME_ERROR', 'AVAILABILITY_ERROR', 'SUCCESS_TABLE',
     'SUCCESS_REQUEST', 'HOUR', 'MINUTE', 'NO_SLOTS', 'BOOKING_SUMMARY',
-    'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD', 'CLOSED_PERIOD',
+    'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD', 'BUSY_UNTIL', 'CLOSED_PERIOD',
 ];
 $messages = [];
 foreach ($messageKeys as $key) {
@@ -143,6 +143,8 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                 </div>
                 <div v-if="hallId" v-show="placeView === 'map'" class="booking-map-wrapper">
                     <div ref="mapContainer" class="booking-map"></div>
+                    <span v-for="badge in busyLabels" :key="badge.id" class="booking-map-busy-label"
+                        :style="{left: badge.left, top: badge.top}">{{ badge.text }}</span>
                     <div class="booking-map-controls">
                         <button type="button" :aria-label="t.ZOOM_IN" @click="zoomBy(1.2)">+</button>
                         <button type="button" :aria-label="t.ZOOM_OUT" @click="zoomBy(1 / 1.2)">−</button>

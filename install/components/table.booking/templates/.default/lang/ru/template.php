@@ -60,6 +60,7 @@ $MESS = [
     'RB_VIEW_MAP' => 'Карта',
     'RB_VIEW_LIST' => 'Список',
     'RB_BUSY_PERIOD' => 'Время брони',
+    'RB_BUSY_UNTIL' => 'Занят до #TIME#',
     'RB_TABLE_CLOSED' => 'Временно закрыт',
     'RB_CLOSED_PERIOD' => 'Период закрытия',
 ];

@@ -37,6 +37,7 @@
                 halls: [],
                 items: [],
                 tables: [],
+                busyLabels: [],
                 mapView: 'map',
                 selectedMapTable: null,
                 tablePopupStyle: {left: '12px', top: '12px'},
@@ -419,6 +420,7 @@
                 },
                 clearMap() {
                     this.hasMap = false;
+                    this.busyLabels = [];
                     this.selectedMapTable = null;
                     if (resizeObserver) resizeObserver.disconnect();
                     if (stage) stage.destroy();
@@ -477,7 +479,10 @@
                             if (!table) return;
                             const surface = node.getClassName() === 'Group'
                                 ? node.findOne('.table-surface') : node;
-                            if (surface && table.state === 'busy') surface.fill('#c9796d');
+                            if (surface && table.state === 'busy') {
+                                surface.stroke('#dc2626');
+                                surface.strokeWidth(4);
+                            }
                             if (surface && table.state === 'closed') surface.fill('#7c8991');
                             const box = node.getClientRect({relativeTo: stage});
                             const circle = node.getClassName() === 'Circle' || node.getClassName() === 'Ellipse';
@@ -531,7 +536,35 @@
                         y: height / 2 - centerY * fitScale,
                     });
                     stage.batchDraw();
+                    this.updateBusyLabels();
                     this.updateTableFocus();
+                },
+                updateBusyLabels() {
+                    if (!stage) {
+                        this.busyLabels = [];
+                        return;
+                    }
+
+                    const scale = stage.scaleX();
+                    this.busyLabels = this.tables.filter(table => table.state === 'busy' && table.busyUntil)
+                        .reduce((labels, table) => {
+                            const box = tableBoxes.get(table.id);
+                            if (!box) return labels;
+
+                            const end = table.busyUntil;
+                            const until = end.slice(0, 10) === this.date
+                                ? end.slice(11, 16)
+                                : `${end.slice(8, 10)}.${end.slice(5, 7)} ${end.slice(11, 16)}`;
+                            const center = stage.x() + (box.x + box.width / 2) * scale;
+                            const middle = stage.y() + (box.y + box.height / 2) * scale;
+                            labels.push({
+                                id: table.id,
+                                text: this.t('BUSY_UNTIL').replace('#TIME#', until),
+                                left: `${center}px`,
+                                top: `${middle}px`,
+                            });
+                            return labels;
+                        }, []);
                 },
                 zoomMap(factor, point) {
                     if (!stage) return;
@@ -548,6 +581,7 @@
                     });
                     stage.scale({x: next, y: next});
                     stage.batchDraw();
+                    this.updateBusyLabels();
                     this.updateTableFocus();
                 },
                 zoomWheel(event) {
@@ -572,6 +606,7 @@
                     if (activePan.moved && stage.scaleX() > fitScale) {
                         stage.position({x: activePan.viewX + dx, y: activePan.viewY + dy});
                         stage.batchDraw();
+                        this.updateBusyLabels();
                         this.updateTableFocus();
                     }
                 },

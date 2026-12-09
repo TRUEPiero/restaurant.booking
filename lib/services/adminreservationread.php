@@ -278,12 +278,15 @@ class AdminReservationReadService
             if ($tableRows) {
                 $closed = AvailabilityService::closures(array_column($tableRows, 'ID'), $moment, $moment->modify('+1 second'));
             }
-            $busy = [];
+            $busyUntil = [];
             $at = $moment->format('Y-m-d H:i');
             foreach ($items as $item) {
                 if ($item['canAssign'] && $item['start'] <= $at && $item['end'] > $at) {
                     foreach ($item['tables'] as $table) {
-                        $busy[$table['id']] = true;
+                        $tableId = (int)$table['id'];
+                        if (!isset($busyUntil[$tableId]) || $item['end'] > $busyUntil[$tableId]) {
+                            $busyUntil[$tableId] = $item['end'];
+                        }
                     }
                 }
             }
@@ -294,7 +297,8 @@ class AdminReservationReadService
                     'name' => (string)$row['NAME'],
                     'capacity' => (int)$row['CAPACITY'],
                     'code' => (string)$row['CODE'],
-                    'state' => isset($busy[$id]) ? 'busy' : (isset($closed[$id]) ? 'closed' : 'free'),
+                    'state' => isset($busyUntil[$id]) ? 'busy' : (isset($closed[$id]) ? 'closed' : 'free'),
+                    'busyUntil' => $busyUntil[$id] ?? null,
                 ];
             }
         }

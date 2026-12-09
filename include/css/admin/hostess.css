@@ -53,6 +53,7 @@
 }
 
 .rb-hostess-map-frame { position: relative; overflow: hidden; border-radius: 10px; }
+.rb-hostess-busy-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 3px 6px; border: 1px solid #dc2626; border-radius: 5px; background: #fff; color: #a61b1b; font-size: 11px; line-height: 1.2; white-space: nowrap; pointer-events: none; }
 .rb-hostess-map { height: clamp(300px, 52vh, 590px); cursor: grab; touch-action: none; }
 .rb-hostess-map:active { cursor: grabbing; }
 .rb-hostess-map-loading, .rb-hostess-map-skeleton { display: flex; align-items: center; justify-content: center; gap: 12px; color: #536477; font-weight: 600; }

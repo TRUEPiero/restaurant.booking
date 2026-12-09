@@ -46,6 +46,7 @@ window.addEventListener('load', () => {
             // Состояние столиков
             busy: [],
             busyIntervals: {},
+            busyLabels: [],
             closed: [],
             closedIntervals: {},
             selected: [],
@@ -519,6 +520,7 @@ window.addEventListener('load', () => {
                     this.disableDragging();
 
                     // Добавляем обработчики столиков.
+                    this.tableBaseColors = new WeakMap();
                     this.bindTableEvents();
                     this.bindMapZoom();
 
@@ -614,6 +616,7 @@ window.addEventListener('load', () => {
                     this.panPointer = pointer;
                     this.stage.batchDraw();
                     this.updateTableDialogPosition();
+                    this.updateBusyLabels();
                 });
                 this.stage.on('mouseup.booking touchend.booking mouseleave.booking', () => {
                     this.panPointer = null;
@@ -640,6 +643,7 @@ window.addEventListener('load', () => {
                 this.stage.position({x: target.x - point.x * scale, y: target.y - point.y * scale});
                 this.stage.batchDraw();
                 this.updateTableDialogPosition();
+                this.updateBusyLabels();
             },
 
             centerMap() {
@@ -652,6 +656,7 @@ window.addEventListener('load', () => {
                 this.stage.position(this.fitMapPosition(this.baseScale, this.stage.width(), this.stage.height()));
                 this.stage.batchDraw();
                 this.updateTableDialogPosition();
+                this.updateBusyLabels();
             },
 
             /**
@@ -719,6 +724,10 @@ window.addEventListener('load', () => {
                     }
 
                     this.tableNodes.get(resolvedId).push(node);
+                    const shape = this.getTableShape(node);
+                    if (shape) {
+                        this.tableBaseColors.set(shape, shape.fill());
+                    }
 
                     // Удаляем ранее назначенные обработчики.
                     node.off('.booking');
@@ -853,18 +862,57 @@ window.addEventListener('load', () => {
                             return;
                         }
 
-                        shape.fill(colors.fill);
+                        shape.fill(this.isBusy(table) && !this.isClosed(table)
+                            ? this.tableBaseColors.get(shape) || '#ffffff'
+                            : colors.fill);
                         shape.stroke(colors.stroke);
 
                         shape.strokeWidth(
-                            this.isSelected(table) || hovered
-                                ? 3
-                                : 2
+                            this.isBusy(table) && !this.isClosed(table) ? 4 : (this.isSelected(table) || hovered ? 3 : 2)
                         );
                     });
                 });
 
                 this.stage.batchDraw();
+                this.updateBusyLabels();
+            },
+
+            busyUntil(table) {
+                const intervals = this.tableBusyIntervals(table);
+                const interval = intervals.find(item =>
+                    item.start_at <= this.startAt && item.end_at > this.startAt
+                ) || intervals[0];
+                if (!interval) {
+                    return '';
+                }
+                const end = interval.end_at;
+                const time = end.slice(11, 16);
+                return end.slice(0, 10) === this.bookingDate
+                    ? time : `${end.slice(8, 10)}.${end.slice(5, 7)} ${time}`;
+            },
+
+            updateBusyLabels() {
+                if (!this.stage || !this.availabilityLoaded || this.loadingAvailability) {
+                    this.busyLabels = [];
+                    return;
+                }
+                const scale = this.stage.scaleX();
+                this.busyLabels = this.activeTables.filter(table => this.isBusy(table) && !this.isClosed(table)).flatMap(table => {
+                    const node = (this.tableNodes.get(Number(table.ID)) || [])[0];
+                    const until = this.busyUntil(table);
+                    if (!node || !until) {
+                        return [];
+                    }
+                    const box = node.getClientRect({relativeTo: this.stage});
+                    const center = this.stage.x() + (box.x + box.width / 2) * scale;
+                    const middle = this.stage.y() + (box.y + box.height / 2) * scale;
+                    return [{
+                        id: table.ID,
+                        text: this.t.BUSY_UNTIL.replace('#TIME#', until),
+                        left: `${center}px`,
+                        top: `${middle}px`
+                    }];
+                });
             },
 
             /**
@@ -877,7 +925,7 @@ window.addEventListener('load', () => {
                 // Занят.
                 if (this.isBusy(table)) {
                     return {
-                        fill: '#fecaca',
+                        fill: null,
                         stroke: '#dc2626'
                     };
                 }
@@ -995,6 +1043,7 @@ window.addEventListener('load', () => {
 
                 this.mapViewportReady = true;
                 this.stage.batchDraw();
+                this.updateBusyLabels();
                 this.$nextTick(() => this.updateTableDialogPosition());
             },
 
@@ -1037,6 +1086,8 @@ window.addEventListener('load', () => {
                 this.mapZoom = 1;
                 this.mapViewportReady = false;
                 this.panPointer = null;
+                this.busyLabels = [];
+                this.tableBaseColors = null;
             },
 
             // =============================================
