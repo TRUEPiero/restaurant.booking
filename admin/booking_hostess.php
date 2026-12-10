@@ -18,7 +18,8 @@ foreach (['TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIG
     'FREE', 'BUSY', 'BUSY_UNTIL', 'CLOSED', 'ZOOM_IN', 'ZOOM_OUT', 'RESET_VIEW', 'TABLE_VISITS', 'SEATS', 'NO_MAP', 'NO_VISITS', 'NO_TABLES', 'LOADING', 'ERROR',
     'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'SAVED', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
     'NEW_BOOKING', 'WALK_IN', 'CREATE', 'NAME', 'PHONE', 'COMMENT', 'DURATION', 'MINUTES', 'AVAILABLE_TABLES', 'SELECT_TABLE', 'SELECT_AVAILABLE_TABLE', 'NO_CONTACT', 'CREATED',
-    'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'MAP_VIEW', 'LIST_VIEW', 'NO_HALL_TABLES', 'WALK_IN_NOW', 'SELECTED_TABLE_UNAVAILABLE',
+    'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'MAP_VIEW', 'LIST_VIEW', 'TABLE_VIEWS', 'TIMELINE_VIEW',
+    'TIMELINE_START', 'TIMELINE_MATCH', 'TIMELINE_BOOK', 'NO_HALL_TABLES', 'WALK_IN_NOW', 'SELECTED_TABLE_UNAVAILABLE',
     'WAITLIST', 'WAITLIST_ADD', 'WAITLIST_EMPTY', 'WAITLIST_CREATED', 'WAITLIST_CLOSED', 'WAITLIST_CLOSE', 'WAITLIST_CLOSE_CONFIRM',
     'WAITLIST_MATCHES', 'WAITLIST_BOOK', 'WAITLIST_DURATION', 'WAITLIST_HISTORY', 'WAITLIST_BOOKED_STATUS', 'WAITLIST_CLOSED_STATUS',
     'WAITLIST_PREFERRED', 'WAITLIST_NO_TABLE', 'WAITLIST_CHOOSE_TABLE', 'WAITLIST_CHANGE_TIME', 'WAITLIST_TIME_SAVED'] as $key) {
@@ -68,7 +69,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
     </header>
     <div class="rb-toolbar">
         <label class="rb-hostess-filter-date">{{ t('DATE') }}<input type="date" v-model="date" @change="load"></label>
-        <label class="rb-hostess-filter-time">{{ t('TIME') }}<input type="time" v-model="time" @change="load"></label>
+        <label class="rb-hostess-filter-time">{{ t(mapView === 'timeline' ? 'TIMELINE_START' : 'TIME') }}<input type="time" v-model="time" :step="mapView === 'timeline' ? 600 : 60" @change="changeFilterTime"></label>
         <label class="rb-hostess-filter-hall">{{ t('HALL') }}
             <select v-model.number="hallId" @change="load">
                 <option v-if="!halls.length" :value="0">—</option>
@@ -173,10 +174,11 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
 
         <section class="rb-panel rb-hostess-panel rb-hostess-map-panel" :aria-busy="loading">
             <div class="rb-hostess-map-heading">
-                <h2>{{ t('MAP') }}</h2>
-                <div class="rb-hostess-view-tabs" role="group" :aria-label="t('MAP')">
+                <h2>{{ t(mapView === 'timeline' ? 'TIMELINE_VIEW' : 'MAP') }}</h2>
+                <div class="rb-hostess-view-tabs" role="group" :aria-label="t('TABLE_VIEWS')">
                     <button type="button" :aria-pressed="mapView === 'map'" @click="setMapView('map')">{{ t('MAP_VIEW') }}</button>
                     <button type="button" :aria-pressed="mapView === 'list'" @click="setMapView('list')">{{ t('LIST_VIEW') }}</button>
+                    <button type="button" :aria-pressed="mapView === 'timeline'" @click="setMapView('timeline')">{{ t('TIMELINE_VIEW') }}</button>
                 </div>
             </div>
             <div v-show="hasMap && mapView === 'map'" class="rb-hostess-map-frame">
@@ -239,6 +241,56 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                 </li>
             </ul>
             <p v-if="mapView === 'list' && !tables.length && !loading" class="rb-empty">{{ t('NO_HALL_TABLES') }}</p>
+            <div v-if="mapView === 'timeline'" class="rb-hostess-timeline">
+                <div class="rb-hostess-timeline-search">
+                    <label>{{ t('GUESTS') }}<input type="number" v-model.number="timelineSearch.guests" min="1" max="1000" @input="loadTimelineAvailability"></label>
+                    <label>{{ t('DURATION') }}
+                        <select v-model.number="timelineSearch.duration" @change="loadTimelineAvailability">
+                            <option v-for="minutes in [30, 60, 90, 120, 150, 180, 210, 240, 270, 300]" :key="minutes" :value="minutes">{{ minutes }} {{ t('MINUTES') }}</option>
+                        </select>
+                    </label>
+                    <span v-if="timelineChecking" class="rb-hostess-timeline-hint">{{ t('LOADING') }}</span>
+                    <span v-else-if="timelineError" class="rb-hostess-timeline-hint">{{ timelineError }}</span>
+                    <span v-else class="rb-hostess-timeline-hint">{{ t('TIMELINE_MATCH') }}: {{ timelineRows.filter(row => timelineFits(row.table)).length }}</span>
+                </div>
+                <div class="rb-hostess-timeline-legend">
+                    <span class="rb-hostess-timeline-key rb-hostess-timeline-key-free">{{ t('FREE') }}</span>
+                    <span class="rb-hostess-timeline-key rb-hostess-timeline-key-busy">{{ t('BUSY') }}</span>
+                    <span class="rb-hostess-timeline-key rb-hostess-timeline-key-closed">{{ t('CLOSED') }}</span>
+                </div>
+                <div v-if="timelineRows.length" ref="timelineScroll" class="rb-hostess-timeline-scroll">
+                    <div class="rb-hostess-timeline-grid">
+                        <div class="rb-hostess-timeline-label rb-hostess-timeline-corner">{{ t('SEATS') }}</div>
+                        <div class="rb-hostess-timeline-axis">
+                            <span v-for="(hour, index) in timelineHours" :key="hour"
+                                :class="{'rb-hostess-timeline-last-hour': index === 24}"
+                                :style="{left: (index / 24 * 100) + '%'}">{{ hour }}</span>
+                        </div>
+                        <template v-for="row in timelineRows">
+                            <div :key="'label-' + row.table.id" class="rb-hostess-timeline-label">
+                                <strong>{{ row.table.name }}</strong><small>{{ row.table.capacity }} {{ t('SEATS') }}</small>
+                            </div>
+                            <div :key="'track-' + row.table.id" class="rb-hostess-timeline-track">
+                                <span v-for="(segment, index) in timelineOpenSegments" :key="'open-' + index"
+                                    class="rb-hostess-timeline-open" :style="timelineSlotStyle(segment)"></span>
+                                <span v-for="(closure, index) in row.closures" :key="'closure-' + index"
+                                    class="rb-hostess-timeline-closure" :style="timelineBlockStyle(closure.start, closure.end)"
+                                    :title="t('CLOSED') + ': ' + closure.start.replace('T', ' ') + ' – ' + closure.end.replace('T', ' ')"></span>
+                                <a v-for="visit in row.visits" :key="'visit-' + visit.id" :href="detailUrl(visit.id)"
+                                    class="rb-hostess-timeline-visit" :class="'rb-hostess-timeline-' + visit.state"
+                                    :style="timelineBlockStyle(visit.start, visit.end)" :title="timelineVisitTitle(visit)">
+                                    #{{ visit.id }} · {{ visit.start.slice(11, 16) }}–{{ visit.end.slice(11, 16) }}
+                                </a>
+                                <button v-if="timelineFits(row.table)" type="button" class="rb-hostess-timeline-choice"
+                                    :style="timelineBlockStyle(timelineSearchStart(), timelineSearchEnd())"
+                                    :aria-label="t('TIMELINE_BOOK') + ': ' + row.table.name"
+                                    :title="t('TIMELINE_BOOK') + ': ' + row.table.name" @click="openTimelineBooking(row.table)">{{ t('TIMELINE_BOOK') }}</button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+                <p v-else-if="!loading" class="rb-empty">{{ t('NO_HALL_TABLES') }}</p>
+            </div>
         </section>
 
         <section class="rb-panel rb-hostess-panel rb-hostess-visits-panel" :aria-busy="loading">

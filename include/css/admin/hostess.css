@@ -17,7 +17,7 @@
 #booking-hostess .rb-toolbar { align-items: flex-end; justify-content: flex-start; flex-wrap: wrap; gap: 12px; padding: 16px 18px; border: 1px solid var(--rb-line); border-radius: 14px; background: #fff; }
 #booking-hostess .rb-toolbar label { min-width: 0; gap: 6px; }
 #booking-hostess .rb-hostess-filter-date { width: 160px; }
-#booking-hostess .rb-hostess-filter-time { width: 140px; }
+#booking-hostess .rb-hostess-filter-time { width: 150px; }
 #booking-hostess .rb-hostess-filter-hall { width: 200px; }
 #booking-hostess.rb-workspace .rb-toolbar input,
 #booking-hostess.rb-workspace .rb-toolbar select {
@@ -132,3 +132,37 @@
     #booking-hostess .rb-hostess-filter-date, #booking-hostess .rb-hostess-filter-time { width: calc(50% - 6px); }
     #booking-hostess .rb-hostess-filter-hall, #booking-hostess .rb-toolbar > .rb-button { width: 100%; }
 }
+
+.rb-hostess-timeline-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+.rb-hostess-timeline-search label { display: grid; gap: 5px; min-width: 110px; color: #64758a; font-size: 13px; font-weight: 600; }
+#booking-hostess .rb-hostess-timeline-search input,
+#booking-hostess .rb-hostess-timeline-search select { height: 40px; padding: 0 11px; border: 1px solid #cbd6df; border-radius: 9px; background: #fff; color: var(--rb-ink); font: inherit; }
+.rb-hostess-timeline-search label:first-child { width: 100px; min-width: 100px; }
+.rb-hostess-timeline-hint { padding-bottom: 10px; color: #536477; font-size: 13px; }
+.rb-hostess-timeline-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 10px; color: #536477; font-size: 12px; }
+.rb-hostess-timeline-key { display: inline-flex; align-items: center; gap: 5px; }
+.rb-hostess-timeline-key::before { content: ''; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #b8c8d1; background: #f0f3f5; }
+.rb-hostess-timeline-key-free::before { background: #e7f5ec; border-color: #b7dac6; }
+.rb-hostess-timeline-key-busy::before { background: #dce9f5; border-color: #9db8d1; }
+.rb-hostess-timeline-key-closed::before { background: #f7e5e3; border-color: #d8a5a0; }
+.rb-hostess-timeline-scroll { max-width: 100%; overflow-x: auto; overflow-y: hidden; border: 1px solid #dfe7ed; border-radius: 9px; }
+.rb-hostess-timeline-grid { display: grid; grid-template-columns: 160px 2880px; width: max-content; }
+.rb-hostess-timeline-label { position: sticky; left: 0; z-index: 4; display: grid; align-content: center; gap: 2px; min-height: 60px; padding: 8px 11px; border-right: 1px solid #d2dfe5; border-bottom: 1px solid #e4ebf0; background: #fff; white-space: nowrap; }
+.rb-hostess-timeline-label strong { overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.rb-hostess-timeline-label small { color: #64758a; font-size: 11px; }
+.rb-hostess-timeline-corner { min-height: 40px; background: #f5f8f9; color: #536477; font-size: 12px; }
+.rb-hostess-timeline-axis { position: relative; min-height: 40px; background: #f5f8f9; border-bottom: 1px solid #d2dfe5; }
+.rb-hostess-timeline-axis span { position: absolute; bottom: 8px; transform: translateX(-50%); color: #536477; font-size: 11px; }
+.rb-hostess-timeline-axis .rb-hostess-timeline-last-hour { transform: translateX(-100%); }
+.rb-hostess-timeline-track { position: relative; height: 60px; border-bottom: 1px solid #e4ebf0; background-color: #edf1f3;
+    background-image: linear-gradient(to right, #cad8de 1px, transparent 1px), linear-gradient(to right, #e1e9ed 1px, transparent 1px);
+    background-size: 120px 100%, 20px 100%; }
+.rb-hostess-timeline-open, .rb-hostess-timeline-closure, .rb-hostess-timeline-visit, .rb-hostess-timeline-choice { position: absolute; top: 8px; height: 43px; box-sizing: border-box; }
+.rb-hostess-timeline-open { top: 0; height: 100%; background: #e7f5ec; opacity: .8; pointer-events: none; }
+.rb-hostess-timeline-closure { background: #f7e5e3; border: 1px solid #d8a5a0; border-radius: 4px; }
+.rb-hostess-timeline-visit { z-index: 1; display: flex; align-items: center; overflow: hidden; padding: 0 6px; border: 1px solid #91afc8; border-radius: 5px; background: #dce9f5; color: #24425c; font-size: 11px; text-decoration: none; white-space: nowrap; }
+.rb-hostess-timeline-visit:hover { background: #c6dcef; text-decoration: none; }
+.rb-hostess-timeline-completed { border-color: #9dbfa4; background: #e5f0e4; color: #355a3b; }
+#booking-hostess .rb-hostess-timeline-choice { z-index: 2; overflow: hidden; padding: 0 5px; border: 1px solid #79bbaa; border-radius: 5px; background: #c9eadb88; color: #145f51; cursor: pointer; font-size: 11px; font-weight: 600; white-space: nowrap; }
+#booking-hostess .rb-hostess-timeline-choice:hover { border-color: #168e7e; background: #a9dec9bb; }
+.rb-hostess-timeline-visit:focus-visible, .rb-hostess-timeline-choice:focus-visible { outline: 2px solid #0c8b7b; outline-offset: 2px; }

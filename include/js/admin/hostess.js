@@ -12,6 +12,7 @@
             const minutes = String(index % 6 * 10).padStart(2, '0');
             return hours + ':' + minutes;
         });
+        const timelineHours = Array.from({length: 25}, (_, hour) => String(hour).padStart(2, '0') + ':00');
         let stage = null;
         let tableBoxes = new Map();
         let tableNodes = new Map();
@@ -27,6 +28,8 @@
         let loadVersion = 0;
         let selectionVersion = 0;
         let createVersion = 0;
+        let timelineVersion = 0;
+        let timelineRefreshTimer = null;
 
         new Vue({
             el: '#booking-hostess',
@@ -47,6 +50,12 @@
                 waitlistError: '',
                 busyLabels: [],
                 mapView: 'map',
+                timeline: {visits: [], closures: [], openSlots: []},
+                timelineHours,
+                timelineSearch: {guests: 4, duration: 120},
+                timelineAvailableIds: [],
+                timelineChecking: false,
+                timelineError: '',
                 selectedMapTable: null,
                 tablePopupStyle: {left: '12px', top: '12px'},
                 statuses: config.statuses,
@@ -103,6 +112,26 @@
                         {key: 'UNASSIGNED', items: this.items.filter(item => !item.tables.length)},
                     ];
                 },
+                timelineRows() {
+                    return this.tables.map(table => ({
+                        table,
+                        visits: this.timeline.visits.filter(visit => visit.tableId === table.id),
+                        closures: this.timeline.closures.filter(closure => closure.tableId === table.id),
+                    }));
+                },
+                timelineOpenSegments() {
+                    const segments = [];
+                    let start = -1;
+                    this.timeline.openSlots.forEach((open, index) => {
+                        if (open && start < 0) start = index;
+                        if (!open && start >= 0) {
+                            segments.push({start, end: index});
+                            start = -1;
+                        }
+                    });
+                    if (start >= 0) segments.push({start, end: this.timeline.openSlots.length});
+                    return segments;
+                },
             },
             methods: {
                 t(key) { return config.messages[key] || key; },
@@ -121,15 +150,114 @@
                 guestName(item) { return item.name || this.t('NO_CONTACT'); },
                 setMapView(view) {
                     if (this.mapView === view) return;
+                    timelineVersion++;
+                    this.timelineAvailableIds = [];
                     this.mapView = view;
-                    if (view === 'list') {
+                    if (view !== 'map') {
                         this.closeTable();
+                        if (view === 'timeline') {
+                            this.snapTimelineTime();
+                            this.load();
+                        }
                     } else {
                         this.$nextTick(() => {
                             this.fitMap();
                             if (renderFloor) renderFloor();
                         });
                     }
+                },
+                timelineClock(value) {
+                    const [date, time] = value.split('T');
+                    const [year, month, day] = date.split('-').map(Number);
+                    const [hour, minute] = time.split(':').map(Number);
+                    return Date.UTC(year, month - 1, day, hour, minute);
+                },
+                timelineBlockStyle(start, end) {
+                    const dayStart = this.timelineClock(this.date + 'T00:00');
+                    const first = Math.max(0, (this.timelineClock(start) - dayStart) / 60000);
+                    const last = Math.min(1440, (this.timelineClock(end) - dayStart) / 60000);
+                    return {
+                        left: (first / 1440 * 100) + '%',
+                        width: (Math.max(0, last - first) / 1440 * 100) + '%',
+                    };
+                },
+                timelineSlotStyle(segment) {
+                    return {
+                        left: (segment.start / 144 * 100) + '%',
+                        width: ((segment.end - segment.start) / 144 * 100) + '%',
+                    };
+                },
+                timelineVisitTitle(visit) {
+                    return '#' + visit.id + ' · ' + visit.start.replace('T', ' ') + ' – '
+                        + visit.end.replace('T', ' ') + ' · ' + this.statuses[visit.status]
+                        + ' · ' + this.t('GUESTS') + ': ' + visit.guests;
+                },
+                timelineSearchStart() {
+                    return this.date + 'T' + this.time;
+                },
+                timelineSearchEnd() {
+                    const start = this.timelineClock(this.timelineSearchStart());
+                    const end = new Date(start + this.timelineSearch.duration * 60000);
+                    return end.toISOString().slice(0, 16);
+                },
+                timelineFits(table) {
+                    return !this.timelineChecking && this.timelineAvailableIds.includes(table.id)
+                        && table.capacity >= this.timelineSearch.guests;
+                },
+                changeFilterTime() {
+                    if (this.mapView === 'timeline') this.snapTimelineTime();
+                    this.load();
+                },
+                snapTimelineTime() {
+                    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(this.time)) return;
+                    const minutes = Number(this.time.slice(0, 2)) * 60 + Number(this.time.slice(3, 5));
+                    this.time = timeOptions[Math.min(143, Math.ceil(minutes / 10))];
+                },
+                scrollTimelineToTime() {
+                    this.$nextTick(() => {
+                        const scroll = this.$refs.timelineScroll;
+                        if (!scroll) return;
+                        const minutes = Number(this.time.slice(0, 2)) * 60
+                            + Number(this.time.slice(3, 5));
+                        scroll.scrollLeft = 160 + minutes * 2 - scroll.clientWidth * 0.3;
+                    });
+                },
+                refreshTimelineIfVisible() {
+                    if (this.mapView === 'timeline' && !document.hidden && !this.loading
+                        && !this.saving && !this.createForm && !this.waitlistForm) {
+                        this.load();
+                    }
+                },
+                async loadTimelineAvailability() {
+                    const version = ++timelineVersion;
+                    this.timelineAvailableIds = [];
+                    this.timelineError = '';
+                    if (this.mapView !== 'timeline' || !this.hallId || !this.time
+                        || !Number.isInteger(this.timelineSearch.guests) || this.timelineSearch.guests < 1
+                        || !timeOptions.includes(this.time)) {
+                        this.timelineChecking = false;
+                        return;
+                    }
+                    this.timelineChecking = true;
+                    try {
+                        const tables = await this.request('manual_available', {
+                            hallId: this.hallId, source: 'phone', start: this.timelineSearchStart(),
+                            duration: this.timelineSearch.duration,
+                        });
+                        if (version !== timelineVersion) return;
+                        this.timelineAvailableIds = tables.map(table => table.id);
+                    } catch (error) {
+                        if (version === timelineVersion) this.timelineError = error.message;
+                    } finally {
+                        if (version === timelineVersion) this.timelineChecking = false;
+                    }
+                },
+                openTimelineBooking(table) {
+                    if (!this.timelineFits(table)) return;
+                    this.openCreate('phone', table, {
+                        start: this.timelineSearchStart(), guests: this.timelineSearch.guests,
+                        duration: this.timelineSearch.duration,
+                    });
                 },
                 openTableFromList(table) {
                     this.mapView = 'map';
@@ -231,14 +359,15 @@
                     }
                     focusLayer.batchDraw();
                 },
-                openCreate(source, table = null) {
-                    if (table && table.state !== 'free') return;
+                openCreate(source, table = null, preset = null) {
+                    if (table && table.state !== 'free' && !preset) return;
                     this.closeWaitlistForm();
-                    const localStart = this.date + 'T' + this.time;
+                    const localStart = preset ? preset.start : this.date + 'T' + this.time;
                     this.createForm = {
                         source, hallId: table ? this.hallId : 0,
                         tableIds: table ? [table.id] : [], start: localStart,
-                        duration: 120, guests: 2, name: '', phone: '', comment: '',
+                        duration: preset ? preset.duration : 120,
+                        guests: preset ? preset.guests : 2, name: '', phone: '', comment: '',
                     };
                     this.createDate = localStart.slice(0, 10);
                     this.createTime = localStart.slice(11, 16);
@@ -498,13 +627,19 @@
                     return result.data;
                 },
                 async load() {
+                    if (this.mapView === 'timeline' && this.time) this.snapTimelineTime();
                     const version = ++loadVersion;
+                    timelineVersion++;
+                    this.timelineAvailableIds = [];
+                    this.timelineChecking = false;
                     this.clearSelection();
                     this.error = '';
                     this.notice = '';
                     if (!this.date || !this.time) {
                         this.items = [];
                         this.tables = [];
+                        this.timeline = {visits: [], closures: [], openSlots: []};
+                        this.timelineAvailableIds = [];
                         this.waitlist = [];
                         this.waitlistHistory = [];
                         this.waitlistChoice = {};
@@ -526,6 +661,7 @@
                         this.halls = data.halls;
                         this.items = data.items;
                         this.tables = data.tables;
+                        this.timeline = data.timeline || {visits: [], closures: [], openSlots: []};
                         this.waitlist = data.waitlist || [];
                         this.waitlistHistory = data.waitlistHistory || [];
                         this.waitlistChoice = {};
@@ -540,11 +676,17 @@
                             this.fitMap();
                             if (renderFloor) renderFloor();
                         }
+                        if (this.mapView === 'timeline') {
+                            this.loadTimelineAvailability();
+                            this.scrollTimelineToTime();
+                        }
                     } catch (error) {
                         if (version === loadVersion) {
                             this.error = error.message;
                             this.items = [];
                             this.tables = [];
+                            this.timeline = {visits: [], closures: [], openSlots: []};
+                            this.timelineAvailableIds = [];
                             this.waitlist = [];
                             this.waitlistHistory = [];
                             this.waitlistChoice = {};
@@ -842,10 +984,14 @@
             },
             mounted() {
                 window.addEventListener('keydown', this.handleEscape);
+                window.addEventListener('focus', this.refreshTimelineIfVisible);
+                timelineRefreshTimer = window.setInterval(this.refreshTimelineIfVisible, 60000);
                 this.load();
             },
             beforeDestroy() {
                 window.removeEventListener('keydown', this.handleEscape);
+                window.removeEventListener('focus', this.refreshTimelineIfVisible);
+                window.clearInterval(timelineRefreshTimer);
                 this.clearMap();
             },
         });

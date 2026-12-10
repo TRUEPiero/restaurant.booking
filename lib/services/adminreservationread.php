@@ -267,6 +267,7 @@ class AdminReservationReadService
         self::attachTables($items);
 
         $tables = [];
+        $timeline = ['visits' => [], 'closures' => [], 'openSlots' => []];
         if ($hall) {
             $closed = [];
             $tableRows = TableRepositoryTable::getList([
@@ -301,6 +302,44 @@ class AdminReservationReadService
                     'busyUntil' => $busyUntil[$id] ?? null,
                 ];
             }
+
+            $tableIds = array_column($tableRows, 'ID');
+            $activeTableIds = array_fill_keys(array_map('intval', $tableIds), true);
+            foreach ($items as $item) {
+                if (!in_array($item['status'], self::GUEST_STATUSES, true)) {
+                    continue;
+                }
+                foreach ($item['tables'] as $table) {
+                    if (!isset($activeTableIds[$table['id']])) {
+                        continue;
+                    }
+                    $timeline['visits'][] = [
+                        'id' => $item['id'], 'tableId' => $table['id'],
+                        'start' => str_replace(' ', 'T', $item['start']),
+                        'end' => str_replace(' ', 'T', $item['end']),
+                        'status' => $item['status'], 'guests' => $item['guests'],
+                        'state' => $item['status'] === ReservationRepositoryTable::STATUS_SUCCESS
+                            ? 'completed' : 'occupied',
+                    ];
+                }
+            }
+            $dayClosures = AvailabilityService::closures($tableIds, $day, $day->modify('+1 day'));
+            foreach ($dayClosures as $tableId => $intervals) {
+                foreach ($intervals as $interval) {
+                    $timeline['closures'][] = [
+                        'tableId' => (int)$tableId,
+                        'start' => $interval['start_at'],
+                        'end' => $interval['end_at'],
+                    ];
+                }
+            }
+            $settings = BookingSettings::get();
+            for ($index = 0; $index < 144; $index++) {
+                $slotStart = $day->modify('+' . ($index * 10) . ' minutes');
+                $timeline['openSlots'][] = BookingSettings::isOpenInterval(
+                    $slotStart, $slotStart->modify('+10 minutes'), $settings
+                );
+            }
         }
 
         $map = json_decode((string)($hall['MAP'] ?? ''), true);
@@ -312,6 +351,7 @@ class AdminReservationReadService
             'map' => $map, 'backgroundUrl' => $imageId > 0 ? (string)\CFile::GetPath($imageId) : '',
             'waitlist' => $waitlist['items'], 'waitlistHistory' => $waitlist['history'],
             'suggestions' => $waitlist['suggestions'],
+            'timeline' => $timeline,
         ];
     }
 
