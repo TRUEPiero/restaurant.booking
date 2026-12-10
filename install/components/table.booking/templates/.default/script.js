@@ -83,10 +83,10 @@ window.addEventListener('load', () => {
                 return Array.from({length: 1440 / this.timeStep}, (_, index) => {
                     const minutes = index * this.timeStep;
                     const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-                    return {value, available: this.isIntervalAllowed(
-                        this.bookingDate, value, this.selected.length ? this.durationMinutes : 120
-                    )};
-                });
+                    return value;
+                }).filter(value => this.isIntervalAllowed(
+                    this.bookingDate, value, this.selected.length ? this.durationMinutes : 120
+                ) && this.areSelectedTablesAvailable(this.bookingDate, value));
             },
 
             workingHoursText() {
@@ -177,7 +177,8 @@ window.addEventListener('load', () => {
                 if (!this.bookingDate) {
                     return this.t.DATE_ERROR;
                 }
-                if (!this.bookingTime || !this.isIntervalAllowed(this.bookingDate, this.bookingTime)) {
+                if (!this.bookingTime || !this.isIntervalAllowed(this.bookingDate, this.bookingTime)
+                    || !this.areSelectedTablesAvailable(this.bookingDate, this.bookingTime)) {
                     return this.t.TIME_ERROR;
                 }
                 if (this.selected.length && (!this.availabilityLoaded || this.loadingAvailability)) {
@@ -366,6 +367,25 @@ window.addEventListener('load', () => {
                 return false;
             },
 
+            areSelectedTablesAvailable(dateKey, time) {
+                if (!this.selected.length) {
+                    return true;
+                }
+                if (!this.availabilityLoaded || this.loadingAvailability) {
+                    return false;
+                }
+                const start = `${dateKey}T${time}`;
+                const end = new Date(Date.parse(`${start}Z`) + this.durationMinutes * 60000)
+                    .toISOString().slice(0, 16);
+                return this.selected.every(tableId => {
+                    const intervals = [
+                        ...(this.busyIntervals[tableId] || []),
+                        ...(this.closedIntervals[tableId] || []),
+                    ];
+                    return intervals.every(interval => interval.start_at >= end || interval.end_at <= start);
+                });
+            },
+
             hasAvailableTime(dateKey) {
                 for (let minute = 0; minute < 1440; minute += this.timeStep) {
                     const time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
@@ -390,6 +410,9 @@ window.addEventListener('load', () => {
             },
 
             selectTime(time) {
+                if (!this.timeOptions.includes(time)) {
+                    return;
+                }
                 this.bookingTime = time;
                 this.clearFieldError('time');
                 this.timeOpen = false;
@@ -420,7 +443,8 @@ window.addEventListener('load', () => {
                 if (field === 'date' && (!this.bookingDate || !this.hasAvailableTime(this.bookingDate))) {
                     error = this.t.DATE_ERROR;
                 }
-                if (field === 'time' && (!this.bookingTime || !this.isIntervalAllowed(this.bookingDate, this.bookingTime))) {
+                if (field === 'time' && (!this.bookingTime || !this.isIntervalAllowed(this.bookingDate, this.bookingTime)
+                    || !this.areSelectedTablesAvailable(this.bookingDate, this.bookingTime))) {
                     error = this.t.TIME_ERROR;
                 }
                 if (error) {
@@ -1165,8 +1189,9 @@ window.addEventListener('load', () => {
 
             changeDuration(minutes) {
                 this.durationMinutes = minutes;
-                if (this.bookingTime && !this.isIntervalAllowed(this.bookingDate, this.bookingTime,
-                    this.selected.length ? minutes : 120)) {
+                if (this.bookingTime && (!this.isIntervalAllowed(this.bookingDate, this.bookingTime,
+                    this.selected.length ? minutes : 120)
+                    || !this.areSelectedTablesAvailable(this.bookingDate, this.bookingTime))) {
                     this.bookingTime = '';
                     this.$set(this.fieldErrors, 'time', this.t.TIME_ERROR);
                 }
@@ -1192,7 +1217,7 @@ window.addEventListener('load', () => {
                 this.availabilityLoaded = false;
                 this.loadingAvailability = false;
 
-                if (!this.startAt || !this.hallId) {
+                if (!this.bookingDate || !this.hallId) {
                     return;
                 }
 
@@ -1203,6 +1228,7 @@ window.addEventListener('load', () => {
                     const data = await this.post({
                         action: 'availability',
                         hall_id: this.hallId,
+                        date: this.bookingDate,
                         start_at: this.startAt,
                         duration_minutes: this.durationMinutes
                     });
@@ -1327,7 +1353,8 @@ window.addEventListener('load', () => {
                 } else {
                     this.selected.splice(index, 1);
                 }
-                if (this.bookingTime && !this.isIntervalAllowed(this.bookingDate, this.bookingTime)) {
+                if (this.bookingTime && (!this.isIntervalAllowed(this.bookingDate, this.bookingTime)
+                    || !this.areSelectedTablesAvailable(this.bookingDate, this.bookingTime))) {
                     this.bookingTime = '';
                     this.$set(this.fieldErrors, 'time', this.t.TIME_ERROR);
                     this.loadAvailability();
@@ -1337,6 +1364,39 @@ window.addEventListener('load', () => {
             /**
              * Создание бронирования.
              */
+            async submitWaitlist(table) {
+                if (this.submitting) return;
+                if (!table || !this.isBusy(table) || this.isClosed(table)) return;
+                if (!this.validateForm()) {
+                    this.notice = {type: 'error', text: this.submitHint || this.t.REQUEST_ERROR};
+                    return;
+                }
+                if (Number(this.guestsCount) > Number(table.CAPACITY)) {
+                    this.notice = {type: 'error', text: this.t.WAITLIST_CAPACITY};
+                    return;
+                }
+
+                this.submitting = true;
+                this.notice.text = '';
+                try {
+                    await this.post({
+                        action: 'waitlist_create',
+                        hall_id: this.hallId,
+                        table_id: table.ID,
+                        start_at: this.startAt,
+                        guest_count: this.guestsCount,
+                        name: this.userName.trim(),
+                        phone: this.userPhone.trim(),
+                        comment: this.comment
+                    });
+                    this.notice = {type: 'success', text: this.t.WAITLIST_SUCCESS};
+                    this.success = true;
+                } catch (error) {
+                    this.notice = {type: 'error', text: error.message || this.t.REQUEST_ERROR};
+                } finally {
+                    this.submitting = false;
+                }
+            },
             async submit() {
                 if (this.submitting) {
                     return;

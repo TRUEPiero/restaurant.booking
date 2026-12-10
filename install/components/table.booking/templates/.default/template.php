@@ -24,6 +24,7 @@ $messageKeys = [
     'GUESTS_ERROR', 'DATE_ERROR', 'TIME_ERROR', 'AVAILABILITY_ERROR', 'SUCCESS_TABLE',
     'SUCCESS_REQUEST', 'HOUR', 'MINUTE', 'NO_SLOTS', 'BOOKING_SUMMARY',
     'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD', 'BUSY_UNTIL', 'CLOSED_PERIOD',
+    'WAITLIST_ACTION', 'WAITLIST_HINT', 'WAITLIST_SUCCESS', 'WAITLIST_CAPACITY',
 ];
 $messages = [];
 foreach ($messageKeys as $key) {
@@ -109,9 +110,10 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                     </button>
                     <small v-if="fieldErrors.time" id="booking-time-error" class="booking-field__error">{{ fieldErrors.time }}</small>
                     <div v-if="timeOpen" class="booking-time-list" role="group" :aria-label="t.TIME">
-                        <button v-for="slot in timeOptions" :key="slot.value" type="button" :disabled="!slot.available"
-                            :class="{'is-selected': bookingTime === slot.value}" @click="selectTime(slot.value)">{{ slot.value }}</button>
-                        <p v-if="!timeOptions.some(slot => slot.available)">{{ t.NO_SLOTS }}</p>
+                        <button v-for="time in timeOptions" :key="time" type="button"
+                            :class="{'is-selected': bookingTime === time}" @click="selectTime(time)">{{ time }}</button>
+                        <p v-if="selected.length && loadingAvailability">{{ t.LOADING }}</p>
+                        <p v-else-if="!timeOptions.length">{{ t.NO_SLOTS }}</p>
                     </div>
                 </div>
             </div>
@@ -164,6 +166,10 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                             <small>{{ t.BUSY_PERIOD }}</small>
                             <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
                         </div>
+                        <div v-if="isBusy(focused) && !isClosed(focused)" class="booking-table-dialog__waitlist">
+                            <button type="button" class="booking-waitlist-button" :disabled="submitting" @click="submitWaitlist(focused)">{{ t.WAITLIST_ACTION }}</button>
+                            <small>{{ t.WAITLIST_HINT }}</small>
+                        </div>
                     </div>
                 </div>
                 <p v-if="mapError && placeView === 'map'" class="booking-map-error" role="alert">{{ mapError }}</p>
@@ -192,6 +198,10 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                         <div v-if="isBusy(focused)" class="booking-table-dialog__period">
                             <small>{{ t.BUSY_PERIOD }}</small>
                             <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                        </div>
+                        <div v-if="isBusy(focused) && !isClosed(focused)" class="booking-table-dialog__waitlist">
+                            <button type="button" class="booking-waitlist-button" :disabled="submitting" @click="submitWaitlist(focused)">{{ t.WAITLIST_ACTION }}</button>
+                            <small>{{ t.WAITLIST_HINT }}</small>
                         </div>
                     </div>
                 </div>

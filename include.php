@@ -9,6 +9,7 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\Repo\\ReservationTableRepositoryTable' => 'lib/repositories/reservationtable.php',
     'Restaurant\\Booking\\Repo\\TableClosureRepositoryTable' => 'lib/repositories/tableclosure.php',
     'Restaurant\\Booking\\Repo\\CrmSyncRepositoryTable' => 'lib/repositories/crmsync.php',
+    'Restaurant\\Booking\\Repo\\WaitlistRepositoryTable' => 'lib/repositories/waitlist.php',
     'Restaurant\\Booking\\HallService' => 'lib/services/hall.php',
     'Restaurant\\Booking\\HallMap' => 'lib/services/hallmap.php',
     'Restaurant\\Booking\\TableService' => 'lib/services/table.php',
@@ -24,6 +25,7 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\CrmClient' => 'lib/services/crmclient.php',
     'Restaurant\\Booking\\CrmCatalog' => 'lib/services/crmcatalog.php',
     'Restaurant\\Booking\\CrmSyncService' => 'lib/services/crmsync.php',
+    'Restaurant\\Booking\\WaitlistService' => 'lib/services/waitlist.php',
 ));
 
 \Restaurant\Booking\SchemaMigrator::upgrade();

@@ -63,4 +63,8 @@ $MESS = [
     'RB_BUSY_UNTIL' => 'Occupied until #TIME#',
     'RB_TABLE_CLOSED' => 'Temporarily closed',
     'RB_CLOSED_PERIOD' => 'Closure period',
+    'RB_WAITLIST_ACTION' => 'Join waitlist',
+    'RB_WAITLIST_HINT' => 'For this table. We will contact you if it becomes available. This is not a reservation yet.',
+    'RB_WAITLIST_SUCCESS' => 'You are on the waitlist. Our team will contact you if a suitable table becomes available.',
+    'RB_WAITLIST_CAPACITY' => 'This table does not have enough seats for your party.',
 ];

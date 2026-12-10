@@ -92,6 +92,12 @@
 .booking-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .booking-submit { min-height: 48px; padding: 10px 25px; border: 0; border-radius: 10px; background: var(--booking-accent); color: #fff; font-weight: 700; }
 .booking-submit:hover:not(:disabled) { background: #155e41; }
+.booking-waitlist-button { min-height: 48px; padding: 10px 20px; border: 1px solid var(--booking-accent); border-radius: 10px; background: #fff; color: var(--booking-accent); font: inherit; font-weight: 700; cursor: pointer; }
+.booking-waitlist-button:hover:not(:disabled) { background: #eef7f1; }
+.booking-waitlist-button:disabled { opacity: .6; cursor: default; }
+.booking-table-dialog__waitlist { display: grid; gap: 6px; margin-top: 10px; }
+.booking-table-dialog__waitlist small { color: var(--booking-muted); line-height: 1.4; }
+.booking-table-dialog__waitlist .booking-waitlist-button { min-height: 38px; padding: 6px 10px; }
 .booking-notice { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 18px; padding: 16px; border: 1px solid; border-radius: 12px; background: #ebf7ee; border-color: #b8dfc1; color: #155d36; }
 .booking-notice--error { background: #fff1ef; border-color: #edbbb5; color: #93342e; }
 .booking-notice__icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: #d3ebd9; color: #155d36; font-weight: 700; }

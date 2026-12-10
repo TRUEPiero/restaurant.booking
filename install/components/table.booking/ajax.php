@@ -11,6 +11,7 @@ use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Restaurant\Booking\ReservationService;
 use Restaurant\Booking\AvailabilityService;
+use Restaurant\Booking\WaitlistService;
 use Restaurant\Booking\Repo\TableRepositoryTable;
 
 header('Content-Type: application/json; charset=UTF-8');
@@ -28,16 +29,13 @@ try {
 
     switch ($action) {
         case "availability":
-            $start = ReservationService::parseStart($request->getPost('start_at'));
-            $intervals = ReservationService::busyTableIntervals(
-                $hallId,
-                $start,
-                $request->getPost('duration_minutes') ?: ReservationService::DEFAULT_DURATION_MINUTES
-            );
-            $result = [
-                'busy_table_ids' => array_map('intval', array_keys($intervals)),
-                'busy_table_intervals' => (object)$intervals,
-            ];
+            $dateValue = (string)$request->getPost('date');
+            $dayStart = \DateTimeImmutable::createFromFormat('!Y-m-d', $dateValue);
+            if (!$dayStart || $dayStart->format('Y-m-d') !== $dateValue) {
+                throw new \InvalidArgumentException(Loc::getMessage('RB_AJAX_INVALID_REQUEST'));
+            }
+            $dayEnd = $dayStart->modify('+2 days');
+            $intervals = ReservationService::busyTableIntervalsForRange($hallId, $dayStart, $dayEnd);
             $tableIds = [];
             $tables = TableRepositoryTable::getList([
                 'select' => ['ID'], 'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
@@ -45,13 +43,53 @@ try {
             while ($table = $tables->fetch()) {
                 $tableIds[] = (int)$table['ID'];
             }
-            $duration = (int)($request->getPost('duration_minutes') ?: ReservationService::DEFAULT_DURATION_MINUTES);
-            $end = $start->modify('+' . $duration . ' minutes');
-            $closures = AvailabilityService::closures($tableIds, $start, $end);
-            $result['closed_table_ids'] = array_map('intval', array_keys($closures));
-            $result['closed_table_intervals'] = (object)$closures;
+            $closures = AvailabilityService::closures($tableIds, $dayStart, $dayEnd);
+            $result = [
+                'busy_table_ids' => [],
+                'busy_table_intervals' => (object)$intervals,
+                'closed_table_ids' => [],
+                'closed_table_intervals' => (object)$closures,
+            ];
+            if ($request->getPost('start_at')) {
+                $start = ReservationService::parseStart($request->getPost('start_at'));
+                if ($start->format('Y-m-d') !== $dateValue) {
+                    throw new \InvalidArgumentException(Loc::getMessage('RB_AJAX_INVALID_REQUEST'));
+                }
+                $duration = (int)($request->getPost('duration_minutes') ?: ReservationService::DEFAULT_DURATION_MINUTES);
+                $end = $start->modify('+' . $duration . ' minutes');
+                $startText = $start->format('Y-m-d\TH:i');
+                $endText = $end->format('Y-m-d\TH:i');
+                foreach ($intervals as $tableId => $tableIntervals) {
+                    foreach ($tableIntervals as $interval) {
+                        if ($interval['start_at'] < $endText && $interval['end_at'] > $startText) {
+                            $result['busy_table_ids'][] = (int)$tableId;
+                            break;
+                        }
+                    }
+                }
+                foreach ($closures as $tableId => $tableIntervals) {
+                    foreach ($tableIntervals as $interval) {
+                        if ($interval['start_at'] < $endText && $interval['end_at'] > $startText) {
+                            $result['closed_table_ids'][] = (int)$tableId;
+                            break;
+                        }
+                    }
+                }
+            }
             break;
         
+        case "waitlist_create":
+            $result = ['waitlist_id' => WaitlistService::createPublic(
+                $hallId,
+                (int)$request->getPost('table_id'),
+                $request->getPost('start_at'),
+                $request->getPost('guest_count'),
+                $request->getPost('name'),
+                $request->getPost('phone'),
+                $request->getPost('comment')
+            )];
+            break;
+
         case "create":
 
             $ids = $request->getPost('table_ids');
@@ -98,10 +136,14 @@ try {
         'Укажите количество гостей.' => 'RB_AJAX_GUESTS_INVALID',
         'Некорректный комментарий.' => 'RB_AJAX_COMMENT_INVALID',
         'Комментарий слишком длинный.' => 'RB_AJAX_COMMENT_LONG',
+        'Контактные данные или комментарий слишком длинные.' => 'RB_AJAX_COMMENT_LONG',
         'В данный момент выполняется бронирование. Попробуйте ещё раз.' => 'RB_AJAX_RETRY',
         'Выбранный столик уже занят на это время.' => 'RB_AJAX_CONFLICT',
         'Выбранный столик временно закрыт на это время.' => 'RB_AJAX_TABLE_CLOSED',
         'Весь визит должен проходить в рабочее время ресторана.' => 'RB_AJAX_WORKING_HOURS',
+        'Выбранный стол не подходит по количеству гостей.' => 'RB_AJAX_TABLE_UNAVAILABLE',
+        'Стол уже свободен. Вы можете оформить бронь.' => 'RB_AJAX_WAITLIST_FREE',
+        'Стол временно закрыт.' => 'RB_AJAX_TABLE_CLOSED',
     ];
     $messageKey = $errorMessages[$error->getMessage()] ?? null;
     if (!$messageKey && $knownError && in_array($error->getMessage(), [

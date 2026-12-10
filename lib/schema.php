@@ -9,7 +9,7 @@ class SchemaMigrator
     public static function upgrade()
     {
         $version = Option::get('restaurant.booking', 'schema_version', '0');
-        if ($version === '8') {
+        if ($version === '10') {
             if (Option::get('restaurant.booking', 'crm_agent_interval', '') !== '15') {
                 self::ensureAgent();
                 Option::set('restaurant.booking', 'crm_agent_interval', '15');
@@ -17,20 +17,42 @@ class SchemaMigrator
             return;
         }
         $connection = Application::getConnection();
+        if ($version === '9') {
+            self::addWaitlistPreferredTable($connection);
+            Option::set('restaurant.booking', 'schema_version', '10');
+            if (Option::get('restaurant.booking', 'crm_agent_interval', '') !== '15') {
+                self::ensureAgent();
+                Option::set('restaurant.booking', 'crm_agent_interval', '15');
+            }
+            return;
+        }
+        if ($version === '8') {
+            self::addWaitlist($connection);
+            self::addWaitlistPreferredTable($connection);
+            Option::set('restaurant.booking', 'schema_version', '10');
+            self::ensureAgent();
+            return;
+        }
         if ($version === '7') {
             self::addReservationSource($connection);
-            Option::set('restaurant.booking', 'schema_version', '8');
+            self::addWaitlist($connection);
+            self::addWaitlistPreferredTable($connection);
+            Option::set('restaurant.booking', 'schema_version', '10');
             return;
         }
         if ($version === '6') {
             self::addReservationSource($connection);
-            Option::set('restaurant.booking', 'schema_version', '8');
+            self::addWaitlist($connection);
+            self::addWaitlistPreferredTable($connection);
+            Option::set('restaurant.booking', 'schema_version', '10');
             return;
         }
         if ($version === '5') {
             self::addCrmFieldMap($connection);
             self::addReservationSource($connection);
-            Option::set('restaurant.booking', 'schema_version', '8');
+            self::addWaitlist($connection);
+            self::addWaitlistPreferredTable($connection);
+            Option::set('restaurant.booking', 'schema_version', '10');
             return;
         }
         if (!$connection->isTableExists('booking_hall') || !$connection->isTableExists('booking_table')) {
@@ -79,7 +101,27 @@ class SchemaMigrator
         Option::set('restaurant.booking', 'schema_version', '5');
         self::addCrmFieldMap($connection);
         self::addReservationSource($connection);
-        Option::set('restaurant.booking', 'schema_version', '8');
+        self::addWaitlist($connection);
+        self::addWaitlistPreferredTable($connection);
+        Option::set('restaurant.booking', 'schema_version', '10');
+    }
+
+    private static function addWaitlist($connection): void
+    {
+        if (!$connection->isTableExists('booking_waitlist')) {
+            $connection->queryExecute("CREATE TABLE booking_waitlist (ID int NOT NULL AUTO_INCREMENT, REQUESTED_AT datetime NOT NULL, END_AT datetime NOT NULL, GUEST_COUNT int NOT NULL, CONTACT_NAME varchar(255) NULL, CONTACT_PHONE varchar(50) NULL, COMMENT_TEXT text NULL, HALL_ID int NULL, TABLE_ID int NULL, STATUS varchar(20) NOT NULL DEFAULT 'waiting', RESERVATION_ID int NULL, CREATED_AT datetime NOT NULL, PRIMARY KEY (ID), INDEX ix_booking_waitlist_queue (STATUS, REQUESTED_AT, CREATED_AT, ID), INDEX ix_booking_waitlist_table (TABLE_ID), UNIQUE KEY ux_booking_waitlist_reservation (RESERVATION_ID)) ENGINE=InnoDB");
+        }
+    }
+
+    private static function addWaitlistPreferredTable($connection): void
+    {
+        $fields = array_change_key_case($connection->getTableFields('booking_waitlist'), CASE_UPPER);
+        if (!isset($fields['HALL_ID'])) {
+            $connection->queryExecute('ALTER TABLE booking_waitlist ADD HALL_ID int NULL');
+        }
+        if (!isset($fields['TABLE_ID'])) {
+            $connection->queryExecute('ALTER TABLE booking_waitlist ADD TABLE_ID int NULL, ADD INDEX ix_booking_waitlist_table (TABLE_ID)');
+        }
     }
 
     private static function addReservationSource($connection): void

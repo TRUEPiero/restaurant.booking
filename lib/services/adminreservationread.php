@@ -306,9 +306,12 @@ class AdminReservationReadService
         $map = json_decode((string)($hall['MAP'] ?? ''), true);
         $background = $map['attrs']['background'] ?? [];
         $imageId = (int)($background['imageId'] ?? 0);
+        $waitlist = WaitlistService::forWorkspace($hallId, $day);
         return [
             'hallId' => $hallId, 'halls' => $halls, 'items' => $items, 'tables' => $tables,
             'map' => $map, 'backgroundUrl' => $imageId > 0 ? (string)\CFile::GetPath($imageId) : '',
+            'waitlist' => $waitlist['items'], 'waitlistHistory' => $waitlist['history'],
+            'suggestions' => $waitlist['suggestions'],
         ];
     }
 

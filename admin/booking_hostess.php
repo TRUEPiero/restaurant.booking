@@ -1,6 +1,7 @@
 <?php
 
 use Bitrix\Main\Loader;
+use Bitrix\Main\Config\Option;
 use Bitrix\Main\Web\Json;
 use Restaurant\Booking\Repo\ReservationRepositoryTable as Reservation;
 
@@ -17,14 +18,21 @@ foreach (['TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIG
     'FREE', 'BUSY', 'BUSY_UNTIL', 'CLOSED', 'ZOOM_IN', 'ZOOM_OUT', 'RESET_VIEW', 'TABLE_VISITS', 'SEATS', 'NO_MAP', 'NO_VISITS', 'NO_TABLES', 'LOADING', 'ERROR',
     'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'SAVED', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
     'NEW_BOOKING', 'WALK_IN', 'CREATE', 'NAME', 'PHONE', 'COMMENT', 'DURATION', 'MINUTES', 'AVAILABLE_TABLES', 'SELECT_TABLE', 'SELECT_AVAILABLE_TABLE', 'NO_CONTACT', 'CREATED',
-    'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'MAP_VIEW', 'LIST_VIEW', 'NO_HALL_TABLES', 'WALK_IN_NOW', 'SELECTED_TABLE_UNAVAILABLE'] as $key) {
+    'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'MAP_VIEW', 'LIST_VIEW', 'NO_HALL_TABLES', 'WALK_IN_NOW', 'SELECTED_TABLE_UNAVAILABLE',
+    'WAITLIST', 'WAITLIST_ADD', 'WAITLIST_EMPTY', 'WAITLIST_CREATED', 'WAITLIST_CLOSED', 'WAITLIST_CLOSE', 'WAITLIST_CLOSE_CONFIRM',
+    'WAITLIST_MATCHES', 'WAITLIST_BOOK', 'WAITLIST_DURATION', 'WAITLIST_HISTORY', 'WAITLIST_BOOKED_STATUS', 'WAITLIST_CLOSED_STATUS',
+    'WAITLIST_PREFERRED', 'WAITLIST_NO_TABLE', 'WAITLIST_CHOOSE_TABLE', 'WAITLIST_CHANGE_TIME', 'WAITLIST_TIME_SAVED'] as $key) {
     $messages[$key] = GetMessage('RB_HOSTESS_' . $key);
 }
+
+$siteTimeZone = Option::get('main', 'default_time_zone', '');
+$now = new \DateTimeImmutable('now', $siteTimeZone !== ''
+    ? new \DateTimeZone($siteTimeZone) : null);
 
 $config = [
     'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
     'sessid' => bitrix_sessid(),
-    'now' => (new \DateTimeImmutable())->format('Y-m-d\TH:i'),
+    'now' => $now->format('Y-m-d\TH:i'),
     'messages' => $messages,
     'statuses' => [
         Reservation::STATUS_NEW => GetMessage('RB_HOSTESS_STATUS_NEW'),
@@ -68,6 +76,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
             </select>
         </label>
         <button type="button" class="rb-button rb-primary" @click="openCreate('phone')">{{ t('NEW_BOOKING') }}</button>
+        <button type="button" class="rb-button" @click="openWaitlist">{{ t('WAITLIST_ADD') }}</button>
     </div>
     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="rb-alert rb-hostess-success" role="status">{{ notice }}</p>
@@ -76,6 +85,30 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
     </p>
 
     <div class="rb-hostess-layout">
+        <div v-if="waitlistForm" class="rb-hostess-backdrop" @click="closeWaitlistForm"></div>
+        <section v-if="waitlistForm" class="rb-panel rb-hostess-create" role="dialog" aria-modal="true" aria-labelledby="rb-hostess-waitlist-title">
+            <div class="rb-hostess-visit-heading">
+                <h2 id="rb-hostess-waitlist-title">{{ t('WAITLIST_ADD') }}</h2>
+                <button type="button" class="rb-button" @click="closeWaitlistForm">{{ t('CANCEL') }}</button>
+            </div>
+            <p v-if="waitlistError" class="rb-alert rb-error" role="alert">{{ waitlistError }}</p>
+            <form @submit.prevent="submitWaitlist">
+                <fieldset :disabled="saving">
+                    <div class="rb-hostess-create-fields">
+                        <label>{{ t('VISIT_START') }}<input type="datetime-local" v-model="waitlistForm.start" required></label>
+                        <label>{{ t('GUESTS') }}<input type="number" v-model.number="waitlistForm.guests" min="1" max="1000" required></label>
+                        <label>{{ t('NAME') }}<input type="text" v-model.trim="waitlistForm.name" maxlength="255"></label>
+                        <label>{{ t('PHONE') }}<input type="tel" v-model.trim="waitlistForm.phone" maxlength="50"></label>
+                    </div>
+                    <p class="rb-hostess-form-note">{{ t('WAITLIST_DURATION') }}</p>
+                    <label>{{ t('COMMENT') }}<textarea v-model.trim="waitlistForm.comment" maxlength="8000" rows="3"></textarea></label>
+                    <div class="rb-hostess-actions">
+                        <button type="submit" class="rb-button rb-primary" :disabled="saving">{{ t('CREATE') }}</button>
+                        <button type="button" class="rb-button" @click="closeWaitlistForm">{{ t('CANCEL') }}</button>
+                    </div>
+                </fieldset>
+            </form>
+        </section>
         <div v-if="createForm" class="rb-hostess-backdrop" @click="closeCreate"></div>
         <section v-if="createForm" class="rb-panel rb-hostess-create" aria-labelledby="rb-hostess-create-title" role="dialog" aria-modal="true">
         <div class="rb-hostess-visit-heading">
@@ -91,15 +124,22 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                         <input type="date" v-model="createDate" required @change="changeCreateStart">
                     </label>
                     <label v-if="createForm.source === 'phone'">{{ t('VISIT_TIME') }}
-                        <input type="text" list="rb-hostess-time-options" v-model.trim="createTime" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]"
-                            placeholder="ЧЧ:ММ" maxlength="5" autocomplete="off" required @change="changeCreateStart">
+                        <span class="rb-hostess-time-picker">
+                            <input type="text" v-model.trim="createTime" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+                                placeholder="HH:MM" maxlength="5" autocomplete="off" required
+                                @focus="openTimeOptions" @blur="closeTimeOptions" @change="changeCreateStart">
+                            <button type="button" class="rb-hostess-time-trigger" :aria-expanded="showTimeOptions"
+                                :aria-label="t('VISIT_TIME')" @mousedown.prevent="toggleTimeOptions" tabindex="-1"></button>
+                            <span v-if="showTimeOptions" class="rb-hostess-time-options">
+                                <button v-for="timeOption in timeOptions" :key="timeOption" type="button"
+                                    :class="{'rb-hostess-time-option-selected': timeOption === createTime}"
+                                    @mousedown.prevent="chooseTimeOption(timeOption)">{{ timeOption }}</button>
+                            </span>
+                        </span>
                     </label>
-                    <datalist id="rb-hostess-time-options">
-                        <option v-for="timeOption in timeOptions" :key="timeOption" :value="timeOption"></option>
-                    </datalist>
                     <label>{{ t('GUESTS') }}<input type="number" v-model.number="createForm.guests" min="1" max="1000" required></label>
                     <label>{{ t('DURATION') }}
-                        <select v-model.number="createForm.duration" :disabled="!createForm.tableIds.length && createForm.source === 'phone'" @change="loadCreateTables">
+                        <select v-model.number="createForm.duration" @change="loadCreateTables">
                             <option v-for="minutes in [30, 60, 90, 120, 150, 180, 210, 240, 270, 300]" :key="minutes" :value="minutes">{{ minutes }} {{ t('MINUTES') }}</option>
                         </select>
                     </label>
@@ -143,6 +183,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                 <div ref="map" class="rb-hostess-map" @wheel.prevent="zoomWheel" @pointerdown="startPan"
                     @pointermove="pan" @pointerup="stopPan" @pointercancel="stopPan" @lostpointercapture="stopPan"></div>
                 <span v-for="badge in busyLabels" :key="badge.id" class="rb-hostess-busy-label"
+                    :class="{'rb-hostess-busy-label-muted': selectedMapTable && selectedMapTable.id !== badge.id}"
                     :style="{left: badge.left, top: badge.top}">{{ badge.text }}</span>
                 <div v-if="loading && mapView === 'map'" class="rb-hostess-map-loading" role="status">
                     <span class="rb-hostess-spinner" aria-hidden="true"></span>{{ t('LOADING') }}
@@ -161,6 +202,17 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                     <div class="rb-hostess-actions">
                         <button v-if="selectedMapTable.state === 'free'" type="button" class="rb-button" @click="openCreate('phone', selectedMapTable)">{{ t('NEW_BOOKING') }}</button>
                         <button v-if="selectedMapTable.state === 'free'" type="button" class="rb-button rb-primary" @click="openCreate('walk_in', selectedMapTable)">{{ t('WALK_IN') }}</button>
+                    </div>
+                    <div v-if="matchingWaitlist.length" class="rb-hostess-waitlist-matches">
+                        <strong>{{ t('WAITLIST_MATCHES') }}</strong>
+                        <article v-for="(request, index) in matchingWaitlist" :key="request.id" class="rb-hostess-waitlist-match">
+                            <div>#{{ index + 1 }} · {{ request.start }} · {{ t('GUESTS') }}: {{ request.guests }}</div>
+                            <div>{{ request.name || t('NO_CONTACT') }}<span v-if="request.phone"> · {{ request.phone }}</span></div>
+                            <div class="rb-hostess-actions">
+                                <button type="button" class="rb-button rb-primary" :disabled="saving || loading" @click="bookWaitlist(request, selectedMapTable)">{{ t('WAITLIST_BOOK') }}</button>
+                                <button type="button" class="rb-button" :disabled="saving || loading" @click="closeWaitlist(request)">{{ t('WAITLIST_CLOSE') }}</button>
+                            </div>
+                        </article>
                     </div>
                     <strong>{{ t('TABLE_VISITS') }}</strong>
                     <p v-if="!tableVisits.length">{{ t('NO_VISITS') }}</p>
@@ -191,9 +243,16 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
 
         <section class="rb-panel rb-hostess-panel rb-hostess-visits-panel" :aria-busy="loading">
             <template v-for="group in groups">
-                <h2 :key="group.key">{{ t(group.key) }}</h2>
-                <p v-if="!group.items.length && !loading" :key="group.key + '-empty'" class="rb-empty">{{ t('NO_VISITS') }}</p>
-                <article v-for="item in group.items" :key="item.id" class="rb-hostess-visit">
+                <div :key="group.key + '-heading'" class="rb-hostess-group-heading">
+                    <button type="button" class="rb-hostess-group-toggle" :aria-expanded="!collapsedGroups[group.key]"
+                        @click="$set(collapsedGroups, group.key, !collapsedGroups[group.key])">
+                        <span class="rb-hostess-chevron" aria-hidden="true"></span>
+                        <span>{{ t(group.key) }}</span>
+                        <span class="rb-hostess-count">{{ group.items.length }}</span>
+                    </button>
+                </div>
+                <p v-if="!collapsedGroups[group.key] && !group.items.length && !loading" :key="group.key + '-empty'" class="rb-empty">{{ t('NO_VISITS') }}</p>
+                <article v-for="item in group.items" v-show="!collapsedGroups[group.key]" :key="item.id" class="rb-hostess-visit">
                     <div class="rb-hostess-visit-heading">
                         <a :href="detailUrl(item.id)"><strong>#{{ item.id }} · {{ guestName(item) }}</strong></a>
                         <span class="rb-status" :class="'rb-status-' + item.status">{{ statuses[item.status] }}</span>
@@ -237,6 +296,56 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                     </form>
                 </article>
             </template>
+            <div class="rb-hostess-visit-heading rb-hostess-waitlist-heading">
+                <button type="button" class="rb-hostess-group-toggle" :aria-expanded="!collapsedGroups.WAITLIST"
+                    @click="$set(collapsedGroups, 'WAITLIST', !collapsedGroups.WAITLIST)">
+                    <span class="rb-hostess-chevron" aria-hidden="true"></span>
+                    <span>{{ t('WAITLIST') }}</span>
+                    <span class="rb-hostess-count">{{ waitlist.length }}</span>
+                </button>
+                <button type="button" class="rb-button" @click="openWaitlist">{{ t('WAITLIST_ADD') }}</button>
+            </div>
+            <p v-if="!collapsedGroups.WAITLIST && !waitlist.length && !loading" class="rb-empty">{{ t('WAITLIST_EMPTY') }}</p>
+            <article v-for="(request, index) in waitlist" v-show="!collapsedGroups.WAITLIST" :key="'waitlist-' + request.id" class="rb-hostess-visit">
+                <div class="rb-hostess-visit-heading">
+                    <strong>#{{ index + 1 }} · {{ request.start }}</strong>
+                    <span>{{ t('GUESTS') }}: {{ request.guests }}</span>
+                </div>
+                <div>{{ request.name || t('NO_CONTACT') }}<span v-if="request.phone"> · {{ request.phone }}</span></div>
+                <div v-if="request.tableName" class="rb-hostess-source">{{ t('WAITLIST_PREFERRED') }}: {{ request.tableName }}</div>
+                <div v-if="request.comment" class="rb-hostess-source">{{ request.comment }}</div>
+                <div class="rb-hostess-waitlist-assignment">
+                    <label>{{ t('VISIT_START') }}
+                        <input type="datetime-local" :value="waitlistTimes[request.id]" @input="$set(waitlistTimes, request.id, $event.target.value)">
+                    </label>
+                    <button type="button" class="rb-button" :disabled="saving || loading || !waitlistTimes[request.id] || waitlistTimes[request.id] === request.start.replace(' ', 'T')"
+                        @click="rescheduleWaitlist(request)">{{ t('WAITLIST_CHANGE_TIME') }}</button>
+                </div>
+                <div v-if="matchingTables(request).length" class="rb-hostess-waitlist-assignment">
+                    <label>{{ t('WAITLIST_CHOOSE_TABLE') }}
+                        <select :value="selectedWaitlistTable(request).id" @change="$set(waitlistChoice, request.id, Number($event.target.value))">
+                            <option v-for="table in matchingTables(request)" :key="table.id" :value="table.id">
+                                {{ table.name }} · {{ t('SEATS') }}: {{ table.capacity }}{{ table.id === request.tableId ? ' · ' + t('WAITLIST_PREFERRED') : '' }}
+                            </option>
+                        </select>
+                    </label>
+                </div>
+                <p v-else class="rb-hostess-source">{{ t('WAITLIST_NO_TABLE') }}</p>
+                <div class="rb-hostess-actions">
+                    <button v-if="matchingTables(request).length" type="button" class="rb-button rb-primary" :disabled="saving || loading"
+                        @click="bookWaitlist(request, selectedWaitlistTable(request))">{{ t('WAITLIST_BOOK') }}</button>
+                    <button type="button" class="rb-button" :disabled="saving || loading" @click="closeWaitlist(request)">{{ t('WAITLIST_CLOSE') }}</button>
+                </div>
+            </article>
+            <details v-if="!collapsedGroups.WAITLIST && waitlistHistory.length" class="rb-hostess-waitlist-history">
+                <summary>{{ t('WAITLIST_HISTORY') }} ({{ waitlistHistory.length }})</summary>
+                <article v-for="request in waitlistHistory" :key="'history-' + request.id" class="rb-hostess-visit">
+                    <strong>{{ request.start }} · {{ t('GUESTS') }}: {{ request.guests }}</strong>
+                    <div>{{ request.name || t('NO_CONTACT') }} · {{ t(request.status === 'booked' ? 'WAITLIST_BOOKED_STATUS' : 'WAITLIST_CLOSED_STATUS') }}</div>
+                    <a v-if="request.reservationId" :href="detailUrl(request.reservationId)">#{{ request.reservationId }}</a>
+                </article>
+            </details>
+
         </section>
     </div>
 </div>

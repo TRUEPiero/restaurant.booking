@@ -73,5 +73,6 @@ $MESS['RB_SOURCE'] = 'Источник';
 $MESS['RB_SOURCE_PUBLIC'] = 'С сайта';
 $MESS['RB_SOURCE_PHONE'] = 'По телефону';
 $MESS['RB_SOURCE_WALK_IN'] = 'Без записи';
+$MESS['RB_SOURCE_WAITLIST'] = 'Лист ожидания';
 $MESS['RB_NO_CONTACT'] = 'Без имени';
 $MESS['RB_NO_PHONE'] = 'Телефон не указан';

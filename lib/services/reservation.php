@@ -8,6 +8,7 @@ use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
+use Restaurant\Booking\Repo\WaitlistRepositoryTable;
 
 class ReservationService
 {
@@ -119,6 +120,14 @@ class ReservationService
     ): array {
         $end = self::getEnd($start, self::validateDuration($durationMinutes));
         return self::busyTableIntervalsForInterval((int)$hallId, $start, $end);
+    }
+
+    public static function busyTableIntervalsForRange(
+        int $hallId,
+        \DateTimeImmutable $start,
+        \DateTimeImmutable $end
+    ): array {
+        return self::busyTableIntervalsForInterval($hallId, $start, $end);
     }
 
     private static function busyTableIdsForInterval(
@@ -348,6 +357,23 @@ class ReservationService
                 ? ReservationRepositoryTable::STATUS_ARRIVED : ReservationRepositoryTable::STATUS_NEW);
     }
 
+    public static function createFromWaitlist(int $waitlistId, int $hallId, int $tableId): int
+    {
+        if ($waitlistId < 1 || $hallId < 1 || $tableId < 1) {
+            throw new \InvalidArgumentException('Выберите заявку и стол.');
+        }
+        $request = WaitlistRepositoryTable::getById($waitlistId)->fetch();
+        if (!$request || $request['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
+            throw new \DomainException('Заявка уже обработана.');
+        }
+        $start = (new \DateTimeImmutable())->setTimestamp($request['REQUESTED_AT']->getTimestamp());
+        $end = (new \DateTimeImmutable())->setTimestamp($request['END_AT']->getTimestamp());
+        return self::save(0, $hallId, [$tableId], $start, $end,
+            (string)$request['CONTACT_NAME'], (string)$request['CONTACT_PHONE'],
+            (int)$request['GUEST_COUNT'], (string)$request['COMMENT_TEXT'],
+            ReservationRepositoryTable::SOURCE_WAITLIST, ReservationRepositoryTable::STATUS_NEW, $waitlistId);
+    }
+
     private static function validateManualContact($name, $phone, $guestCount): array
     {
         if (!is_string($name) || !is_string($phone)) {
@@ -383,7 +409,8 @@ class ReservationService
         int $guestCount,
         $comment,
         string $source,
-        int $status
+        int $status,
+        int $waitlistId = 0
     ): int {
         if ($comment !== null && !is_string($comment)) {
             throw new \InvalidArgumentException('Некорректный комментарий.');
@@ -406,6 +433,19 @@ class ReservationService
         try {
             $connection->startTransaction();
             try {
+                if ($waitlistId > 0) {
+                    $request = WaitlistRepositoryTable::getById($waitlistId)->fetch();
+                    if (!$request || $request['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
+                        throw new \DomainException('Заявка уже обработана.');
+                    }
+                    if ($request['REQUESTED_AT']->getTimestamp() !== $start->getTimestamp()
+                        || $request['END_AT']->getTimestamp() !== $end->getTimestamp()) {
+                        throw new \DomainException('Данные заявки изменились. Обновите рабочий стол.');
+                    }
+                    if ((int)$request['HALL_ID'] > 0 && (int)$request['HALL_ID'] !== $hallId) {
+                        throw new \DomainException('Выберите стол в зале, указанном в заявке.');
+                    }
+                }
                 if ($source !== ReservationRepositoryTable::SOURCE_WALK_IN && $start->getTimestamp() <= time()) {
                     throw new \InvalidArgumentException('Время брони должно быть в будущем.');
                 }
@@ -421,6 +461,12 @@ class ReservationService
                 }
                 if ($ids) {
                     self::validateTables($hallId, $ids);
+                    if ($waitlistId > 0) {
+                        $table = TableRepositoryTable::getById($ids[0])->fetch();
+                        if (!$table || (int)$table['CAPACITY'] < $guestCount) {
+                            throw new \DomainException('Стол не подходит по количеству гостей.');
+                        }
+                    }
                     $busyIds = self::busyTableIdsForInterval($hallId, $start, $end);
                     if (array_intersect($ids, $busyIds)) {
                         throw new \DomainException('Выбранный столик уже занят на это время.');
@@ -449,6 +495,15 @@ class ReservationService
 
                 $reservationId = (int)$result->getId();
                 self::addTableLinks($reservationId, $ids);
+                if ($waitlistId > 0) {
+                    $waitlistResult = WaitlistRepositoryTable::update($waitlistId, [
+                        'STATUS' => WaitlistRepositoryTable::STATUS_BOOKED,
+                        'RESERVATION_ID' => $reservationId,
+                    ]);
+                    if (!$waitlistResult->isSuccess()) {
+                        throw new \RuntimeException(implode('; ', $waitlistResult->getErrorMessages()));
+                    }
+                }
                 $crmTaskId = CrmSyncService::enqueue($reservationId);
                 $connection->commitTransaction();
             } catch (\Throwable $error) {

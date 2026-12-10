@@ -37,6 +37,14 @@
                 halls: [],
                 items: [],
                 tables: [],
+                waitlist: [],
+                waitlistHistory: [],
+                collapsedGroups: {VISITS: false, UNASSIGNED: false, WAITLIST: false},
+                waitlistChoice: {},
+                waitlistTimes: {},
+                suggestions: {},
+                waitlistForm: null,
+                waitlistError: '',
                 busyLabels: [],
                 mapView: 'map',
                 selectedMapTable: null,
@@ -59,6 +67,7 @@
                 createForm: null,
                 createDate: '',
                 createTime: '',
+                showTimeOptions: false,
                 timeOptions,
                 createRequiresTable: false,
                 createRequestedTableId: 0,
@@ -83,16 +92,30 @@
                     const id = this.selectedMapTable.id;
                     return this.items.filter(item => item.tables.some(table => table.id === id));
                 },
+                matchingWaitlist() {
+                    if (!this.selectedMapTable || this.selectedMapTable.state !== 'free') return [];
+                    const ids = this.suggestions[this.selectedMapTable.id] || [];
+                    return ids.map(id => this.waitlist.find(item => item.id === id)).filter(Boolean);
+                },
                 groups() {
                     return [
-                        {key: 'UNASSIGNED', items: this.items.filter(item => !item.tables.length)},
                         {key: 'VISITS', items: this.items.filter(item => item.tables.length)},
+                        {key: 'UNASSIGNED', items: this.items.filter(item => !item.tables.length)},
                     ];
                 },
             },
             methods: {
                 t(key) { return config.messages[key] || key; },
                 tableNames(item) { return item.tables.map(table => table.name).join(', '); },
+                matchingTables(request) {
+                    return this.tables.filter(table => (this.suggestions[table.id] || []).includes(request.id))
+                        .sort((left, right) => (left.id === request.tableId ? -1 : 0)
+                            - (right.id === request.tableId ? -1 : 0));
+                },
+                selectedWaitlistTable(request) {
+                    const tables = this.matchingTables(request);
+                    return tables.find(table => table.id === this.waitlistChoice[request.id]) || tables[0] || null;
+                },
                 visitActions(item) { return item.transitions.filter(status => this.actions[status]); },
                 sourceName(item) { return this.t('SOURCE_' + (item.source || 'public').toUpperCase()); },
                 guestName(item) { return item.name || this.t('NO_CONTACT'); },
@@ -210,6 +233,7 @@
                 },
                 openCreate(source, table = null) {
                     if (table && table.state !== 'free') return;
+                    this.closeWaitlistForm();
                     const localStart = this.date + 'T' + this.time;
                     this.createForm = {
                         source, hallId: table ? this.hallId : 0,
@@ -218,6 +242,7 @@
                     };
                     this.createDate = localStart.slice(0, 10);
                     this.createTime = localStart.slice(11, 16);
+                    this.showTimeOptions = false;
                     this.createRequiresTable = !!table;
                     this.createRequestedTableId = table ? table.id : 0;
                     this.selectedMapTable = null;
@@ -233,14 +258,94 @@
                 closeCreate() {
                     createVersion++;
                     this.createForm = null;
+                    this.showTimeOptions = false;
                     this.createRequiresTable = false;
                     this.createRequestedTableId = 0;
                     this.createChoices = [];
                     this.createError = '';
                     this.refreshMapSelection();
                 },
+                openWaitlist() {
+                    if (this.createForm) this.closeCreate();
+                    this.waitlistForm = {
+                        start: this.date + 'T' + this.time,
+                        guests: 2, name: '', phone: '', comment: '',
+                    };
+                    this.waitlistError = '';
+                },
+                closeWaitlistForm() {
+                    this.waitlistForm = null;
+                    this.waitlistError = '';
+                },
+                async submitWaitlist() {
+                    if (!this.waitlistForm || this.saving) return;
+                    this.saving = true;
+                    this.waitlistError = '';
+                    try {
+                        await this.request('waitlist_create', this.waitlistForm, true);
+                        this.closeWaitlistForm();
+                        await this.load();
+                        if (!this.error) this.notice = this.t('WAITLIST_CREATED');
+                    } catch (error) {
+                        this.waitlistError = error.message;
+                    } finally {
+                        this.saving = false;
+                    }
+                },
+                async closeWaitlist(item) {
+                    if (this.saving || !window.confirm(this.t('WAITLIST_CLOSE_CONFIRM'))) return;
+                    this.saving = true;
+                    this.error = '';
+                    try {
+                        await this.request('waitlist_close', {id: item.id}, true);
+                        await this.load();
+                        if (!this.error) this.notice = this.t('WAITLIST_CLOSED');
+                    } catch (error) {
+                        this.error = error.message;
+                    } finally {
+                        this.saving = false;
+                    }
+                },
+                async rescheduleWaitlist(item) {
+                    const start = this.waitlistTimes[item.id];
+                    if (this.saving || !start || start === item.start.replace(' ', 'T')) return;
+                    this.saving = true;
+                    this.error = '';
+                    try {
+                        await this.request('waitlist_reschedule', {id: item.id, start}, true);
+                        [this.date, this.time] = start.split('T');
+                        await this.load();
+                        if (!this.error) this.notice = this.t('WAITLIST_TIME_SAVED');
+                    } catch (error) {
+                        this.error = error.message;
+                    } finally {
+                        this.saving = false;
+                    }
+                },
+                async bookWaitlist(item, table) {
+                    if (!table || this.saving) return;
+                    this.saving = true;
+                    this.error = '';
+                    try {
+                        const reservation = await this.request('waitlist_book', {
+                            id: item.id, hallId: this.hallId, tableId: table.id,
+                        }, true);
+                        this.date = reservation.start.slice(0, 10);
+                        this.time = reservation.start.slice(11, 16);
+                        await this.load();
+                        this.createdReservation = reservation;
+                    } catch (error) {
+                        this.error = error.message;
+                        await this.load();
+                        this.error = error.message;
+                    } finally {
+                        this.saving = false;
+                    }
+                },
                 handleEscape(event) {
-                    if (event.key === 'Escape' && this.createForm) {
+                    if (event.key === 'Escape' && this.waitlistForm) {
+                        this.closeWaitlistForm();
+                    } else if (event.key === 'Escape' && this.createForm) {
                         this.closeCreate();
                     } else if (event.key === 'Escape' && this.selectedMapTable) {
                         this.closeTable();
@@ -253,10 +358,31 @@
                         this.createRequestedTableId = 0;
                     }
                     this.refreshMapSelection();
-                    if (this.createForm.source === 'phone' && !this.createForm.tableIds.length) {
-                        this.createForm.duration = 120;
-                        this.loadCreateTables();
+                },
+                openTimeOptions() {
+                    this.showTimeOptions = true;
+                    this.$nextTick(() => {
+                        const list = this.$el.querySelector('.rb-hostess-time-options');
+                        if (!list) return;
+                        const nearestIndex = Math.floor((Number(this.createTime.slice(0, 2)) * 60
+                            + Number(this.createTime.slice(3, 5))) / 10);
+                        list.scrollTop = Math.max(0, nearestIndex * 32 - 64);
+                    });
+                },
+                closeTimeOptions() {
+                    this.showTimeOptions = false;
+                },
+                toggleTimeOptions() {
+                    if (this.showTimeOptions) {
+                        this.closeTimeOptions();
+                    } else {
+                        this.openTimeOptions();
                     }
+                },
+                chooseTimeOption(time) {
+                    this.createTime = time;
+                    this.closeTimeOptions();
+                    this.changeCreateStart();
                 },
                 changeCreateStart() {
                     if (!this.createForm) return;
@@ -280,7 +406,6 @@
                     if (!form || !form.hallId) {
                         if (form) {
                             form.tableIds = [];
-                            form.duration = 120;
                         }
                         this.createLoading = false;
                         this.createReady = true;
@@ -301,11 +426,6 @@
                             form.tableIds.push(this.createRequestedTableId);
                         }
                         this.refreshMapSelection();
-                        if (form.source === 'phone' && !form.tableIds.length && form.duration !== 120) {
-                            form.duration = 120;
-                            this.loadCreateTables();
-                            return;
-                        }
                         this.createReady = true;
                     } catch (error) {
                         if (this.createForm === form && version === createVersion) this.createError = error.message;
@@ -385,6 +505,11 @@
                     if (!this.date || !this.time) {
                         this.items = [];
                         this.tables = [];
+                        this.waitlist = [];
+                        this.waitlistHistory = [];
+                        this.waitlistChoice = {};
+                        this.waitlistTimes = {};
+                        this.suggestions = {};
                         this.clearMap();
                         this.loading = false;
                         return;
@@ -401,6 +526,14 @@
                         this.halls = data.halls;
                         this.items = data.items;
                         this.tables = data.tables;
+                        this.waitlist = data.waitlist || [];
+                        this.waitlistHistory = data.waitlistHistory || [];
+                        this.waitlistChoice = {};
+                        this.waitlistTimes = this.waitlist.reduce((times, item) => {
+                            times[item.id] = item.start.replace(' ', 'T');
+                            return times;
+                        }, {});
+                        this.suggestions = data.suggestions || {};
                         this.showMap(data.map, data.backgroundUrl);
                         await this.$nextTick();
                         if (this.hasMap) {
@@ -412,6 +545,11 @@
                             this.error = error.message;
                             this.items = [];
                             this.tables = [];
+                            this.waitlist = [];
+                            this.waitlistHistory = [];
+                            this.waitlistChoice = {};
+                            this.waitlistTimes = {};
+                            this.suggestions = {};
                             this.clearMap();
                         }
                     } finally {
