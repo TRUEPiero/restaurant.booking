@@ -55,10 +55,14 @@ foreach (['workspace', 'hostess'] as $style) {
     $cssPath = __DIR__ . '/../include/css/admin/' . $style . '.css';
     $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/' . $style . '.css?v=' . filemtime($cssPath));
 }
+$pickerCss = __DIR__ . '/../include/css/date-time-picker.css';
+$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime($pickerCss));
 foreach (['vue.min.js', 'konva.min.js', 'admin/map-themes.js', 'admin/map-background.js'] as $script) {
     $scriptPath = __DIR__ . '/../include/js/' . $script;
     $APPLICATION->AddHeadScript('/local/js/restaurant.booking/' . $script . '?v=' . filemtime($scriptPath));
 }
+$pickerScript = __DIR__ . '/../include/js/date-time-picker.js';
+$APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($pickerScript));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 ?>
 <script type="application/json" id="booking-hostess-config"><?= Json::encode($config, JSON_HEX_TAG) ?></script>
@@ -68,8 +72,8 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
         <a class="rb-button" href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>">{{ t('OVERVIEW') }}</a>
     </header>
     <div class="rb-toolbar">
-        <label class="rb-hostess-filter-date">{{ t('DATE') }}<input type="date" v-model="date" @change="load"></label>
-        <label class="rb-hostess-filter-time">{{ t(mapView === 'timeline' ? 'TIMELINE_START' : 'TIME') }}<input type="time" v-model="time" :step="mapView === 'timeline' ? 600 : 60" @change="changeFilterTime"></label>
+        <div class="rb-picker-field rb-hostess-filter-date"><span class="rb-picker-label">{{ t('DATE') }}</span><rb-date-picker v-model="date" @change="load"></rb-date-picker></div>
+        <div class="rb-picker-field rb-hostess-filter-time"><span class="rb-picker-label">{{ t(mapView === 'timeline' ? 'TIMELINE_START' : 'TIME') }}</span><rb-time-picker v-model="time" @change="changeFilterTime"></rb-time-picker></div>
         <label class="rb-hostess-filter-hall">{{ t('HALL') }}
             <select v-model.number="hallId" @change="load">
                 <option v-if="!halls.length" :value="0">—</option>
@@ -96,7 +100,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
             <form @submit.prevent="submitWaitlist">
                 <fieldset :disabled="saving">
                     <div class="rb-hostess-create-fields">
-                        <label>{{ t('VISIT_START') }}<input type="datetime-local" v-model="waitlistForm.start" required></label>
+                        <div class="rb-picker-field"><span class="rb-picker-label">{{ t('VISIT_START') }}</span><rb-date-time-picker v-model="waitlistForm.start" required></rb-date-time-picker></div>
                         <label>{{ t('GUESTS') }}<input type="number" v-model.number="waitlistForm.guests" min="1" max="1000" required></label>
                         <label>{{ t('NAME') }}<input type="text" v-model.trim="waitlistForm.name" maxlength="255"></label>
                         <label>{{ t('PHONE') }}<input type="tel" v-model.trim="waitlistForm.phone" maxlength="50"></label>
@@ -121,23 +125,12 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
         <form @submit.prevent="submitCreate">
             <fieldset :disabled="saving">
                 <div class="rb-hostess-create-fields">
-                    <label v-if="createForm.source === 'phone'">{{ t('VISIT_DATE') }}
-                        <input type="date" v-model="createDate" required @change="changeCreateStart">
-                    </label>
-                    <label v-if="createForm.source === 'phone'">{{ t('VISIT_TIME') }}
-                        <span class="rb-hostess-time-picker">
-                            <input type="text" v-model.trim="createTime" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]"
-                                placeholder="HH:MM" maxlength="5" autocomplete="off" required
-                                @focus="openTimeOptions" @blur="closeTimeOptions" @change="changeCreateStart">
-                            <button type="button" class="rb-hostess-time-trigger" :aria-expanded="showTimeOptions"
-                                :aria-label="t('VISIT_TIME')" @mousedown.prevent="toggleTimeOptions" tabindex="-1"></button>
-                            <span v-if="showTimeOptions" class="rb-hostess-time-options">
-                                <button v-for="timeOption in timeOptions" :key="timeOption" type="button"
-                                    :class="{'rb-hostess-time-option-selected': timeOption === createTime}"
-                                    @mousedown.prevent="chooseTimeOption(timeOption)">{{ timeOption }}</button>
-                            </span>
-                        </span>
-                    </label>
+                    <div v-if="createForm.source === 'phone'" class="rb-picker-field"><span class="rb-picker-label">{{ t('VISIT_DATE') }}</span>
+                        <rb-date-picker v-model="createDate" @change="changeCreateStart"></rb-date-picker>
+                    </div>
+                    <div v-if="createForm.source === 'phone'" class="rb-picker-field"><span class="rb-picker-label">{{ t('VISIT_TIME') }}</span>
+                        <rb-time-picker v-model="createTime" required @change="changeCreateStart"></rb-time-picker>
+                    </div>
                     <label>{{ t('GUESTS') }}<input type="number" v-model.number="createForm.guests" min="1" max="1000" required></label>
                     <label>{{ t('DURATION') }}
                         <select v-model.number="createForm.duration" @change="loadCreateTables">
@@ -321,12 +314,12 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                     <form v-if="selectedId === item.id" class="rb-hostess-assignment" @submit.prevent="assign(item)">
                         <fieldset :disabled="saving || loading">
                             <legend>{{ t('EDIT') }}</legend>
-                            <label>{{ t('VISIT_START') }}
-                                <input type="datetime-local" v-model="visitStart" required @change="loadPlaces">
-                            </label>
-                            <label>{{ t('VISIT_END') }}
-                                <input type="datetime-local" v-model="visitEnd" required @change="loadPlaces">
-                            </label>
+                            <div class="rb-picker-field"><span class="rb-picker-label">{{ t('VISIT_START') }}</span>
+                                <rb-date-time-picker v-model="visitStart" required @change="loadPlaces"></rb-date-time-picker>
+                            </div>
+                            <div class="rb-picker-field"><span class="rb-picker-label">{{ t('VISIT_END') }}</span>
+                                <rb-date-time-picker v-model="visitEnd" required @change="loadPlaces"></rb-date-time-picker>
+                            </div>
                             <p v-if="visitStart && visitEnd && visitStart >= visitEnd">{{ t('INVALID_INTERVAL') }}</p>
                             <label>{{ t('HALL') }}
                                 <select v-model.number="assignmentHallId" @change="loadPlaces(item)">
@@ -367,9 +360,9 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                 <div v-if="request.tableName" class="rb-hostess-source">{{ t('WAITLIST_PREFERRED') }}: {{ request.tableName }}</div>
                 <div v-if="request.comment" class="rb-hostess-source">{{ request.comment }}</div>
                 <div class="rb-hostess-waitlist-assignment">
-                    <label>{{ t('VISIT_START') }}
-                        <input type="datetime-local" :value="waitlistTimes[request.id]" @input="$set(waitlistTimes, request.id, $event.target.value)">
-                    </label>
+                    <div class="rb-picker-field"><span class="rb-picker-label">{{ t('VISIT_START') }}</span>
+                        <rb-date-time-picker :value="waitlistTimes[request.id]" @input="$set(waitlistTimes, request.id, $event)"></rb-date-time-picker>
+                    </div>
                     <button type="button" class="rb-button" :disabled="saving || loading || !waitlistTimes[request.id] || waitlistTimes[request.id] === request.start.replace(' ', 'T')"
                         @click="rescheduleWaitlist(request)">{{ t('WAITLIST_CHANGE_TIME') }}</button>
                 </div>

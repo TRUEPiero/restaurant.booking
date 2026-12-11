@@ -31,6 +31,13 @@ $aTabs = [
         'TITLE' => 'Основные параметры стола',
     ],
 ];
+if ($ID > 0) {
+    $aTabs[] = [
+        'DIV' => 'edit2',
+        'TAB' => 'Ограничения',
+        'TITLE' => 'Временное закрытие стола',
+    ];
+}
 
 $tabControl = new CAdminTabControl('tabControl', $aTabs);
 
@@ -66,7 +73,7 @@ if (
 // ******************************************************************** //
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
-    && in_array($_POST['action'] ?? '', ['add_closure', 'delete_closure'], true)) {
+    && (isset($_POST['closure_action']) || isset($_POST['closure_delete_id']))) {
     try {
         if (!check_bitrix_sessid()) {
             throw new \RuntimeException('Сессия истекла. Обновите страницу.');
@@ -76,8 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
             throw new \RuntimeException('Доступность сейчас изменяется. Повторите попытку.');
         }
         try {
-            if ($_POST['action'] === 'delete_closure') {
-                $closureId = (int)($_POST['CLOSURE_ID'] ?? 0);
+            if (isset($_POST['closure_delete_id'])) {
+                $closureId = (int)$_POST['closure_delete_id'];
                 $closure = TableClosureRepositoryTable::getList([
                     'select' => ['ID'], 'filter' => ['=ID' => $closureId, '=TABLE_ID' => $ID], 'limit' => 1,
                 ])->fetch();
@@ -88,6 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
                 }
+                LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
+                    . '&closure_deleted=Y&' . $tabControl->ActiveTabParam());
             } else {
                 $closureInput = [
                     'START_AT' => (string)($_POST['START_AT'] ?? ''),
@@ -106,7 +115,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
                 }
                 if (!$closureWarningIds || ($_POST['confirm_closure'] ?? '') === 'Y') {
                     AvailabilityService::addClosure($ID, $start, $end, $closureInput['REASON']);
-                    LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID . '&closure_saved=Y');
+                    LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
+                        . '&closure_saved=Y&' . $tabControl->ActiveTabParam());
                 }
             }
         } finally {
@@ -121,6 +131,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && ($_POST['action'] ?? '') === ''
+    && !isset($_POST['closure_action'])
+    && !isset($_POST['closure_delete_id'])
     && check_bitrix_sessid()
 ) {
     $arFields = [
@@ -226,6 +238,8 @@ $APPLICATION->SetTitle(
         ? 'Редактирование стола #' . $ID
         : 'Добавление стола'
 );
+$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/table-edit.css?v='
+    . filemtime(__DIR__ . '/../include/css/admin/table-edit.css'));
 
 require $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_after.php';
@@ -282,6 +296,9 @@ if ($message) {
 }
 if (($_GET['closure_saved'] ?? '') === 'Y') {
     CAdminMessage::ShowMessage(['MESSAGE' => 'Период закрытия сохранён.', 'TYPE' => 'OK']);
+}
+if (($_GET['closure_deleted'] ?? '') === 'Y') {
+    CAdminMessage::ShowMessage(['MESSAGE' => 'Период закрытия удалён.', 'TYPE' => 'OK']);
 }
 if ($closureWarningIds) {
     echo (new CAdminMessage(['MESSAGE' => 'Закрытие затронет ' . count($closureWarningIds) . ' действующих броней.',
@@ -370,6 +387,54 @@ if ($closureWarningIds) {
         </td>
     </tr>
 
+    <?php if ($ID > 0): ?>
+        <?php $tabControl->BeginNextTab(); ?>
+        <tr><td colspan="2"><h3 class="booking-closure-heading">Добавить период закрытия</h3></td></tr>
+        <tr>
+            <td width="40%">С:</td>
+            <td width="60%"><input type="datetime-local" name="START_AT" value="<?= htmlspecialcharsbx($closureInput['START_AT']) ?>"></td>
+        </tr>
+        <tr>
+            <td>По:</td>
+            <td><input type="datetime-local" name="END_AT" value="<?= htmlspecialcharsbx($closureInput['END_AT']) ?>"></td>
+        </tr>
+        <tr>
+            <td>Причина (только для администратора):</td>
+            <td><input type="text" name="REASON" maxlength="1000" size="50" value="<?= htmlspecialcharsbx($closureInput['REASON']) ?>"></td>
+        </tr>
+        <?php if ($closureWarningIds): ?>
+            <tr><td>Подтверждение:</td><td><label><input type="checkbox" name="confirm_closure" value="Y"> Сохранить закрытие, оставив существующие брони без изменений</label></td></tr>
+        <?php endif; ?>
+        <tr><td></td><td><button type="submit" name="closure_action" value="add">Добавить период</button></td></tr>
+        <?php $closureRows = TableClosureRepositoryTable::getList([
+            'select' => ['ID', 'START_AT', 'END_AT', 'REASON'],
+            'filter' => ['=TABLE_ID' => $ID], 'order' => ['START_AT' => 'ASC'],
+        ]); ?>
+        <tr><td colspan="2">
+            <h3 class="booking-closure-heading">Добавленные периоды</h3>
+            <div class="booking-closure-list-wrap">
+                <table class="booking-closure-list">
+                    <thead><tr><th>С</th><th>По</th><th>Причина</th><th><span class="booking-closure-sr-only">Действия</span></th></tr></thead>
+                    <tbody>
+                        <?php $hasClosures = false; ?>
+                        <?php while ($closure = $closureRows->fetch()): ?>
+                            <?php $hasClosures = true; ?>
+                            <tr>
+                                <td><?= htmlspecialcharsbx($closure['START_AT']->format('d.m.Y H:i')) ?></td>
+                                <td><?= htmlspecialcharsbx($closure['END_AT']->format('d.m.Y H:i')) ?></td>
+                                <td><?= htmlspecialcharsbx($closure['REASON'] ?: '—') ?></td>
+                                <td><button class="adm-btn" type="submit" name="closure_delete_id" value="<?= (int)$closure['ID'] ?>">Удалить</button></td>
+                            </tr>
+                        <?php endwhile; ?>
+                        <?php if (!$hasClosures): ?>
+                            <tr><td colspan="4" class="booking-closure-empty">Периодов закрытия пока нет.</td></tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </td></tr>
+    <?php endif; ?>
+
     <!-- ************************************************************ -->
     <!--                          КНОПКИ                             -->
     <!-- ************************************************************ -->
@@ -386,41 +451,6 @@ if ($closureWarningIds) {
     ?>
 
 </form>
-
-<?php if ($ID > 0): ?>
-    <h3>Временное закрытие стола</h3>
-    <form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>">
-        <?= bitrix_sessid_post() ?>
-        <input type="hidden" name="ID" value="<?= $ID ?>">
-        <input type="hidden" name="action" value="add_closure">
-        <label>С <input type="datetime-local" name="START_AT" value="<?= htmlspecialcharsbx($closureInput['START_AT']) ?>" required></label>
-        <label>По <input type="datetime-local" name="END_AT" value="<?= htmlspecialcharsbx($closureInput['END_AT']) ?>" required></label>
-        <label>Причина (только для администратора) <input type="text" name="REASON" maxlength="1000" size="50" value="<?= htmlspecialcharsbx($closureInput['REASON']) ?>"></label>
-        <?php if ($closureWarningIds): ?>
-            <label><input type="checkbox" name="confirm_closure" value="Y" required> Сохранить закрытие, оставив существующие брони без изменений</label>
-        <?php endif; ?>
-        <button type="submit">Добавить период</button>
-    </form>
-    <?php $closureRows = TableClosureRepositoryTable::getList([
-        'select' => ['ID', 'START_AT', 'END_AT', 'REASON'],
-        'filter' => ['=TABLE_ID' => $ID], 'order' => ['START_AT' => 'ASC'],
-    ]); ?>
-    <table class="adm-list-table"><thead><tr><th>С</th><th>По</th><th>Причина</th><th></th></tr></thead><tbody>
-        <?php while ($closure = $closureRows->fetch()): ?>
-            <tr>
-                <td><?= htmlspecialcharsbx($closure['START_AT']->format('d.m.Y H:i')) ?></td>
-                <td><?= htmlspecialcharsbx($closure['END_AT']->format('d.m.Y H:i')) ?></td>
-                <td><?= htmlspecialcharsbx($closure['REASON']) ?></td>
-                <td><form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>">
-                    <?= bitrix_sessid_post() ?><input type="hidden" name="ID" value="<?= $ID ?>">
-                    <input type="hidden" name="action" value="delete_closure">
-                    <input type="hidden" name="CLOSURE_ID" value="<?= (int)$closure['ID'] ?>">
-                    <button type="submit">Удалить</button>
-                </form></td>
-            </tr>
-        <?php endwhile; ?>
-    </tbody></table>
-<?php endif; ?>
 
 <script>
     function deleteHall() {

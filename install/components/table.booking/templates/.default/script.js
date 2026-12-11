@@ -8,7 +8,6 @@ function initializeRestaurantBooking() {
     const config = JSON.parse(root.getAttribute('data-config'));
     const serverToday = new Date(Date.now() + config.serverUtcOffsetMinutes * 60000)
         .toISOString().slice(0, 10);
-    const [initialYear, initialMonth] = serverToday.split('-').map(Number);
 
     new Vue({
         el: root,
@@ -40,9 +39,6 @@ function initializeRestaurantBooking() {
             guestsCount: 0,
             durationMinutes: 120,
             durationOptions: Array.from({length: 10}, (_, index) => (index + 1) * 30),
-            calendarMonth: new Date(initialYear, initialMonth - 1, 1),
-            calendarOpen: false,
-            timeOpen: false,
             fieldErrors: {},
             notice: {type: '', text: ''},
             tableDialogStyle: {},
@@ -105,49 +101,6 @@ function initializeRestaurantBooking() {
                 const end = this.bookingSettings.CLOSE_TIME;
                 const nextDay = end < start ? this.t.NEXT_DAY : '';
                 return this.t.SCHEDULE.replace('%s', start).replace('%s', end).replace('%s', nextDay);
-            },
-
-            formattedDate() {
-                if (!this.bookingDate) {
-                    return '';
-                }
-                return new Intl.DateTimeFormat(this.locale, {day: 'numeric', month: 'long', year: 'numeric'})
-                    .format(this.dateFromKey(this.bookingDate));
-            },
-
-            calendarMonthLabel() {
-                return new Intl.DateTimeFormat(this.locale, {month: 'long', year: 'numeric'}).format(this.calendarMonth);
-            },
-
-            weekDayLabels() {
-                return Array.from({length: 7}, (_, index) => new Intl.DateTimeFormat(this.locale, {weekday: 'short'})
-                    .format(new Date(2024, 0, 1 + index)));
-            },
-
-            calendarOffset() {
-                return (this.calendarMonth.getDay() + 6) % 7;
-            },
-
-            calendarDays() {
-                const year = this.calendarMonth.getFullYear();
-                const month = this.calendarMonth.getMonth();
-                const count = new Date(year, month + 1, 0).getDate();
-                return Array.from({length: count}, (_, index) => {
-                    const date = new Date(year, month, index + 1);
-                    const key = this.dateKey(date);
-                    return {
-                        key,
-                        number: index + 1,
-                        today: key === this.serverToday(),
-                        available: this.hasAvailableTime(key),
-                        label: new Intl.DateTimeFormat(this.locale, {day: 'numeric', month: 'long', year: 'numeric'}).format(date)
-                    };
-                });
-            },
-
-            canGoPreviousMonth() {
-                const now = this.dateFromKey(this.serverToday());
-                return this.calendarMonth > new Date(now.getFullYear(), now.getMonth(), 1);
             },
 
             /**
@@ -274,8 +227,6 @@ function initializeRestaurantBooking() {
                 if (event.key !== 'Escape') {
                     return;
                 }
-                this.calendarOpen = false;
-                this.timeOpen = false;
                 if (this.mapModal && this.bookingDialogOpen) {
                     this.closeTableForm();
                     return;
@@ -432,17 +383,14 @@ function initializeRestaurantBooking() {
                 return false;
             },
 
-            moveMonth(offset) {
-                this.calendarMonth = new Date(this.calendarMonth.getFullYear(), this.calendarMonth.getMonth() + offset, 1);
-            },
-
             selectDate(key) {
                 this.bookingDate = key;
                 this.bookingTime = '';
                 this.clearFieldError('date');
-                this.calendarOpen = false;
-                this.timeOpen = true;
                 this.loadAvailability();
+                this.$nextTick(() => {
+                    if (this.$refs.bookingTimePicker) this.$refs.bookingTimePicker.show();
+                });
             },
 
             selectTime(time) {
@@ -451,7 +399,6 @@ function initializeRestaurantBooking() {
                 }
                 this.bookingTime = time;
                 this.clearFieldError('time');
-                this.timeOpen = false;
                 this.loadAvailability();
             },
 

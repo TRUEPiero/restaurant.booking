@@ -4,6 +4,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 }
 
 \CJSCore::RegisterExt('restaurant_booking_vue', ['js' => '/local/js/restaurant.booking/vue.min.js']);
+\CJSCore::RegisterExt('restaurant_booking_pickers', [
+    'js' => '/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/date-time-picker.js'),
+    'rel' => ['restaurant_booking_vue'],
+]);
 \CJSCore::RegisterExt('restaurant_booking_konva', ['js' => '/local/js/restaurant.booking/konva.min.js']);
 \CJSCore::RegisterExt('restaurant_booking_map_background', [
     'js' => [
@@ -15,10 +19,11 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 \CJSCore::RegisterExt('restaurant_booking_form', [
     'js' => $this->getComponent()->getPath() . '/templates/.default/script.js?v='
         . filemtime($_SERVER['DOCUMENT_ROOT'] . $this->getComponent()->getPath() . '/templates/.default/script.js'),
-    'rel' => ['restaurant_booking_vue', 'restaurant_booking_map_background'],
+    'rel' => ['restaurant_booking_pickers', 'restaurant_booking_map_background'],
 ]);
 \CJSCore::Init(['restaurant_booking_form']);
 $APPLICATION->SetAdditionalCSS($this->getComponent()->getPath() . '/templates/.default/style.css');
+$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/css/restaurant.booking/date-time-picker.css'));
 
 $messageKeys = [
     'TITLE', 'INTRO', 'NAME', 'PHONE', 'GUESTS', 'DATE', 'TIME', 'SELECT_DATE',
@@ -77,39 +82,16 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
         <div class="booking-map-toolbar__pickers">
             <div class="booking-field" :class="{'is-invalid': fieldErrors.date}">
                 <label>{{ t.DATE }}</label>
-                <button type="button" class="booking-picker-trigger" :aria-expanded="calendarOpen.toString()"
-                    :aria-invalid="Boolean(fieldErrors.date)" @click="calendarOpen = !calendarOpen; timeOpen = false">
-                    <span>{{ formattedDate || t.SELECT_DATE }}</span><span aria-hidden="true">▾</span>
-                </button>
+                <rb-date-picker v-model="bookingDate" :min-date="serverToday()"
+                    :is-date-available="hasAvailableTime" :placeholder="t.SELECT_DATE" @change="selectDate"></rb-date-picker>
                 <small v-if="fieldErrors.date" class="booking-field__error">{{ fieldErrors.date }}</small>
-                <div v-if="calendarOpen" class="booking-calendar">
-                    <div class="booking-calendar__head">
-                        <button type="button" :aria-label="t.PREVIOUS_MONTH" :disabled="!canGoPreviousMonth" @click="moveMonth(-1)">‹</button>
-                        <strong>{{ calendarMonthLabel }}</strong>
-                        <button type="button" :aria-label="t.NEXT_MONTH" @click="moveMonth(1)">›</button>
-                    </div>
-                    <div class="booking-calendar__grid">
-                        <span v-for="day in weekDayLabels" :key="day" class="booking-calendar__weekday">{{ day }}</span>
-                        <span v-for="blank in calendarOffset" :key="'blank-' + blank"></span>
-                        <button v-for="day in calendarDays" :key="day.key" type="button"
-                            :class="{'is-selected': bookingDate === day.key, 'is-today': day.today}"
-                            :disabled="!day.available" :aria-label="day.label" @click="selectDate(day.key)">{{ day.number }}</button>
-                    </div>
-                </div>
             </div>
             <div class="booking-field" :class="{'is-invalid': fieldErrors.time}">
                 <label>{{ t.TIME }}</label>
-                <button type="button" class="booking-picker-trigger" :aria-expanded="timeOpen.toString()"
-                    :aria-invalid="Boolean(fieldErrors.time)" :disabled="!bookingDate" @click="timeOpen = !timeOpen; calendarOpen = false">
-                    <span>{{ bookingTime || t.SELECT_TIME }}</span><span aria-hidden="true">▾</span>
-                </button>
+                <rb-time-picker ref="bookingTimePicker" v-model="bookingTime" :options="timeOptions"
+                    :disabled="!bookingDate" :placeholder="t.SELECT_TIME" :empty-text="t.NO_SLOTS"
+                    read-only @change="selectTime"></rb-time-picker>
                 <small v-if="fieldErrors.time" class="booking-field__error">{{ fieldErrors.time }}</small>
-                <div v-if="timeOpen" class="booking-time-list" role="group" :aria-label="t.TIME">
-                    <button v-for="time in timeOptions" :key="time" type="button"
-                        :class="{'is-selected': bookingTime === time}" @click="selectTime(time)">{{ time }}</button>
-                    <p v-if="loadingAvailability">{{ t.LOADING }}</p>
-                    <p v-else-if="!timeOptions.length">{{ t.NO_SLOTS }}</p>
-                </div>
             </div>
         </div>
         <p class="booking-help">{{ workingHoursText }} {{ t.TIME_STEP.replace('%s', timeStep) }}</p>

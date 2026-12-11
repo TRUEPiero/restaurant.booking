@@ -140,6 +140,8 @@ $arAllOptions = array(
 	"main" => Array(
         "Время работы и брони",
 		Array("ALL_DAY", "Круглосуточно", $settings['ALL_DAY'], Array("checkbox", "Y")),
+		Array("OPEN_TIME", "Время работы с", $settings['OPEN_TIME'], Array("text", 5)),
+		Array("CLOSE_TIME", "Время работы по", $settings['CLOSE_TIME'], Array("text", 5)),
 
 		// Array("server_name", GetMessage("MAIN_OPTION_SERVERNAME"), $SERVER_NAME, Array("text", 30)),
 		// Array("error_reporting", GetMessage("MAIN_ERROR_REPORTING"), E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE, Array("selectbox", Array(E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE=>GetMessage("MAIN_OPTION_ERROR1"), E_ALL^E_NOTICE=>GetMessage("MAIN_OPTION_ERROR2"), 0=>GetMessage("MAIN_OPTION_ERROR3")))),
@@ -181,14 +183,6 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
 
     ShowParamsHTMLByArray($arAllOptions['main'])
     ?>
-    <tr>
-        <td>Время работы с:</td>
-        <td><input type="time" name="OPEN_TIME" value="<?= htmlspecialcharsbx($settings['OPEN_TIME']) ?>"></td>
-    </tr>
-    <tr>
-        <td>Время работы по:</td>
-        <td><input type="time" name="CLOSE_TIME" value="<?= htmlspecialcharsbx($settings['CLOSE_TIME']) ?>"></td>
-    </tr>
     <?php ShowParamsHTMLByArray($arAllOptions['notifications']); ?>
     <tr>
         <td>Адреса электронной почты:</td>

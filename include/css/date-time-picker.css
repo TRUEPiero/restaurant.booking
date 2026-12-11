@@ -1,0 +1,69 @@
+.rb-picker { position: relative; display: block; min-width: 0; width: 100%; color: #20342d; font: 16px/1.5 Arial, sans-serif; }
+.rb-picker-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: #748297; font: 600 14px/1.4 Arial, sans-serif; }
+.rb-picker-label { display: block; }
+.rb-picker *, .rb-picker-datetime * { box-sizing: border-box; }
+.rb-picker-trigger, .rb-picker-input-wrap input {
+    width: 100%; height: 42px; min-height: 42px; padding: 9px 36px 9px 12px; border: 1px solid #cbd6df;
+    border-radius: 9px; background: #fff; color: #263447; font: inherit; box-shadow: none;
+}
+.rb-picker-trigger { appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 12px; text-align: left; cursor: pointer; }
+.rb-picker-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-picker-trigger:hover, .rb-picker-input-wrap input:hover { border-color: #1c8b7b; }
+.rb-picker-trigger:focus-visible, .rb-picker-input-wrap input:focus-visible {
+    outline: 2px solid #4bb7aa; outline-offset: 1px; border-color: #1c8b7b;
+}
+.rb-picker-trigger:disabled, .rb-picker-input-wrap input:disabled { opacity: .6; cursor: not-allowed; }
+.rb-picker-chevron { display: block; flex: none; width: 12px; height: 8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23748297' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 8px no-repeat; }
+.rb-picker-input-wrap { position: relative; display: block; }
+.rb-picker-arrow { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 36px; height: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.rb-picker-popover {
+    position: absolute; z-index: 12000; top: calc(100% + 8px); left: 0; display: block;
+    padding: 14px; border: 1px solid #d7e3dc; border-radius: 12px; background: #fff;
+    box-shadow: 0 12px 30px #0000001a;
+}
+.rb-picker-calendar { width: min(320px, calc(100vw - 32px)); }
+.rb-picker-calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; text-transform: capitalize; }
+.rb-picker-calendar-head button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: #edf5ef; color: #20342d; font: inherit; font-size: 24px; cursor: pointer; }
+.rb-picker-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.rb-picker-calendar-grid small { color: #65796f; font-size: 12px; }
+.rb-picker-calendar-grid button { width: 100%; height: 38px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #20342d; font: inherit; cursor: pointer; }
+.rb-picker-calendar-grid button:disabled, .rb-picker-calendar-head button:disabled { opacity: .48; cursor: not-allowed; }
+.rb-picker-calendar-grid button:hover, .rb-picker-times button:hover { background: #e4f3e9; }
+.rb-picker-calendar-grid button.is-selected, .rb-picker-times button.is-selected { background: #1d7653; color: #fff; }
+.rb-picker-calendar-grid button.is-today:not(.is-selected) { box-shadow: inset 0 0 0 1px #1d7653; }
+.rb-picker-times { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: max(240px, 100%); max-height: 215px; overflow-y: auto; }
+.rb-picker-times button { min-width: 0; padding: 7px 3px; border: 0; border-radius: 7px; background: #f1f5f2; color: #20342d; font: inherit; cursor: pointer; }
+.rb-picker-datetime { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; min-width: 0; }
+.rb-picker-datetime > .rb-picker { min-width: 0; }
+#booking-hostess .rb-picker-trigger, #booking-board .rb-picker-trigger, #booking-dashboard .rb-picker-trigger { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid #cbd6df; border-radius: 9px; background: #fff; color: #263447; }
+#booking-hostess .rb-picker-input-wrap input, #booking-board .rb-picker-input-wrap input,
+#booking-dashboard .rb-picker-input-wrap input {
+    width: 100%; min-height: 42px; height: 42px; padding: 9px 36px 9px 12px; border: 1px solid #cbd6df; border-radius: 9px; background: #fff; color: #263447;
+}
+#booking-hostess.rb-workspace .rb-hostess-create .rb-picker-input-wrap input {
+    padding-right: 36px !important; border-color: #cbd6df !important; border-radius: 9px !important;
+}
+#booking-hostess .rb-picker-popover button, #booking-board .rb-picker-popover button,
+#booking-dashboard .rb-picker-popover button { font: inherit; }
+#booking-hostess .rb-picker-calendar-grid button.is-selected, #booking-hostess .rb-picker-times button.is-selected,
+#booking-board .rb-picker-calendar-grid button.is-selected, #booking-board .rb-picker-times button.is-selected,
+#booking-dashboard .rb-picker-calendar-grid button.is-selected, #booking-dashboard .rb-picker-times button.is-selected { background: #1d7653; color: #fff; }
+#booking-hostess .rb-toolbar .rb-picker span { color: inherit; }
+.rb-occupancy .rb-picker-datetime { grid-template-columns: minmax(0, 1fr); }
+.rb-occupancy .rb-picker-calendar { left: auto; right: 0; }
+.rb-occupancy .rb-picker-times { left: auto; right: 0; }
+.rb-picker-popover { color: #20342d; font: 16px/1.5 Arial, sans-serif; }
+.restaurant-booking .rb-picker { color: #20342d; font: 16px/1.5 Arial, sans-serif; }
+.restaurant-booking .rb-picker-trigger, .restaurant-booking .rb-picker-input-wrap input {
+    min-height: 46px; height: 46px; border-color: #b9ccc0; border-radius: 10px;
+    color: #20342d; font-weight: 400;
+}
+.restaurant-booking .rb-picker-trigger { padding: 10px 13px; }
+.restaurant-booking .rb-picker-input-wrap input { padding: 10px 40px 10px 13px; }
+.restaurant-booking .rb-picker-times { width: max(240px, 100%); }
+.restaurant-booking .booking-field.is-invalid .rb-picker-trigger,
+.restaurant-booking .booking-field.is-invalid .rb-picker-input-wrap input { border-color: #b94b45; background: #fffafa; }
+[v-cloak] { display: none; }
+@media (max-width: 440px) { .rb-picker-datetime { grid-template-columns: 1fr; } }
+
+#booking-hostess.rb-workspace .rb-picker-input-wrap input { background-image: none !important; box-shadow: none !important; }

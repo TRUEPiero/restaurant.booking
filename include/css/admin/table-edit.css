@@ -1,0 +1,43 @@
+.booking-closure-heading {
+    margin: 10px 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.booking-closure-list-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #dce5e9;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.booking-closure-list {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    table-layout: fixed;
+    text-align: left;
+}
+
+.adm-detail-content .booking-closure-list th,
+.adm-detail-content .booking-closure-list td {
+    padding: 11px 14px;
+    border-bottom: 1px solid #e5ecef;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.adm-detail-content .booking-closure-list th {
+    background: #e4ecef;
+    color: #35505e;
+    font-weight: 600;
+}
+
+.booking-closure-list tr:last-child td { border-bottom: 0; }
+.booking-closure-list th:nth-child(-n+2),
+.booking-closure-list td:nth-child(-n+2) { width: 190px; white-space: nowrap; }
+.booking-closure-list th:last-child,
+.booking-closure-list td:last-child { width: 110px; text-align: right; }
+.booking-closure-empty { color: #728490; text-align: center !important; }
+.booking-closure-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }

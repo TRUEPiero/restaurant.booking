@@ -76,8 +76,6 @@
                 createForm: null,
                 createDate: '',
                 createTime: '',
-                showTimeOptions: false,
-                timeOptions,
                 createRequiresTable: false,
                 createRequestedTableId: 0,
                 createChoices: [],
@@ -371,7 +369,6 @@
                     };
                     this.createDate = localStart.slice(0, 10);
                     this.createTime = localStart.slice(11, 16);
-                    this.showTimeOptions = false;
                     this.createRequiresTable = !!table;
                     this.createRequestedTableId = table ? table.id : 0;
                     this.selectedMapTable = null;
@@ -379,15 +376,10 @@
                     this.createdReservation = null;
                     this.loadCreateTables();
                     this.refreshMapSelection();
-                    this.$nextTick(() => {
-                        const input = this.$el.querySelector('.rb-hostess-create input');
-                        if (input) input.focus();
-                    });
                 },
                 closeCreate() {
                     createVersion++;
                     this.createForm = null;
-                    this.showTimeOptions = false;
                     this.createRequiresTable = false;
                     this.createRequestedTableId = 0;
                     this.createChoices = [];
@@ -487,31 +479,6 @@
                         this.createRequestedTableId = 0;
                     }
                     this.refreshMapSelection();
-                },
-                openTimeOptions() {
-                    this.showTimeOptions = true;
-                    this.$nextTick(() => {
-                        const list = this.$el.querySelector('.rb-hostess-time-options');
-                        if (!list) return;
-                        const nearestIndex = Math.floor((Number(this.createTime.slice(0, 2)) * 60
-                            + Number(this.createTime.slice(3, 5))) / 10);
-                        list.scrollTop = Math.max(0, nearestIndex * 32 - 64);
-                    });
-                },
-                closeTimeOptions() {
-                    this.showTimeOptions = false;
-                },
-                toggleTimeOptions() {
-                    if (this.showTimeOptions) {
-                        this.closeTimeOptions();
-                    } else {
-                        this.openTimeOptions();
-                    }
-                },
-                chooseTimeOption(time) {
-                    this.createTime = time;
-                    this.closeTimeOptions();
-                    this.changeCreateStart();
                 },
                 changeCreateStart() {
                     if (!this.createForm) return;
