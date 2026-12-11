@@ -1,4 +1,4 @@
-window.addEventListener('load', () => {
+function initializeRestaurantBooking() {
     const root = document.getElementById('restaurant-booking');
 
     if (!root || !window.Vue) {
@@ -25,10 +25,14 @@ window.addEventListener('load', () => {
             serverUtcOffsetMinutes: config.serverUtcOffsetMinutes,
 
             // Параметры бронирования
-            hallId: 0,
+            hallId: Number(config.defaultHallId || 0),
+            mapModal: Boolean(config.mapModal),
+            bookingDialogOpen: false,
+            bookingAction: 'booking',
             placeView: 'map',
+            mobilePanel: 'form',
 
-            bookingDate: '',
+            bookingDate: config.mapModal ? serverToday : '',
             bookingTime: '',
             userName: config.userName || '',
             userPhone: config.userPhone || '',
@@ -66,6 +70,10 @@ window.addEventListener('load', () => {
         },
 
         computed: {
+            selectedTables() {
+                return this.activeTables.filter(table => this.selected.includes(Number(table.ID)));
+            },
+
             startAt() {
                 return this.bookingDate && this.bookingTime
                     ? `${this.bookingDate}T${this.bookingTime}`
@@ -86,7 +94,7 @@ window.addEventListener('load', () => {
                     return value;
                 }).filter(value => this.isIntervalAllowed(
                     this.bookingDate, value, this.selected.length ? this.durationMinutes : 120
-                ) && this.areSelectedTablesAvailable(this.bookingDate, value));
+                ) && (this.mapModal || this.areSelectedTablesAvailable(this.bookingDate, value)));
             },
 
             workingHoursText() {
@@ -184,6 +192,9 @@ window.addEventListener('load', () => {
                 if (this.selected.length && (!this.availabilityLoaded || this.loadingAvailability)) {
                     return this.t.AVAILABILITY_ERROR;
                 }
+                if (this.mapModal && !this.selected.length) {
+                    return this.t.TABLE_REQUIRED;
+                }
                 return '';
             }
         },
@@ -224,7 +235,14 @@ window.addEventListener('load', () => {
             },
 
             focused() {
-                this.$nextTick(() => this.updateTableDialogPosition());
+                this.$nextTick(() => {
+                    this.updateFocusLayer();
+                    this.updateTableDialogPosition();
+                });
+            },
+
+            bookingDialogOpen() {
+                this.$nextTick(() => this.updateFocusLayer());
             },
 
             success(value) {
@@ -239,6 +257,9 @@ window.addEventListener('load', () => {
             // Объекты Konva не помещаем в реактивный data.
             this.stage = null;
             this.tableNodes = new Map();
+            this.focusLayer = null;
+            this.focusShade = null;
+            this.focusedTableId = 0;
             this.resizeObserver = null;
 
             // Исходные размеры планировки.
@@ -255,9 +276,18 @@ window.addEventListener('load', () => {
                 }
                 this.calendarOpen = false;
                 this.timeOpen = false;
+                if (this.mapModal && this.bookingDialogOpen) {
+                    this.closeTableForm();
+                    return;
+                }
                 this.closeTableDialog();
             };
             document.addEventListener('keydown', this.onKeyDown);
+
+            if (this.mapModal) {
+                this.bookingTime = this.timeOptions[0] || '';
+                this.loadAvailability();
+            }
 
             this.$nextTick(() => {
                 const container = this.$refs.mapContainer;
@@ -286,6 +316,12 @@ window.addEventListener('load', () => {
         },
 
         methods: {
+            showMobilePanel(panel) {
+                this.mobilePanel = panel;
+                if (panel === 'place') {
+                    this.$nextTick(() => this.resizeMap());
+                }
+            },
 
             serverToday() {
                 return new Date(Date.now() + this.serverUtcOffsetMinutes * 60000).toISOString().slice(0, 10);
@@ -547,6 +583,10 @@ window.addEventListener('load', () => {
                     this.tableBaseColors = new WeakMap();
                     this.bindTableEvents();
                     this.bindMapZoom();
+                    if (this.mapModal) {
+                        this.focusLayer = new Konva.Layer({listening: false});
+                        this.stage.add(this.focusLayer);
+                    }
 
                     // Устанавливаем цвета столиков.
                     this.updateTableColors();
@@ -821,6 +861,37 @@ window.addEventListener('load', () => {
 
             closeTableDialog() {
                 this.focused = null;
+                if (this.mapModal) {
+                    this.bookingDialogOpen = false;
+                    this.selected = [];
+                    if (this.notice.type === 'error') {
+                        this.notice.text = '';
+                    }
+                }
+            },
+
+            openTableForm(action) {
+                if (!this.mapModal || !this.focused || this.submitting) {
+                    return;
+                }
+                if (action === 'booking' && (!this.isSelected(this.focused) || this.loadingAvailability)) {
+                    return;
+                }
+                if (action === 'waitlist' && !this.isWaitlistEligible(this.focused)) {
+                    return;
+                }
+
+                this.bookingAction = action;
+                this.bookingDialogOpen = true;
+                this.notice.text = '';
+            },
+
+            closeTableForm() {
+                this.bookingDialogOpen = false;
+                if (this.notice.type === 'error') {
+                    this.notice.text = '';
+                }
+                this.$nextTick(() => this.updateTableDialogPosition());
             },
 
             seatLabel(capacity) {
@@ -874,7 +945,8 @@ window.addEventListener('load', () => {
                     const colors = this.getTableColors(table);
 
                     const hovered = this.hoveredTable
-                        && Number(this.hoveredTable.ID) === tableId;
+                        && Number(this.hoveredTable.ID) === tableId
+                        && !(this.mapModal && this.focused && Number(this.focused.ID) === tableId);
 
                     nodes.forEach(node => {
                         const shape = this.getTableShape(node);
@@ -892,13 +964,51 @@ window.addEventListener('load', () => {
                         shape.stroke(colors.stroke);
 
                         shape.strokeWidth(
-                            this.isBusy(table) && !this.isClosed(table) ? 4 : (this.isSelected(table) || hovered ? 3 : 2)
+                            this.isBusy(table) && !this.isClosed(table) ? 4 : ((this.isSelected(table) && !this.mapModal) || hovered ? 3 : 2)
                         );
                     });
                 });
 
                 this.stage.batchDraw();
+                this.updateFocusLayer(true);
                 this.updateBusyLabels();
+            },
+
+            updateFocusLayer(force = false) {
+                if (!this.mapModal || !this.stage || !this.focusLayer) {
+                    return;
+                }
+
+                const tableId = this.focused && !this.bookingDialogOpen
+                    ? Number(this.focused.ID) : 0;
+                if (force || tableId !== this.focusedTableId) {
+                    this.focusLayer.destroyChildren();
+                    this.focusShade = null;
+                    this.focusedTableId = tableId;
+
+                    const nodes = this.tableNodes.get(tableId) || [];
+                    if (nodes.length) {
+                        this.focusShade = new Konva.Rect({fill: 'rgba(13,30,38,0.48)'});
+                        this.focusLayer.add(this.focusShade);
+                        nodes.forEach(node => {
+                            const clone = Konva.Node.create(node.toObject());
+                            clone.listening(false);
+                            clone.draggable(false);
+                            this.focusLayer.add(clone);
+                        });
+                    }
+                }
+
+                if (this.focusShade) {
+                    const scale = this.stage.scaleX();
+                    this.focusShade.setAttrs({
+                        x: -this.stage.x() / scale,
+                        y: -this.stage.y() / scale,
+                        width: this.stage.width() / scale,
+                        height: this.stage.height() / scale
+                    });
+                }
+                this.focusLayer.batchDraw();
             },
 
             busyUntil(table) {
@@ -916,6 +1026,7 @@ window.addEventListener('load', () => {
             },
 
             updateBusyLabels() {
+                this.updateFocusLayer();
                 if (!this.stage || !this.availabilityLoaded || this.loadingAvailability) {
                     this.busyLabels = [];
                     return;
@@ -955,7 +1066,7 @@ window.addEventListener('load', () => {
                 }
 
                 // Выбран.
-                if (this.isSelected(table)) {
+                if (this.isSelected(table) && !this.mapModal) {
                     return {
                         fill: '#bfdbfe',
                         stroke: '#2563eb'
@@ -1112,6 +1223,9 @@ window.addEventListener('load', () => {
                 this.panPointer = null;
                 this.busyLabels = [];
                 this.tableBaseColors = null;
+                this.focusLayer = null;
+                this.focusShade = null;
+                this.focusedTableId = 0;
             },
 
             // =============================================
@@ -1174,6 +1288,7 @@ window.addEventListener('load', () => {
             changeHall() {
                 this.selected = [];
                 this.focused = null;
+                this.bookingDialogOpen = false;
                 this.hoveredTable = null;
                 this.placeView = 'map';
 
@@ -1191,7 +1306,7 @@ window.addEventListener('load', () => {
                 this.durationMinutes = minutes;
                 if (this.bookingTime && (!this.isIntervalAllowed(this.bookingDate, this.bookingTime,
                     this.selected.length ? minutes : 120)
-                    || !this.areSelectedTablesAvailable(this.bookingDate, this.bookingTime))) {
+                    || (!this.mapModal && !this.areSelectedTablesAvailable(this.bookingDate, this.bookingTime)))) {
                     this.bookingTime = '';
                     this.$set(this.fieldErrors, 'time', this.t.TIME_ERROR);
                 }
@@ -1242,7 +1357,14 @@ window.addEventListener('load', () => {
                     this.busyIntervals = data.busy_table_intervals || {};
                     this.closed = data.closed_table_ids.map(Number);
                     this.closedIntervals = data.closed_table_intervals || {};
-                    this.selected = this.selected.filter(id => !this.busy.includes(id) && !this.closed.includes(id));
+                    if (this.mapModal && this.focused) {
+                        const tableId = Number(this.focused.ID);
+                        this.selected = !this.busy.includes(tableId) && !this.closed.includes(tableId)
+                            ? [tableId]
+                            : [];
+                    } else {
+                        this.selected = this.selected.filter(id => !this.busy.includes(id) && !this.closed.includes(id));
+                    }
                     this.availabilityLoaded = true;
 
                 } catch (error) {
@@ -1262,6 +1384,27 @@ window.addEventListener('load', () => {
              */
             isBusy(table) {
                 return this.busy.includes(Number(table.ID));
+            },
+
+            isWaitlistEligible(table) {
+                if (!table || !this.isBusy(table)) {
+                    return false;
+                }
+                if (!this.mapModal) {
+                    return !this.isClosed(table);
+                }
+                if (!this.bookingDate || !this.bookingTime
+                    || !this.isIntervalAllowed(this.bookingDate, this.bookingTime, 120)) {
+                    return false;
+                }
+
+                const tableId = Number(table.ID);
+                const start = this.startAt;
+                const end = new Date(Date.parse(`${start}Z`) + 120 * 60000).toISOString().slice(0, 16);
+                const overlaps = interval => interval.start_at < end && interval.end_at > start;
+
+                return (this.busyIntervals[tableId] || []).some(overlaps)
+                    && !(this.closedIntervals[tableId] || []).some(overlaps);
             },
 
             isClosed(table) {
@@ -1339,19 +1482,38 @@ window.addEventListener('load', () => {
              * Выбор или отмена выбора столика.
              */
             choose(table) {
-                this.focused = table;
+                if (!table) {
+                    return;
+                }
 
-                if (!this.canChoose(table)) {
+                if (this.mapModal) {
+                    if (!this.bookingDate || !this.bookingTime) {
+                        this.$set(this.fieldErrors, this.bookingDate ? 'time' : 'date',
+                            this.bookingDate ? this.t.TIME_ERROR : this.t.DATE_ERROR);
+                        return;
+                    }
+                    this.success = false;
+                    this.notice.text = '';
+                    this.bookingDialogOpen = false;
+                    this.focused = table;
+                    this.selected = this.canChoose(table) ? [Number(table.ID)] : [];
                     return;
                 }
 
                 const id = Number(table.ID);
                 const index = this.selected.indexOf(id);
 
-                if (index === -1) {
-                    this.selected.push(id);
-                } else {
+                if (index !== -1 && !this.submitting) {
                     this.selected.splice(index, 1);
+                    this.closeTableDialog();
+                } else {
+                    this.focused = table;
+
+                    if (!this.canChoose(table)) {
+                        return;
+                    }
+
+                    this.selected.push(id);
                 }
                 if (this.bookingTime && (!this.isIntervalAllowed(this.bookingDate, this.bookingTime)
                     || !this.areSelectedTablesAvailable(this.bookingDate, this.bookingTime))) {
@@ -1366,7 +1528,7 @@ window.addEventListener('load', () => {
              */
             async submitWaitlist(table) {
                 if (this.submitting) return;
-                if (!table || !this.isBusy(table) || this.isClosed(table)) return;
+                if (!this.isWaitlistEligible(table)) return;
                 if (!this.validateForm()) {
                     this.notice = {type: 'error', text: this.submitHint || this.t.REQUEST_ERROR};
                     return;
@@ -1399,6 +1561,11 @@ window.addEventListener('load', () => {
             },
             async submit() {
                 if (this.submitting) {
+                    return;
+                }
+
+                if (this.mapModal && !this.selected.length) {
+                    this.notice = {type: 'error', text: this.t.TABLE_REQUIRED};
                     return;
                 }
 
@@ -1448,4 +1615,10 @@ window.addEventListener('load', () => {
             }
         }
     });
-});
+}
+
+if (document.readyState === 'complete') {
+    initializeRestaurantBooking();
+} else {
+    window.addEventListener('load', initializeRestaurantBooking, {once: true});
+}

@@ -1,0 +1,218 @@
+.restaurant-booking.restaurant-booking--map-modal {
+    container: map-booking / inline-size;
+    max-width: none;
+    padding: clamp(12px, 2cqi, 24px);
+}
+
+.restaurant-booking--map-modal .booking-header {
+    margin-bottom: 16px;
+}
+
+.restaurant-booking--map-modal .booking-map-toolbar {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+}
+
+.restaurant-booking--map-modal .booking-map-hall {
+    flex: 0 1 240px;
+}
+
+.restaurant-booking--map-modal .booking-map-toolbar__pickers {
+    display: grid;
+    flex: 1 1 360px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    max-width: 500px;
+}
+
+.restaurant-booking--map-modal .booking-map-toolbar > .booking-help {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.restaurant-booking--map-modal .booking-map-toolbar .booking-calendar {
+    width: min(320px, calc(100vw - 32px));
+}
+
+.restaurant-booking--map-modal .booking-map-wrapper {
+    margin-top: 16px;
+}
+
+.restaurant-booking--map-modal .booking-map-wrapper--focused .booking-map-busy-label {
+    filter: brightness(.72);
+}
+
+.restaurant-booking--map-modal .booking-map-wrapper--focused .booking-map-busy-label--focused {
+    filter: none;
+}
+
+.restaurant-booking--map-modal .booking-map-card {
+    z-index: 3;
+    width: min(340px, calc(100% - 16px));
+    padding: 14px;
+    gap: 12px;
+    font-size: 14px;
+}
+
+.restaurant-booking--map-modal .booking-map-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.restaurant-booking--map-modal .booking-map-card__head button {
+    min-height: 38px;
+    padding: 7px 12px;
+    border: 1px solid var(--booking-line);
+    border-radius: 9px;
+    background: #fff;
+    color: var(--booking-ink);
+}
+
+.restaurant-booking--map-modal .booking-map-card p {
+    margin: 0;
+    color: var(--booking-muted);
+}
+
+.restaurant-booking--map-modal .booking-map-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.restaurant-booking--map-modal .booking-map-card__actions button {
+    min-height: 38px;
+    padding: 7px 12px;
+}
+
+.restaurant-booking--map-modal .booking-map-card__schedule {
+    display: grid;
+    gap: 6px;
+}
+
+.restaurant-booking--map-modal .booking-map-card__schedule span {
+    color: var(--booking-muted);
+}
+
+.restaurant-booking--map-modal .booking-map-modal-backdrop {
+    position: fixed;
+    z-index: 9999;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(26, 42, 34, .6);
+}
+
+.restaurant-booking--map-modal .booking-map-modal {
+    width: min(100%, 620px);
+    max-height: min(92dvh, 900px);
+    overflow-y: auto;
+    padding: clamp(16px, 3cqi, 26px);
+    border: 1px solid var(--booking-line);
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 24px 70px #10251c40;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__head h3 {
+    margin: 0 0 4px;
+    font-size: 21px;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__head span {
+    color: var(--booking-muted);
+    font-size: 14px;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--booking-line);
+    border-radius: 9px;
+    background: #fff;
+    color: var(--booking-ink);
+    font-size: 24px;
+    line-height: 1;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__status {
+    margin: 12px 0;
+    color: var(--booking-accent);
+    font-size: 14px;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__status.is-busy {
+    color: #a53d38;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__status.is-closed {
+    color: #64748b;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__form {
+    display: grid;
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.restaurant-booking--map-modal .booking-map-modal__actions .booking-help {
+    margin: 0;
+}
+
+.restaurant-booking--map-modal .booking-calendar,
+.restaurant-booking--map-modal .booking-time-list {
+    z-index: 10;
+}
+
+@container map-booking (max-width: 520px) {
+    .restaurant-booking--map-modal .booking-map-toolbar__pickers {
+        grid-template-columns: 1fr;
+    }
+
+    .restaurant-booking--map-modal .booking-map-modal__grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 560px) {
+    .restaurant-booking--map-modal .booking-map-modal-backdrop {
+        padding: 0;
+    }
+
+    .restaurant-booking--map-modal .booking-map-modal {
+        width: 100%;
+        max-height: 100dvh;
+        border-radius: 0;
+    }
+
+    .restaurant-booking--map-modal .booking-map-modal__grid {
+        grid-template-columns: 1fr;
+    }
+}
