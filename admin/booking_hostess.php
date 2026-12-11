@@ -16,13 +16,14 @@ if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D
 $messages = [];
 foreach (['TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIGNED', 'GUESTS',
     'FREE', 'BUSY', 'BUSY_UNTIL', 'CLOSED', 'ZOOM_IN', 'ZOOM_OUT', 'RESET_VIEW', 'TABLE_VISITS', 'SEATS', 'NO_MAP', 'NO_VISITS', 'NO_TABLES', 'LOADING', 'ERROR',
-    'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'SAVED', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
+    'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'CLOSE', 'SAVED', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
     'NEW_BOOKING', 'WALK_IN', 'CREATE', 'NAME', 'PHONE', 'COMMENT', 'DURATION', 'MINUTES', 'AVAILABLE_TABLES', 'SELECT_TABLE', 'SELECT_AVAILABLE_TABLE', 'NO_CONTACT', 'CREATED',
     'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'MAP_VIEW', 'LIST_VIEW', 'TABLE_VIEWS', 'TIMELINE_VIEW',
     'TIMELINE_START', 'TIMELINE_MATCH', 'TIMELINE_BOOK', 'NO_HALL_TABLES', 'WALK_IN_NOW', 'SELECTED_TABLE_UNAVAILABLE',
     'WAITLIST', 'WAITLIST_ADD', 'WAITLIST_EMPTY', 'WAITLIST_CREATED', 'WAITLIST_CLOSED', 'WAITLIST_CLOSE', 'WAITLIST_CLOSE_CONFIRM',
     'WAITLIST_MATCHES', 'WAITLIST_BOOK', 'WAITLIST_DURATION', 'WAITLIST_HISTORY', 'WAITLIST_BOOKED_STATUS', 'WAITLIST_CLOSED_STATUS',
-    'WAITLIST_PREFERRED', 'WAITLIST_NO_TABLE', 'WAITLIST_CHOOSE_TABLE', 'WAITLIST_CHANGE_TIME', 'WAITLIST_TIME_SAVED'] as $key) {
+    'WAITLIST_PREFERRED', 'WAITLIST_NO_TABLE', 'WAITLIST_CHOOSE_TABLE', 'WAITLIST_CHANGE_TIME', 'WAITLIST_TIME_SAVED',
+    'CLOSE_TABLE', 'CLOSURE_START', 'CLOSURE_END', 'CLOSURE_REASON', 'CLOSURE_WARNING', 'CLOSURE_CONFIRM', 'CLOSURE_SAVED', 'RELOAD'] as $key) {
     $messages[$key] = GetMessage('RB_HOSTESS_' . $key);
 }
 
@@ -83,7 +84,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
         <button type="button" class="rb-button rb-primary" @click="openCreate('phone')">{{ t('NEW_BOOKING') }}</button>
         <button type="button" class="rb-button" @click="openWaitlist">{{ t('WAITLIST_ADD') }}</button>
     </div>
-    <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }} <button type="button" class="rb-button" @click="load">{{ t('RELOAD') }}</button></p>
     <p v-if="notice" class="rb-alert rb-hostess-success" role="status">{{ notice }}</p>
     <p v-if="createdReservation" class="rb-alert rb-hostess-success" role="status">
         {{ t('CREATED') }} <a :href="detailUrl(createdReservation.id)">#{{ createdReservation.id }}</a>
@@ -110,6 +111,32 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                     <div class="rb-hostess-actions">
                         <button type="submit" class="rb-button rb-primary" :disabled="saving">{{ t('CREATE') }}</button>
                         <button type="button" class="rb-button" @click="closeWaitlistForm">{{ t('CANCEL') }}</button>
+                    </div>
+                </fieldset>
+            </form>
+        </section>
+
+        <div v-if="closureForm" class="rb-hostess-backdrop" @click="closeClosure"></div>
+        <section v-if="closureForm" class="rb-panel rb-hostess-create rb-hostess-closure" role="dialog" aria-modal="true" aria-labelledby="rb-hostess-closure-title">
+            <div class="rb-hostess-visit-heading">
+                <h2 id="rb-hostess-closure-title">{{ t('CLOSE_TABLE') }} · {{ closureForm.tableName }}</h2>
+                <button type="button" class="rb-button" @click="closeClosure">{{ t('CANCEL') }}</button>
+            </div>
+            <p v-if="closureError" class="rb-alert rb-error" role="alert">{{ closureError }}</p>
+            <form @submit.prevent="submitClosure">
+                <fieldset :disabled="saving">
+                    <div class="rb-hostess-create-fields">
+                        <div class="rb-picker-field"><span class="rb-picker-label">{{ t('CLOSURE_START') }}</span><rb-date-time-picker v-model="closureForm.start" required @input="closureWarningIds = []"></rb-date-time-picker></div>
+                        <div class="rb-picker-field"><span class="rb-picker-label">{{ t('CLOSURE_END') }}</span><rb-date-time-picker v-model="closureForm.end" required @input="closureWarningIds = []"></rb-date-time-picker></div>
+                    </div>
+                    <label>{{ t('CLOSURE_REASON') }}<input type="text" v-model.trim="closureForm.reason" maxlength="1000"></label>
+                    <div v-if="closureWarningIds.length" class="rb-alert rb-hostess-closure-warning" role="alert">
+                        <p>{{ t('CLOSURE_WARNING').replace('#COUNT#', closureWarningIds.length) }}</p>
+                        <a v-for="id in closureWarningIds" :key="id" :href="detailUrl(id)">#{{ id }}</a>
+                    </div>
+                    <div class="rb-hostess-actions">
+                        <button type="submit" class="rb-button rb-primary" :disabled="saving">{{ t(closureWarningIds.length ? 'CLOSURE_CONFIRM' : 'CLOSE_TABLE') }}</button>
+                        <button type="button" class="rb-button" @click="closeClosure">{{ t('CANCEL') }}</button>
                     </div>
                 </fieldset>
             </form>
@@ -191,12 +218,13 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                 <div v-if="selectedMapTable" ref="tableDetail" class="rb-hostess-table-detail" :style="tablePopupStyle" aria-live="polite">
                     <div class="rb-hostess-visit-heading">
                         <strong>{{ selectedMapTable.name }}</strong>
-                        <button type="button" class="rb-button" @click="closeTable">{{ t('CANCEL') }}</button>
+                        <button type="button" class="rb-hostess-table-close" :aria-label="t('CLOSE')" :title="t('CLOSE')" @click="closeTable">×</button>
                     </div>
                     <p>{{ t('SEATS') }}: {{ selectedMapTable.capacity }} · {{ t(selectedMapTable.state.toUpperCase()) }}</p>
                     <div class="rb-hostess-actions">
                         <button v-if="selectedMapTable.state === 'free'" type="button" class="rb-button" @click="openCreate('phone', selectedMapTable)">{{ t('NEW_BOOKING') }}</button>
                         <button v-if="selectedMapTable.state === 'free'" type="button" class="rb-button rb-primary" @click="openCreate('walk_in', selectedMapTable)">{{ t('WALK_IN') }}</button>
+                        <button type="button" class="rb-button" @click="openClosure(selectedMapTable)">{{ t('CLOSE_TABLE') }}</button>
                     </div>
                     <div v-if="matchingWaitlist.length" class="rb-hostess-waitlist-matches">
                         <strong>{{ t('WAITLIST_MATCHES') }}</strong>

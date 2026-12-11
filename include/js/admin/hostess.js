@@ -48,6 +48,9 @@
                 suggestions: {},
                 waitlistForm: null,
                 waitlistError: '',
+                closureForm: null,
+                closureError: '',
+                closureWarningIds: [],
                 busyLabels: [],
                 mapView: 'map',
                 timeline: {visits: [], closures: [], openSlots: []},
@@ -376,6 +379,50 @@
                     this.createdReservation = null;
                     this.loadCreateTables();
                     this.refreshMapSelection();
+                },
+                openClosure(table) {
+                    this.closureForm = {
+                        tableId: table.id, tableName: table.name,
+                        start: this.date + 'T' + this.time, end: '', reason: '',
+                    };
+                    this.closureError = '';
+                    this.closureWarningIds = [];
+                    this.closeTable();
+                },
+                closeClosure() {
+                    if (this.saving) return;
+                    this.closureForm = null;
+                    this.closureError = '';
+                    this.closureWarningIds = [];
+                },
+                async submitClosure() {
+                    if (!this.closureForm || this.saving) return;
+                    const form = this.closureForm;
+                    this.saving = true;
+                    this.closureError = '';
+                    try {
+                        const values = {
+                            tableId: form.tableId, start: form.start, end: form.end, reason: form.reason,
+                        };
+                        if (this.closureWarningIds.length) values.confirmedIds = this.closureWarningIds;
+                        const outcome = await this.request('table_closure_create', values, true);
+                        if (!outcome.id) {
+                            this.closureWarningIds = outcome.affectedIds;
+                            return;
+                        }
+                        this.closureForm = null;
+                        this.closureWarningIds = [];
+                        await this.load();
+                        if (this.error) {
+                            this.error = this.t('CLOSURE_SAVED') + ' ' + this.error;
+                        } else {
+                            this.notice = this.t('CLOSURE_SAVED');
+                        }
+                    } catch (error) {
+                        this.closureError = error.message;
+                    } finally {
+                        this.saving = false;
+                    }
                 },
                 closeCreate() {
                     createVersion++;

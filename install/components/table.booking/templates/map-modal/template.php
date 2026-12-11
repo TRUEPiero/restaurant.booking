@@ -112,7 +112,7 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
             :style="tableDialogStyle" role="dialog" :aria-label="focused.NAME">
             <div class="booking-map-card__head">
                 <strong>{{ focused.NAME }}</strong>
-                <button type="button" :aria-label="t.CLOSE" @click="closeTableDialog">{{ t.CLOSE }}</button>
+                <button type="button" :aria-label="t.CLOSE" :title="t.CLOSE" @click="closeTableDialog">×</button>
             </div>
             <p>{{ t.CAPACITY }}: {{ focused.CAPACITY }} · {{ tableStatus(focused) }}</p>
             <div class="booking-map-card__actions">

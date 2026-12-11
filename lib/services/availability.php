@@ -2,10 +2,13 @@
 
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Application;
+use Bitrix\Main\Config\Option;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\TableClosureRepositoryTable;
+use Restaurant\Booking\Repo\TableRepositoryTable;
 
 class AvailabilityService
 {
@@ -104,6 +107,44 @@ class AvailabilityService
             throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
         }
         return (int)$result->getId();
+    }
+
+    public static function createTableClosure(int $tableId, string $startValue, string $endValue, string $reason, ?array $confirmedIds = null): array
+    {
+        $timeZoneName = Option::get('main', 'default_time_zone', '');
+        $timeZone = $timeZoneName !== '' ? new \DateTimeZone($timeZoneName) : null;
+        $start = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $startValue, $timeZone);
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $endValue, $timeZone);
+        if (!$start || !$end || $start->format('Y-m-d\TH:i') !== $startValue
+            || $end->format('Y-m-d\TH:i') !== $endValue || $end <= $start
+            || $end <= new \DateTimeImmutable() || mb_strlen($reason) > 1000) {
+            throw new \InvalidArgumentException('Укажите корректные даты, время и причину закрытия.');
+        }
+        if ($tableId < 1 || !TableRepositoryTable::getById($tableId)->fetch()) {
+            throw new \InvalidArgumentException('Стол не найден.');
+        }
+
+        $connection = Application::getConnection();
+        if (!$connection->lock(self::LOCK_NAME, 5)) {
+            throw new \RuntimeException('Доступность сейчас изменяется. Повторите попытку.');
+        }
+        try {
+            $affectedIds = array_map(static function (array $reservation): int {
+                return (int)$reservation['ID'];
+            }, self::affectedReservations($start, $end, $tableId));
+            sort($affectedIds);
+            if ($confirmedIds !== null) {
+                $confirmedIds = array_map('intval', $confirmedIds);
+                sort($confirmedIds);
+            }
+            if ($affectedIds && $confirmedIds !== $affectedIds) {
+                return ['id' => null, 'affectedIds' => $affectedIds];
+            }
+
+            return ['id' => self::addClosure($tableId, $start, $end, $reason), 'affectedIds' => []];
+        } finally {
+            $connection->unlock(self::LOCK_NAME);
+        }
     }
 
     public static function removeTableClosures(int $tableId): void

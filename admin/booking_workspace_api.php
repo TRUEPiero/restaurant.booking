@@ -6,6 +6,7 @@ use Restaurant\Booking\AdminReservationReadService as ReadService;
 use Restaurant\Booking\ReservationService;
 use Restaurant\Booking\CrmSyncService;
 use Restaurant\Booking\WaitlistService;
+use Restaurant\Booking\AvailabilityService;
 
 define('ADMIN_AJAX_MODE', true);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
@@ -21,12 +22,19 @@ try {
     $action = (string)$request->get('action');
     $method = $request->getRequestMethod();
     if (in_array($action, ['assign', 'move', 'status', 'crm_retry', 'manual_create',
-        'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule'], true)) {
+        'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
             http_response_code(403);
             throw new \RuntimeException('Сессия истекла или действие недоступно.');
         }
-        if ($action === 'waitlist_create') {
+        if ($action === 'table_closure_create') {
+            $confirmedIds = $request->getPost('confirmedIds');
+            $data = AvailabilityService::createTableClosure(
+                (int)$request->getPost('tableId'), (string)$request->getPost('start'),
+                (string)$request->getPost('end'), trim((string)$request->getPost('reason')),
+                is_array($confirmedIds) ? $confirmedIds : null
+            );
+        } elseif ($action === 'waitlist_create') {
             $data = ['id' => WaitlistService::create(
                 $request->getPost('start'), $request->getPost('guests'),
                 $request->getPost('name'), $request->getPost('phone'),
@@ -73,7 +81,7 @@ try {
         } else {
             ReservationService::changeStatus((int)$request->getPost('id'), (int)$request->getPost('status'));
         }
-        if (!in_array($action, ['manual_create', 'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule'], true)) {
+        if (!in_array($action, ['manual_create', 'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
             $data = ReadService::detail($request->getPost('id'));
         }
     } else {

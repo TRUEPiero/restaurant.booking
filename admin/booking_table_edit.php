@@ -78,12 +78,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
         if (!check_bitrix_sessid()) {
             throw new \RuntimeException('Сессия истекла. Обновите страницу.');
         }
-        $connection = Application::getConnection();
-        if (!$connection->lock(AvailabilityService::LOCK_NAME, 5)) {
-            throw new \RuntimeException('Доступность сейчас изменяется. Повторите попытку.');
-        }
-        try {
-            if (isset($_POST['closure_delete_id'])) {
+        if (isset($_POST['closure_delete_id'])) {
+            $connection = Application::getConnection();
+            if (!$connection->lock(AvailabilityService::LOCK_NAME, 5)) {
+                throw new \RuntimeException('Доступность сейчас изменяется. Повторите попытку.');
+            }
+            try {
                 $closureId = (int)$_POST['closure_delete_id'];
                 $closure = TableClosureRepositoryTable::getList([
                     'select' => ['ID'], 'filter' => ['=ID' => $closureId, '=TABLE_ID' => $ID], 'limit' => 1,
@@ -97,30 +97,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
                 }
                 LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
                     . '&closure_deleted=Y&' . $tabControl->ActiveTabParam());
-            } else {
-                $closureInput = [
-                    'START_AT' => (string)($_POST['START_AT'] ?? ''),
-                    'END_AT' => (string)($_POST['END_AT'] ?? ''),
-                    'REASON' => trim((string)($_POST['REASON'] ?? '')),
-                ];
-                $start = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $closureInput['START_AT']);
-                $end = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $closureInput['END_AT']);
-                if (!$start || !$end || $start->format('Y-m-d\TH:i') !== $closureInput['START_AT']
-                    || $end->format('Y-m-d\TH:i') !== $closureInput['END_AT']
-                    || $end <= $start || $end <= new \DateTimeImmutable()) {
-                    throw new \InvalidArgumentException('Укажите корректные даты и время закрытия.');
-                }
-                foreach (AvailabilityService::affectedReservations($start, $end, $ID) as $reservation) {
-                    $closureWarningIds[] = (int)$reservation['ID'];
-                }
-                if (!$closureWarningIds || ($_POST['confirm_closure'] ?? '') === 'Y') {
-                    AvailabilityService::addClosure($ID, $start, $end, $closureInput['REASON']);
-                    LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
-                        . '&closure_saved=Y&' . $tabControl->ActiveTabParam());
-                }
+            } finally {
+                $connection->unlock(AvailabilityService::LOCK_NAME);
             }
-        } finally {
-            $connection->unlock(AvailabilityService::LOCK_NAME);
+        } else {
+            $closureInput = [
+                'START_AT' => (string)($_POST['START_AT'] ?? ''),
+                'END_AT' => (string)($_POST['END_AT'] ?? ''),
+                'REASON' => trim((string)($_POST['REASON'] ?? '')),
+            ];
+            $confirmedIds = ($_POST['confirm_closure'] ?? '') === 'Y'
+                ? (array)($_POST['closure_warning_ids'] ?? []) : null;
+            $outcome = AvailabilityService::createTableClosure(
+                $ID, $closureInput['START_AT'], $closureInput['END_AT'], $closureInput['REASON'], $confirmedIds
+            );
+            $closureWarningIds = $outcome['affectedIds'];
+            if ($outcome['id']) {
+                LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
+                    . '&closure_saved=Y&' . $tabControl->ActiveTabParam());
+            }
         }
     } catch (\Throwable $error) {
         $message = new CAdminMessage(['MESSAGE' => 'Не удалось изменить закрытие стола.',
@@ -404,6 +399,9 @@ if ($closureWarningIds) {
         </tr>
         <?php if ($closureWarningIds): ?>
             <tr><td>Подтверждение:</td><td><label><input type="checkbox" name="confirm_closure" value="Y"> Сохранить закрытие, оставив существующие брони без изменений</label></td></tr>
+            <?php foreach ($closureWarningIds as $warningId): ?>
+                <input type="hidden" name="closure_warning_ids[]" value="<?= (int)$warningId ?>">
+            <?php endforeach; ?>
         <?php endif; ?>
         <tr><td></td><td><button type="submit" name="closure_action" value="add">Добавить период</button></td></tr>
         <?php $closureRows = TableClosureRepositoryTable::getList([
