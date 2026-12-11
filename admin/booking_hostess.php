@@ -169,7 +169,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                     <label class="rb-hostess-create-hall">{{ t('HALL') }}
                         <select v-model.number="createForm.hallId" @change="loadCreateTables">
                             <option v-if="createForm.source === 'phone'" :value="0">{{ t('WITHOUT_HALL') }}</option>
-                            <option v-for="hall in halls" :key="hall.id" :value="hall.id">{{ hall.name }}</option>
+                            <option v-for="hall in sourceHalls" :key="hall.id" :value="hall.id">{{ hall.name }}</option>
                         </select>
                     </label>
                 </div>
@@ -256,6 +256,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                     :data-selected="createForm && createForm.tableIds.includes(table.id) ? 'Y' : null">
                     <button type="button" class="rb-hostess-table-button" :disabled="loading" @click="openTableFromList(table)">
                         <strong>{{ table.name }}</strong>
+                        <span v-if="table.hallName">{{ table.hallName }}</span>
                         <span>{{ t('SEATS') }}: {{ table.capacity }}</span>
                         <span class="rb-hostess-table-state">{{ t(table.state.toUpperCase()) }}</span>
                     </button>
@@ -289,7 +290,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                         </div>
                         <template v-for="row in timelineRows">
                             <div :key="'label-' + row.table.id" class="rb-hostess-timeline-label">
-                                <strong>{{ row.table.name }}</strong><small>{{ row.table.capacity }} {{ t('SEATS') }}</small>
+                                <strong>{{ row.table.name }}</strong><small v-if="row.table.hallName">{{ row.table.hallName }}</small><small>{{ row.table.capacity }} {{ t('SEATS') }}</small>
                             </div>
                             <div :key="'track-' + row.table.id" class="rb-hostess-timeline-track">
                                 <span v-for="(segment, index) in timelineOpenSegments" :key="'open-' + index"
@@ -351,7 +352,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                             <p v-if="visitStart && visitEnd && visitStart >= visitEnd">{{ t('INVALID_INTERVAL') }}</p>
                             <label>{{ t('HALL') }}
                                 <select v-model.number="assignmentHallId" @change="loadPlaces(item)">
-                                    <option v-for="hall in halls" :key="hall.id" :value="hall.id">{{ hall.name }}</option>
+                                    <option v-for="hall in sourceHalls" :key="hall.id" :value="hall.id">{{ hall.name }}</option>
                                 </select>
                             </label>
                             <p v-if="loadingPlaces" role="status">{{ t('LOADING') }}</p>

@@ -11,6 +11,26 @@ class HallService {
     {
         $map = HallMap::decode($mapJson);
         $tables = HallMap::tables($map);
+        $transitions = HallMap::transitions($map);
+        if ($transitions) {
+            if ($hallId <= 0) {
+                throw new \DomainException('Сначала сохраните зал, затем добавьте переход.');
+            }
+            if (isset($transitions[$hallId])) {
+                throw new \DomainException('Переход не может вести в тот же зал.');
+            }
+            $targets = HallRepositoryTable::getList([
+                'select' => ['ID'],
+                'filter' => ['@ID' => array_keys($transitions), '=ACTIVE' => 'Y'],
+            ]);
+            $activeTargets = [];
+            while ($target = $targets->fetch()) {
+                $activeTargets[(int)$target['ID']] = true;
+            }
+            if (count($activeTargets) !== count($transitions)) {
+                throw new \DomainException('Целевой зал перехода не найден или выключен.');
+            }
+        }
         $existingHall = $hallId > 0 ? HallRepositoryTable::getById($hallId)->fetch() : null;
         if ($hallId > 0 && !$existingHall) {
             throw new \DomainException('Зал не найден.');

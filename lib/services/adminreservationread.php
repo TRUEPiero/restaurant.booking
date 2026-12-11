@@ -236,25 +236,42 @@ class AdminReservationReadService
         $moment = self::moment($value);
         $day = $moment->setTime(0, 0);
         $halls = self::halls();
+        if (BookingSettings::get()['COMBINE_HALLS'] === 'Y') {
+            $groups = HallGroupService::groups(HallService::getWithTables());
+            $halls = array_map(static function ($item) {
+                return ['id' => (int)$item['ID'], 'name' => (string)$item['NAME'],
+                    'hallIds' => $item['HALL_IDS']];
+            }, $groups);
+        }
         $hallId = $hallId === null || $hallId === '' ? ($halls[0]['id'] ?? 0) : self::positiveId($hallId);
         $hall = null;
         if ($hallId > 0) {
-            $hall = HallRepositoryTable::getList([
-                'select' => ['ID', 'MAP'],
-                'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'],
-                'limit' => 1,
-            ])->fetch();
+            if (isset($groups)) {
+                foreach ($groups as $item) {
+                    if ((int)$item['ID'] === $hallId) {
+                        $hall = $item;
+                        break;
+                    }
+                }
+            } else {
+                $hall = HallRepositoryTable::getList([
+                    'select' => ['ID', 'MAP'],
+                    'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'],
+                    'limit' => 1,
+                ])->fetch();
+            }
             if (!$hall) {
                 throw new \InvalidArgumentException('Зал недоступен.');
             }
         }
+        $hallIds = $hall['HALL_IDS'] ?? [$hallId];
 
         $rows = ReservationRepositoryTable::getList([
             'select' => self::selectFields(),
             'filter' => [
                 '<START_AT' => self::bitrixDate($day->modify('+1 day')),
                 '>END_AT' => self::bitrixDate($day),
-                ['LOGIC' => 'OR', '=HALL_ID' => $hallId, ['=HALL_ID' => null]],
+                ['LOGIC' => 'OR', '@HALL_ID' => $hallIds, ['=HALL_ID' => null]],
             ],
             'order' => ['START_AT' => 'ASC', 'ID' => 'ASC'],
         ]);
@@ -271,8 +288,8 @@ class AdminReservationReadService
         if ($hall) {
             $closed = [];
             $tableRows = TableRepositoryTable::getList([
-                'select' => ['ID', 'NAME', 'CAPACITY', 'CODE'],
-                'filter' => ['=HALL_ID' => $hallId, '=ACTIVE' => 'Y'],
+                'select' => ['ID', 'NAME', 'CAPACITY', 'CODE', 'HALL_ID'],
+                'filter' => ['@HALL_ID' => $hallIds, '=ACTIVE' => 'Y'],
                 'order' => ['NAME' => 'ASC'],
             ]);
             $tableRows = $tableRows->fetchAll();
@@ -295,6 +312,8 @@ class AdminReservationReadService
                 $id = (int)$row['ID'];
                 $tables[] = [
                     'id' => $id,
+                    'hallId' => (int)$row['HALL_ID'],
+                    'hallName' => (string)($hall['HALL_NAMES'][(int)$row['HALL_ID']] ?? ''),
                     'name' => (string)$row['NAME'],
                     'capacity' => (int)$row['CAPACITY'],
                     'code' => (string)$row['CODE'],
@@ -345,10 +364,18 @@ class AdminReservationReadService
         $map = json_decode((string)($hall['MAP'] ?? ''), true);
         $background = $map['attrs']['background'] ?? [];
         $imageId = (int)($background['imageId'] ?? 0);
-        $waitlist = WaitlistService::forWorkspace($hallId, $day);
+        $waitlist = ['items' => [], 'history' => [], 'suggestions' => []];
+        foreach ($hallIds as $sourceHallId) {
+            $sourceWaitlist = WaitlistService::forWorkspace((int)$sourceHallId, $day);
+            $waitlist['items'] = array_merge($waitlist['items'], $sourceWaitlist['items']);
+            $waitlist['history'] = array_merge($waitlist['history'], $sourceWaitlist['history']);
+            $waitlist['suggestions'] += $sourceWaitlist['suggestions'];
+        }
         return [
             'hallId' => $hallId, 'halls' => $halls, 'items' => $items, 'tables' => $tables,
+            'sourceHalls' => self::halls(),
             'map' => $map, 'backgroundUrl' => $imageId > 0 ? (string)\CFile::GetPath($imageId) : '',
+            'backgrounds' => $hall['BACKGROUNDS'] ?? null,
             'waitlist' => $waitlist['items'], 'waitlistHistory' => $waitlist['history'],
             'suggestions' => $waitlist['suggestions'],
             'timeline' => $timeline,

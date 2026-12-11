@@ -72,4 +72,5 @@ $MESS = [
     'RB_NO_PLACE_SELECTED' => 'No table selected — 2-hour request',
     'RB_SELECTED_TABLES' => 'Your selection',
     'RB_LOADING' => 'Checking availability…',
+    'RB_HALL_SELECTION_CHANGED' => 'Tables from the other hall were deselected.',
 ];

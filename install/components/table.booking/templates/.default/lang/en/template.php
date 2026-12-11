@@ -67,4 +67,5 @@ $MESS = [
     'RB_WAITLIST_HINT' => 'For this table. We will contact you if it becomes available. This is not a reservation yet.',
     'RB_WAITLIST_SUCCESS' => 'You are on the waitlist. Our team will contact you if a suitable table becomes available.',
     'RB_WAITLIST_CAPACITY' => 'This table does not have enough seats for your party.',
+    'RB_HALL_SELECTION_CHANGED' => 'Tables from the other hall were deselected.',
 ];

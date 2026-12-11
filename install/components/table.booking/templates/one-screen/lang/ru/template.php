@@ -72,4 +72,5 @@ $MESS = [
     'RB_NO_PLACE_SELECTED' => 'Стол не выбран — заявка на 2 часа',
     'RB_SELECTED_TABLES' => 'Ваш выбор',
     'RB_LOADING' => 'Проверяем доступность…',
+    'RB_HALL_SELECTION_CHANGED' => 'Выбор столов другого зала сброшен.',
 ];

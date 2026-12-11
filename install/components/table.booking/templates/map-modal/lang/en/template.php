@@ -77,4 +77,5 @@ $MESS = [
     'RB_CHOOSE_TABLE' => 'Choose a date and time, then select a table on the map.',
     'RB_BOOK_TABLE' => 'Book this table',
     'RB_NO_BOOKINGS' => 'No reservations.',
+    'RB_HALL_SELECTION_CHANGED' => 'Tables from the other hall were deselected.',
 ];

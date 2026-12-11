@@ -68,6 +68,16 @@ class ElementFactory {
         }
 
         switch (type) {
+            case 'transition':
+                group.add(rectangle(-36, -24, 72, 48, colors.surface, 12, {
+                    stroke: colors.surfaceStroke,
+                    strokeWidth: 3
+                }));
+                group.add(line([-14, 0, 14, 0, 5, -9, 14, 0, 5, 9], colors.dark, 3));
+                group.add(text(attrs.name || 'Переход', -70, 87, 140, 14, {
+                    fontStyle: 'bold'
+                }));
+                break;
             case 'wall':
                 group.add(rectangle(
                     -80, -10, 160, 20,

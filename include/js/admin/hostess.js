@@ -38,6 +38,7 @@
                 time: config.now.slice(11, 16),
                 hallId: 0,
                 halls: [],
+                sourceHalls: [],
                 items: [],
                 tables: [],
                 waitlist: [],
@@ -88,6 +89,10 @@
                 createdReservation: null,
             },
             computed: {
+                currentGroupHallIds() {
+                    const group = this.halls.find(item => item.id === this.hallId);
+                    return group && group.hallIds ? group.hallIds : [this.hallId];
+                },
                 isCreateTimeValid() {
                     return !this.createForm || this.createForm.source !== 'phone'
                         || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(this.createTime);
@@ -241,12 +246,13 @@
                     }
                     this.timelineChecking = true;
                     try {
-                        const tables = await this.request('manual_available', {
-                            hallId: this.hallId, source: 'phone', start: this.timelineSearchStart(),
+                        const hallIds = [...new Set(this.tables.map(table => table.hallId || this.hallId))];
+                        const results = await Promise.all(hallIds.map(hallId => this.request('manual_available', {
+                            hallId, source: 'phone', start: this.timelineSearchStart(),
                             duration: this.timelineSearch.duration,
-                        });
+                        })));
                         if (version !== timelineVersion) return;
-                        this.timelineAvailableIds = tables.map(table => table.id);
+                        this.timelineAvailableIds = results.flatMap(tables => tables.map(table => table.id));
                     } catch (error) {
                         if (version === timelineVersion) this.timelineError = error.message;
                     } finally {
@@ -270,8 +276,8 @@
                 },
                 selectMapTable(table) {
                     if (this.createForm && table) {
-                        if (this.createForm.hallId !== this.hallId) {
-                            this.createForm.hallId = this.hallId;
+                        if (this.createForm.hallId !== (table.hallId || this.hallId)) {
+                            this.createForm.hallId = table.hallId || this.hallId;
                             this.createForm.tableIds = [table.id];
                             this.loadCreateTables();
                             this.refreshMapSelection();
@@ -346,6 +352,7 @@
                             focusShade = new Konva.Rect({fill: 'rgba(13,30,38,0.48)'});
                             focusLayer.add(focusShade);
                             const highlightedTable = Konva.Node.create(tableNode.toObject());
+                            highlightedTable.position(tableNode.getAbsolutePosition(stage));
                             highlightedTable.listening(false);
                             highlightedTable.draggable(false);
                             focusLayer.add(highlightedTable);
@@ -365,7 +372,7 @@
                     this.closeWaitlistForm();
                     const localStart = preset ? preset.start : this.date + 'T' + this.time;
                     this.createForm = {
-                        source, hallId: table ? this.hallId : 0,
+                        source, hallId: table ? (table.hallId || this.hallId) : 0,
                         tableIds: table ? [table.id] : [], start: localStart,
                         duration: preset ? preset.duration : 120,
                         guests: preset ? preset.guests : 2, name: '', phone: '', comment: '',
@@ -496,7 +503,7 @@
                     this.error = '';
                     try {
                         const reservation = await this.request('waitlist_book', {
-                            id: item.id, hallId: this.hallId, tableId: table.id,
+                            id: item.id, hallId: table.hallId || this.hallId, tableId: table.id,
                         }, true);
                         this.date = reservation.start.slice(0, 10);
                         this.time = reservation.start.slice(11, 16);
@@ -596,7 +603,8 @@
                     try {
                         const values = Object.assign({}, form, {tableIds: form.tableIds.slice()});
                         const reservation = await this.request('manual_create', values, true);
-                        this.hallId = reservation.hallId || this.hallId;
+                        const group = this.halls.find(item => (item.hallIds || [item.id]).includes(reservation.hallId));
+                        this.hallId = group ? group.id : this.hallId;
                         this.date = reservation.start.slice(0, 10);
                         this.time = reservation.start.slice(11, 16);
                         this.closeCreate();
@@ -673,6 +681,7 @@
                         this.clearMap();
                         this.hallId = data.hallId;
                         this.halls = data.halls;
+                        this.sourceHalls = data.sourceHalls || data.halls;
                         this.items = data.items;
                         this.tables = data.tables;
                         this.timeline = data.timeline || {visits: [], closures: [], openSlots: []};
@@ -684,7 +693,7 @@
                             return times;
                         }, {});
                         this.suggestions = data.suggestions || {};
-                        this.showMap(data.map, data.backgroundUrl);
+                        this.showMap(data.map, data.backgroundUrl, data.backgrounds);
                         await this.$nextTick();
                         if (this.hasMap) {
                             this.fitMap();
@@ -730,7 +739,7 @@
                     renderFloor = null;
                     activePan = null;
                 },
-                showMap(map, backgroundUrl) {
+                showMap(map, backgroundUrl, backgrounds = null) {
                     if (!window.Konva || !map || map.className !== 'Stage' || !map.attrs) return;
                     const width = Number(map.attrs.width);
                     const height = Number(map.attrs.height);
@@ -742,10 +751,8 @@
                         stage.listening(true);
                         stage.getChildren().forEach(layer => layer.listening(false));
                         const content = stage.getClientRect({skipTransform: true});
-                        const room = stage.getChildren()
-                            .flatMap(layer => Array.from(layer.getChildren()))
-                            .find(node => node.getAttr('objectType') === 'room');
-                        roomBounds = room ? room.getClientRect({relativeTo: stage}) : null;
+                        const room = stage.find(node => node.getAttr('objectType') === 'room')[0];
+                        roomBounds = backgrounds ? null : (room ? room.getClientRect({relativeTo: stage}) : null);
                         const left = Math.min(0, content.x - 20);
                         const top = Math.min(0, content.y - 20);
                         const right = Math.max(width, content.x + content.width + 20);
@@ -758,15 +765,23 @@
                         renderFloor = () => {
                             const viewportWidth = stage.width() / fitScale;
                             const viewportHeight = stage.height() / fitScale;
-                            BookingMapBackground.render(floor, background, {
-                                x: left - viewportWidth, y: top - viewportHeight,
-                                width: viewportWidth * 3, height: viewportHeight * 3,
-                            }, backgroundUrl, {width, height});
+                            if (backgrounds) {
+                                floor.destroyChildren();
+                                backgrounds.forEach(item => BookingMapBackground.render(floor,
+                                    item.background, {x: item.x, y: item.y, width: item.width, height: item.height},
+                                    item.url, {width: item.width, height: item.height}, true, item.clipPoints));
+                            } else {
+                                BookingMapBackground.render(floor, background, {
+                                    x: left - viewportWidth, y: top - viewportHeight,
+                                    width: viewportWidth * 3, height: viewportHeight * 3,
+                                }, backgroundUrl, {width, height});
+                            }
                         };
                         const labels = new Konva.Layer();
                         const tablesById = new Map(this.tables.map(table => [table.id, table]));
                         const tablesByCode = new Map(this.tables.filter(table => table.code).map(table => [table.code, table]));
-                        const objects = stage.getChildren().flatMap(layer => Array.from(layer.getChildren()));
+                        const objects = stage.find(node => node.getAttr('objectType') === 'table'
+                            || node.getAttr('tableId') != null);
                         objects.forEach(node => {
                             const table = tablesById.get(Number(node.getAttr('tableId')))
                                 || tablesByCode.get(node.getAttr('uuid'));
@@ -983,7 +998,10 @@
                     this.notice = '';
                     try {
                         await this.request(action, params, true);
-                        if (destination) this.hallId = destination;
+                        if (destination) {
+                            const group = this.halls.find(item => (item.hallIds || [item.id]).includes(destination));
+                            this.hallId = group ? group.id : destination;
+                        }
                         if (params.start) {
                             [this.date, this.time] = params.start.split('T');
                         }

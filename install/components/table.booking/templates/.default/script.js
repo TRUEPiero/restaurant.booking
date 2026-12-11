@@ -125,6 +125,11 @@ function initializeRestaurantBooking() {
                 );
             },
 
+            bookingHallId() {
+                const table = this.activeTables.find(item => this.selected.includes(Number(item.ID)));
+                return table ? Number(table.HALL_ID) : this.hallId;
+            },
+
             submitHint() {
                 if (!this.userName.trim()) {
                     return this.t.NAME_ERROR;
@@ -560,8 +565,14 @@ function initializeRestaurantBooking() {
                 const height = viewportHeight * 3;
                 this.stage.add(layer);
                 layer.moveToBottom();
-                BookingMapBackground.render(layer, background, {x, y, width, height},
-                    this.hall.BACKGROUND_URL, {width: this.mapWidth, height: this.mapHeight});
+                if (this.hall.BACKGROUNDS) {
+                    this.hall.BACKGROUNDS.forEach(item => BookingMapBackground.render(layer,
+                        item.background, {x: item.x, y: item.y, width: item.width, height: item.height},
+                        item.url, {width: item.width, height: item.height}, true, item.clipPoints));
+                } else {
+                    BookingMapBackground.render(layer, background, {x, y, width, height},
+                        this.hall.BACKGROUND_URL, {width: this.mapWidth, height: this.mapHeight});
+                }
             },
 
             measureMapBounds() {
@@ -939,6 +950,7 @@ function initializeRestaurantBooking() {
                         this.focusLayer.add(this.focusShade);
                         nodes.forEach(node => {
                             const clone = Konva.Node.create(node.toObject());
+                            clone.position(node.getAbsolutePosition(this.stage));
                             clone.listening(false);
                             clone.draggable(false);
                             this.focusLayer.add(clone);
@@ -1287,23 +1299,22 @@ function initializeRestaurantBooking() {
                 this.notice.text = '';
 
                 try {
-                    const data = await this.post({
-                        action: 'availability',
-                        hall_id: this.hallId,
-                        date: this.bookingDate,
-                        start_at: this.startAt,
+                    const hallIds = this.hall.HALL_IDS || [this.hallId];
+                    const responses = await Promise.all(hallIds.map(hallId => this.post({
+                        action: 'availability', hall_id: hallId,
+                        date: this.bookingDate, start_at: this.startAt,
                         duration_minutes: this.durationMinutes
-                    });
+                    })));
 
                     // Игнорируем устаревший ответ.
                     if (requestId !== this.availabilityRequest) {
                         return;
                     }
 
-                    this.busy = data.busy_table_ids.map(Number);
-                    this.busyIntervals = data.busy_table_intervals || {};
-                    this.closed = data.closed_table_ids.map(Number);
-                    this.closedIntervals = data.closed_table_intervals || {};
+                    this.busy = responses.flatMap(data => data.busy_table_ids.map(Number));
+                    this.busyIntervals = Object.assign({}, ...responses.map(data => data.busy_table_intervals || {}));
+                    this.closed = responses.flatMap(data => data.closed_table_ids.map(Number));
+                    this.closedIntervals = Object.assign({}, ...responses.map(data => data.closed_table_intervals || {}));
                     if (this.mapModal && this.focused) {
                         const tableId = Number(this.focused.ID);
                         this.selected = !this.busy.includes(tableId) && !this.closed.includes(tableId)
@@ -1433,6 +1444,11 @@ function initializeRestaurantBooking() {
                     return;
                 }
 
+                if (this.selected.length && Number(table.HALL_ID || this.hallId) !== this.bookingHallId) {
+                    this.selected = [];
+                    this.notice = {type: 'info', text: this.t.HALL_SELECTION_CHANGED};
+                }
+
                 if (this.mapModal) {
                     if (!this.bookingDate || !this.bookingTime) {
                         this.$set(this.fieldErrors, this.bookingDate ? 'time' : 'date',
@@ -1490,7 +1506,7 @@ function initializeRestaurantBooking() {
                 try {
                     await this.post({
                         action: 'waitlist_create',
-                        hall_id: this.hallId,
+                        hall_id: Number(table.HALL_ID || this.hallId),
                         table_id: table.ID,
                         start_at: this.startAt,
                         guest_count: this.guestsCount,
@@ -1533,7 +1549,7 @@ function initializeRestaurantBooking() {
                     const hasTables = this.selected.length > 0;
                     const data = await this.post({
                         action: 'create',
-                        hall_id: this.hallId,
+                        hall_id: this.bookingHallId,
                         start_at: this.startAt,
                         table_ids: [...this.selected],
                         duration_minutes: hasTables ? this.durationMinutes : 120,

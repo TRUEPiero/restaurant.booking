@@ -11,7 +11,7 @@ class HallMap
     private const CLASSES = ['Stage', 'Layer', 'Group', 'Circle', 'Rect', 'Ellipse', 'Line', 'Text', 'Path'];
     private const TYPES = [
         'table', 'bar', 'stairs', 'partition', 'wall', 'column', 'room', 'door', 'window', 'exit',
-        'plant', 'chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool', 'label', 'hostess', 'speaker',
+        'plant', 'chair', 'armchair', 'sofa', 'corner-sofa', 'bar-stool', 'label', 'hostess', 'speaker', 'transition',
     ];
     private const VARIANTS = [
         'circle', 'square', 'rectangle', 'oval', 'round-4', 'round-6', 'square-dressed',
@@ -26,7 +26,7 @@ class HallMap
         'text', 'fontSize', 'fontFamily', 'fontStyle', 'align', 'verticalAlign',
         'padding', 'letterSpacing', 'lineCap', 'lineJoin', 'closed', 'dash', 'tension', 'background',
         'strokeEnabled',
-        'roomVertices', 'cornerRadii', 'themeId',
+        'roomVertices', 'cornerRadii', 'themeId', 'targetHallId',
     ];
 
     public static function decode(string $json): array
@@ -92,6 +92,25 @@ class HallMap
         return $tables;
     }
 
+    public static function transitions(array $map): array
+    {
+        $transitions = [];
+        foreach ($map['children'] ?? [] as $layer) {
+            foreach ($layer['children'] ?? [] as $node) {
+                $attrs = $node['attrs'] ?? [];
+                if (($attrs['objectType'] ?? '') !== 'transition') {
+                    continue;
+                }
+                $targetHallId = (int)($attrs['targetHallId'] ?? 0);
+                if ($targetHallId <= 0 || isset($transitions[$targetHallId])) {
+                    throw new \DomainException('Укажите уникальный целевой зал для каждого перехода.');
+                }
+                $transitions[$targetHallId] = $attrs;
+            }
+        }
+        return $transitions;
+    }
+
     private static function validateNode(array $node, int $depth, int &$count): void
     {
         $count++;
@@ -108,7 +127,7 @@ class HallMap
                 throw new \DomainException('Недопустимое свойство объекта карты: ' . $name);
             }
             if ((in_array($name, ['background', 'themeId'], true) && $depth !== 0)
-                || (in_array($name, ['tableId', 'objectType', 'uuid', 'capacity', 'active', 'variant'], true) && $depth !== 2)) {
+                || (in_array($name, ['tableId', 'objectType', 'uuid', 'capacity', 'active', 'variant', 'targetHallId'], true) && $depth !== 2)) {
                 throw new \DomainException('Свойство объекта расположено не в том слое.');
             }
             if (in_array($name, ['x', 'y', 'width', 'height', 'radius', 'radiusX', 'radiusY', 'rotation', 'scaleX', 'scaleY', 'offsetX', 'offsetY'], true)
@@ -130,6 +149,9 @@ class HallMap
             }
             if ($name === 'tableId' && (!is_numeric($value) || (int)$value < 0)) {
                 throw new \DomainException('Некорректный идентификатор стола.');
+            }
+            if ($name === 'targetHallId' && (!is_int($value) || $value <= 0 || ($attrs['objectType'] ?? '') !== 'transition')) {
+                throw new \DomainException('Некорректный целевой зал перехода.');
             }
             if ($name === 'uuid' && (!is_string($value) || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $value))) {
                 throw new \DomainException('Некорректный идентификатор объекта.');

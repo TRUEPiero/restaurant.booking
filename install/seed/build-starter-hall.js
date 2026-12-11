@@ -139,3 +139,64 @@ const map = {
     children: [{className: 'Layer', attrs: {}, children: objects}]
 };
 fs.writeFileSync(path.join(__dirname, 'starter-hall.json'), JSON.stringify(map, null, 2) + '\n');
+
+objects.length = 0;
+placements.length = 0;
+tableNumber = 0;
+const gardenRoom = [100, 90, 1450, 90, 1450, 800, 900, 800, 900, 930, 100, 930];
+objects.push({className: 'Line', attrs: {
+    points: gardenRoom, roomVertices: gardenRoom, cornerRadii: [0, 0, 0, 0, 0, 0],
+    closed: true, draggable: true, objectType: 'room', uuid: 'garden-room', ...theme.room
+}});
+
+[300, 600, 900, 1200].forEach(x => place('window', x, 90));
+place('window', 1450, 370, {rotation: 90});
+place('window', 1450, 620, {rotation: 90});
+place('exit', 500, 930);
+place('hostess', 850, 780);
+place('label', 780, 160, {text: 'ЗИМНИЙ САД'});
+place('plant', 180, 170);
+place('plant', 1360, 170);
+place('plant', 160, 780);
+place('plant', 820, 900);
+
+place('table', 350, 350, {variant: 'round-4', capacity: 4});
+place('table', 650, 350, {variant: 'round-6', capacity: 6});
+place('table', 950, 350, {variant: 'oval-dressed', capacity: 6});
+place('table', 1250, 350, {variant: 'round-4', capacity: 4});
+place('table', 350, 590, {variant: 'square-dressed', capacity: 4});
+place('table', 650, 590, {variant: 'round-4', capacity: 4});
+place('table', 950, 590, {variant: 'round-6', capacity: 6});
+place('table', 1250, 590, {variant: 'rectangle-dressed', capacity: 6});
+place('sofa', 300, 820);
+place('sofa', 650, 820);
+place('bar', 1260, 760);
+
+const gardenBoxes = placements.map(item => {
+    const [baseWidth, baseHeight] = footprints[item.variant || item.type];
+    const sideways = Math.abs(item.rotation % 180) === 90;
+    const width = sideways ? baseHeight : baseWidth;
+    const height = sideways ? baseWidth : baseHeight;
+    const centerY = item.type === 'exit' ? item.y - height / 2 : item.y;
+    return {name: `${item.type} (${item.x}, ${item.y})`,
+        left: item.x - width / 2, right: item.x + width / 2,
+        top: centerY - height / 2, bottom: centerY + height / 2};
+});
+gardenBoxes.forEach((box, index) => {
+    gardenBoxes.slice(index + 1).forEach(other => {
+        if (box.left < other.right + clearance && box.right + clearance > other.left
+            && box.top < other.bottom + clearance && box.bottom + clearance > other.top) {
+            throw new Error(`Garden objects overlap: ${box.name} and ${other.name}`);
+        }
+    });
+});
+
+const gardenMap = {
+    className: 'Stage',
+    attrs: {
+        width: 1600, height: 1000, themeId: 'quiet-olive',
+        background: {kind: 'theme', color: '#ffffff', imageId: 0, presetId: 'light-slate'}
+    },
+    children: [{className: 'Layer', attrs: {}, children: objects}]
+};
+fs.writeFileSync(path.join(__dirname, 'starter-garden-hall.json'), JSON.stringify(gardenMap, null, 2) + '\n');

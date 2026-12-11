@@ -1,6 +1,7 @@
 <?php if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
 use Restaurant\Booking\HallService;
+use Restaurant\Booking\HallGroupService;
 use Bitrix\Main\UserTable;
 use Restaurant\Booking\BookingSettings;
 use Bitrix\Main\Localization\Loc;
@@ -18,6 +19,18 @@ class TableBookingComponent extends CBitrixComponent {
             return $hall['ACTIVE'] === 'Y';
         }));
         $settings = BookingSettings::get();
+        $combineOption = $this->arParams['COMBINE_HALLS'] ?? 'INHERIT';
+        if (in_array($combineOption, [false, 0, '0', '', 'N'], true)) {
+            $combineHalls = 'N';
+        } elseif (in_array($combineOption, [true, 1, '1', 'Y'], true)) {
+            $combineHalls = 'Y';
+        } else {
+            $combineHalls = $settings['COMBINE_HALLS'];
+        }
+        $this->arResult['COMBINE_HALLS'] = $combineHalls;
+        if ($combineHalls === 'Y') {
+            $this->arResult['HALLS'] = HallGroupService::groups($this->arResult['HALLS']);
+        }
         $this->arResult['BOOKING_SETTINGS'] = [
             'ALL_DAY' => $settings['ALL_DAY'],
             'OPEN_TIME' => $settings['OPEN_TIME'],

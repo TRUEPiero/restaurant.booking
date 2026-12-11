@@ -2,15 +2,33 @@
     'use strict';
 
     window.BookingMapBackground = {
-        render(layer, background, bounds, imageUrl, mapSize) {
-            layer.destroyChildren();
+        render(layer, background, bounds, imageUrl, mapSize, append = false, clipPoints = null) {
+            if (!append) {
+                layer.destroyChildren();
+            }
+            let target = layer;
+            if (Array.isArray(clipPoints) && clipPoints.length >= 6) {
+                target = new Konva.Group({
+                    listening: false,
+                    clipFunc(context) {
+                        context.beginPath();
+                        context.moveTo(clipPoints[0], clipPoints[1]);
+                        for (let index = 2; index < clipPoints.length; index += 2) {
+                            context.lineTo(clipPoints[index], clipPoints[index + 1]);
+                        }
+                        context.closePath();
+                    },
+                });
+                layer.add(target);
+            }
             const {x, y} = bounds;
-            layer.add(new Konva.Rect({...bounds, fill: background.color || '#ffffff', listening: false}));
+            const base = new Konva.Rect({...bounds, fill: background.color || '#ffffff', listening: false});
+            target.add(base);
 
             if (background.kind === 'theme') {
                 const colors = BookingMapThemes.getBackground(background.presetId);
                 if (colors) {
-                    layer.add(new Konva.Rect({
+                    target.add(new Konva.Rect({
                         ...bounds, listening: false,
                         fillLinearGradientStartPoint: {x: -x, y: -y},
                         fillLinearGradientEndPoint: {x: mapSize.width - x, y: mapSize.height - y},
@@ -20,7 +38,7 @@
             }
 
             const addPattern = (image, scaleX = 1, scaleY = 1) => {
-                layer.add(new Konva.Rect({
+                target.add(new Konva.Rect({
                     ...bounds, fillPatternImage: image, fillPatternScaleX: scaleX, fillPatternScaleY: scaleY,
                     fillPatternOffsetX: x / scaleX, fillPatternOffsetY: y / scaleY, listening: false,
                 }));
@@ -44,7 +62,6 @@
                 }
                 addPattern(tile);
             } else if (background.kind === 'image' && imageUrl) {
-                const base = layer.getChildren()[0];
                 const image = new Image();
                 image.onload = () => {
                     if (base.getLayer() === layer && layer.getStage()) {

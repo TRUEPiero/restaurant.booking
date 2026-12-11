@@ -45,6 +45,7 @@ class BookingSettings
         $open = $values['OPEN_TIME'] ?? null;
         $close = $values['CLOSE_TIME'] ?? null;
         $notifyManager = $values['NOTIFY_MANAGER'] ?? 'N';
+        $combineHalls = $values['COMBINE_HALLS'] ?? 'N';
         $emailValue = $values['MANAGER_EMAILS'] ?? '';
         $weekdays = $values['CLOSED_WEEKDAYS'] ?? [];
         $exceptions = $values['DATE_EXCEPTIONS'] ?? [];
@@ -92,6 +93,9 @@ class BookingSettings
         if ($notifyManager !== 'Y' && $notifyManager !== 'N') {
             throw new \InvalidArgumentException('Выберите режим уведомлений менеджера.');
         }
+        if ($combineHalls !== 'Y' && $combineHalls !== 'N') {
+            throw new \InvalidArgumentException('Некорректная настройка объединения залов.');
+        }
         if (!is_string($emailValue) && !is_array($emailValue)) {
             throw new \InvalidArgumentException('Укажите корректные адреса менеджеров.');
         }
@@ -121,6 +125,7 @@ class BookingSettings
             'CLOSE_TIME' => self::isTime($close) ? $close : '23:00',
             'TIME_STEP' => self::TIME_STEP_MINUTES,
             'NOTIFY_MANAGER' => $notifyManager,
+            'COMBINE_HALLS' => $combineHalls,
             'MANAGER_EMAILS' => implode(', ', $emails),
             'CLOSED_WEEKDAYS' => array_values($closedWeekdays),
             'DATE_EXCEPTIONS' => array_values($dateExceptions),
@@ -217,6 +222,7 @@ class BookingSettings
             'CLOSE_TIME' => '23:00',
             'TIME_STEP' => self::TIME_STEP_MINUTES,
             'NOTIFY_MANAGER' => 'N',
+            'COMBINE_HALLS' => 'N',
             'MANAGER_EMAILS' => '',
             'CLOSED_WEEKDAYS' => [],
             'DATE_EXCEPTIONS' => [],

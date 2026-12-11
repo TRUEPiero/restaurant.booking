@@ -75,6 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
             'OPEN_TIME' => $_POST['OPEN_TIME'] ?? null,
             'CLOSE_TIME' => $_POST['CLOSE_TIME'] ?? null,
             'NOTIFY_MANAGER' => isset($_POST['NOTIFY_MANAGER']) ? 'Y' : 'N',
+            'COMBINE_HALLS' => isset($_POST['COMBINE_HALLS']) ? 'Y' : 'N',
             'MANAGER_EMAILS' => $_POST['MANAGER_EMAILS'] ?? '',
             'CLOSED_WEEKDAYS' => $_POST['CLOSED_WEEKDAYS'] ?? [],
             'DATE_EXCEPTIONS' => $_POST['DATE_EXCEPTIONS'] ?? [],
@@ -142,6 +143,8 @@ $arAllOptions = array(
 		Array("ALL_DAY", "Круглосуточно", $settings['ALL_DAY'], Array("checkbox", "Y")),
 		Array("OPEN_TIME", "Время работы с", $settings['OPEN_TIME'], Array("text", 5)),
 		Array("CLOSE_TIME", "Время работы по", $settings['CLOSE_TIME'], Array("text", 5)),
+        "Карты залов",
+        Array("COMBINE_HALLS", "Объединять связанные залы", $settings['COMBINE_HALLS'], Array("checkbox", "Y")),
 
 		// Array("server_name", GetMessage("MAIN_OPTION_SERVERNAME"), $SERVER_NAME, Array("text", 30)),
 		// Array("error_reporting", GetMessage("MAIN_ERROR_REPORTING"), E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE, Array("selectbox", Array(E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE=>GetMessage("MAIN_OPTION_ERROR1"), E_ALL^E_NOTICE=>GetMessage("MAIN_OPTION_ERROR2"), 0=>GetMessage("MAIN_OPTION_ERROR3")))),

@@ -332,7 +332,7 @@ if ($message) {
                 hidden
             ><?= htmlspecialcharsbx($data['MAP']) ?></textarea>
 
-            <div id="restaurant-editor" class="hall-editor" :class="{'hall-editor--palette-collapsed': paletteCollapsed, 'hall-editor--settings-collapsed': settingsCollapsed}" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>">
+            <div id="restaurant-editor" class="hall-editor" :class="{'hall-editor--palette-collapsed': paletteCollapsed, 'hall-editor--settings-collapsed': settingsCollapsed}" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>" data-hall-id="<?= $ID ?>" data-combine-halls="<?= htmlspecialcharsbx(\Restaurant\Booking\BookingSettings::get()['COMBINE_HALLS']) ?>" data-halls="<?= htmlspecialcharsbx(json_encode(array_map(static function ($hall) { return ['id' => (int)$hall['ID'], 'name' => $hall['NAME'], 'map' => $hall['MAP'], 'active' => $hall['ACTIVE']]; }, \Restaurant\Booking\HallService::getWithTables()), JSON_UNESCAPED_UNICODE)) ?>">
                 <div class="hall-editor__palette">
                     <button type="button" class="hall-editor__panel-toggle" :aria-expanded="String(!paletteCollapsed)" aria-controls="hall-editor-palette-content" @click="paletteCollapsed = !paletteCollapsed" :title="paletteCollapsed ? 'Развернуть элементы' : 'Свернуть элементы'">
                         <span v-show="!paletteCollapsed">Элементы</span><span aria-hidden="true">{{ paletteCollapsed ? '›' : '‹' }}</span>
@@ -357,6 +357,7 @@ if ($message) {
                     <button type="button" @click="addElement('partition')">Перегородка</button>
                     <button type="button" @click="addElement('stairs')">Лестница</button>
                     <button type="button" @click="addElement('door')">Дверь</button>
+                    <button v-if="combineHalls" type="button" @click="addElement('transition')"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_TRANSITION')) ?></button>
                     <button type="button" @click="addElement('window')">Окно</button>
                     <button type="button" @click="addElement('label')">Надпись</button>
                     </div>
@@ -438,6 +439,18 @@ if ($message) {
                         <label v-if="selected.objectType === 'label'">Текст
                             <input type="text" v-model="selected.text" @input="changeProperty('text', selected.text)">
                         </label>
+                        <template v-if="selected.objectType === 'transition'">
+                            <label><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_TARGET_HALL')) ?>
+                                <select v-model.number="selected.targetHallId" @change="changeProperty('targetHallId', selected.targetHallId)">
+                                    <option :value="0"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_CHOOSE_HALL')) ?></option>
+                                    <option v-for="hall in targetHalls" :key="hall.id" :value="hall.id">{{ hall.name }}</option>
+                                </select>
+                            </label>
+                            <label><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_TRANSITION_LABEL')) ?>
+                                <input type="text" v-model="selected.name" @input="changeProperty('name', selected.name)">
+                            </label>
+                            <p v-if="selected.targetHallId && !hasReciprocalTransition(selected.targetHallId)"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_TRANSITION_UNPAIRED')) ?></p>
+                        </template>
                         <label v-if="selected.objectType === 'room'">Цвет зала
                             <input type="color" v-model="selected.fill" @input="changeProperty('fill', selected.fill)">
                         </label>

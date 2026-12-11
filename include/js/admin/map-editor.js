@@ -29,6 +29,9 @@ BX.ready(function () {
         data() {
             return {
                 activeUUID: null,
+                hallId: Number(root.dataset.hallId || 0),
+                combineHalls: root.dataset.combineHalls === 'Y',
+                halls: JSON.parse(root.dataset.halls || '[]'),
                 selected: null,
                 selectionCount: 0,
                 selectedCorner: null,
@@ -61,6 +64,12 @@ BX.ready(function () {
                     {value: 'bar-stool', label: 'Барный стул'}
                 ]
             };
+        },
+
+        computed: {
+            targetHalls() {
+                return this.halls.filter(hall => hall.active === 'Y' && hall.id !== this.hallId);
+            }
         },
 
         mounted() {
@@ -122,6 +131,20 @@ BX.ready(function () {
         },
 
         methods: {
+            hasReciprocalTransition(targetHallId) {
+                const hall = this.halls.find(item => item.id === Number(targetHallId));
+                if (!hall || !hall.map) {
+                    return false;
+                }
+                try {
+                    const map = JSON.parse(hall.map);
+                    return (map.children || []).some(layer => (layer.children || []).some(node =>
+                        node.attrs && node.attrs.objectType === 'transition'
+                        && Number(node.attrs.targetHallId) === this.hallId));
+                } catch (error) {
+                    return false;
+                }
+            },
             onThemeChange() {
                 const previousTheme = BookingMapThemes.getTheme(this.appliedThemeId);
                 const nextTheme = BookingMapThemes.getTheme(this.themeId);
@@ -222,9 +245,9 @@ BX.ready(function () {
                         if (node.getAttr('tableId') != null && !node.getAttr('objectType')) {
                             node.setAttr('objectType', 'table');
                         }
-                        if (node.getAttr('objectType') === 'table') {
+                        if (['table', 'transition'].includes(node.getAttr('objectType'))) {
                             const index = node.getZIndex();
-                            const updated = ElementFactory.create('table', node.getAttrs());
+                            const updated = ElementFactory.create(node.getAttr('objectType'), node.getAttrs());
                             node.destroy();
                             this.layer.add(updated);
                             updated.zIndex(index);
@@ -795,6 +818,9 @@ BX.ready(function () {
                         options.variant = type;
                     } else if (type === 'label') {
                         options.text = 'Надпись';
+                    } else if (type === 'transition') {
+                        options.targetHallId = 0;
+                        options.name = 'Переход';
                     }
                     const node = ElementFactory.create(type, options);
                     this.layer.add(node);
@@ -810,6 +836,12 @@ BX.ready(function () {
                     return;
                 }
                 this.currentNode.setAttr(name, value);
+                if (name === 'name' && this.currentNode.getAttr('objectType') === 'transition') {
+                    const caption = this.currentNode.findOne('Text');
+                    if (caption) {
+                        caption.text(value);
+                    }
+                }
                 if (name === 'text' && this.currentNode.getClassName() === 'Group') {
                     const textNode = this.currentNode.findOne('Text');
                     if (textNode) {

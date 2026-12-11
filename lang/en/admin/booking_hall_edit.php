@@ -1,4 +1,9 @@
 <?php
+$MESS['RB_EDITOR_TRANSITION'] = 'Passage to another hall';
+$MESS['RB_EDITOR_TARGET_HALL'] = 'Destination hall';
+$MESS['RB_EDITOR_CHOOSE_HALL'] = 'Choose a hall';
+$MESS['RB_EDITOR_TRANSITION_LABEL'] = 'Label';
+$MESS['RB_EDITOR_TRANSITION_UNPAIRED'] = 'Add a return passage in the destination hall to show both halls on the shared map.';
 $MESS['RB_EDITOR_ELEMENT_THEME'] = 'Element theme';
 $MESS['RB_EDITOR_THEME_QUIET_OLIVE'] = 'Quiet olive';
 $MESS['RB_EDITOR_THEME_WARM_AMBER'] = 'Warm amber';

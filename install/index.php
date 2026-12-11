@@ -181,6 +181,9 @@ class restaurant_booking extends CModule
 
     private function installStarterHall(): void
     {
+        if (\Restaurant\Booking\Repo\HallRepositoryTable::getCount() > 0) {
+            return;
+        }
         $existing = \Restaurant\Booking\Repo\HallRepositoryTable::getList([
             'select' => ['ID'],
             'filter' => ['=CODE' => 'sample-main-hall'],
@@ -199,6 +202,16 @@ class restaurant_booking extends CModule
             'NAME' => 'Основной зал',
             'ACTIVE' => 'Y',
         ], $map);
+
+        $gardenMap = file_get_contents(__DIR__ . '/seed/starter-garden-hall.json');
+        if ($gardenMap === false) {
+            throw new \RuntimeException('Не удалось прочитать карту второго стартового зала.');
+        }
+        \Restaurant\Booking\HallService::save(0, [
+            'CODE' => 'sample-garden-hall',
+            'NAME' => 'Зимний сад',
+            'ACTIVE' => 'Y',
+        ], $gardenMap);
     }
 
 	function UnInstallFiles()
