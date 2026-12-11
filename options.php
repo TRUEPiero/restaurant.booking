@@ -273,7 +273,7 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
             <div class="booking-crm-subheading__title"><?= $group['title'] ?></div>
             <div class="booking-crm-subheading__description">Пустое поле не заполняется.</div>
         </td></tr>
-        <?php foreach (['VISIT_AT' => 'Дата и время визита', 'GUEST_COUNT' => 'Количество гостей', 'HALL' => 'Зал', 'TABLES' => 'Столы', 'COMMENT' => 'Комментарий'] as $property => $label): ?>
+        <?php foreach (['VISIT_AT' => 'Дата и время визита', 'VISIT_END_AT' => 'Окончание визита', 'GUEST_COUNT' => 'Количество гостей', 'HALL' => 'Зал', 'TABLES' => 'Столы', 'COMMENT' => 'Комментарий', 'STATUS' => 'Статус брони'] as $property => $label): ?>
             <?php $selectedField = (string)($crmSettings[$group['key']][$property] ?? ''); ?>
             <tr class="<?= $group['class'] ?>"><td><?= $label ?>:</td><td>
                 <select name="<?= $group['name'] ?>[<?= $property ?>]" data-crm-property="<?= $property ?>" data-crm-entity="<?= $entity ?>" data-allowed-types="<?= implode(',', CrmSettings::FIELD_TYPES[$property]) ?>">

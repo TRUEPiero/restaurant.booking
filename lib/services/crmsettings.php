@@ -15,10 +15,12 @@ class CrmSettings
     public const MODE_LEAD = 'lead';
     public const FIELD_TYPES = [
         'VISIT_AT' => ['datetime'],
+        'VISIT_END_AT' => ['datetime'],
         'GUEST_COUNT' => ['integer', 'double', 'number'],
         'HALL' => ['string', 'text'],
         'TABLES' => ['string', 'text'],
         'COMMENT' => ['string', 'text'],
+        'STATUS' => ['string', 'text'],
     ];
 
     public static function get(): array

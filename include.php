@@ -26,6 +26,7 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\CrmClient' => 'lib/services/crmclient.php',
     'Restaurant\\Booking\\CrmCatalog' => 'lib/services/crmcatalog.php',
     'Restaurant\\Booking\\CrmSyncService' => 'lib/services/crmsync.php',
+    'Restaurant\\Booking\\ReservationSyncService' => 'lib/services/reservationsync.php',
     'Restaurant\\Booking\\WaitlistService' => 'lib/services/waitlist.php',
 ));
 

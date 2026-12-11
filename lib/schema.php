@@ -9,7 +9,7 @@ class SchemaMigrator
     public static function upgrade()
     {
         $version = Option::get('restaurant.booking', 'schema_version', '0');
-        if ($version === '10') {
+        if ($version === '11') {
             if (Option::get('restaurant.booking', 'crm_agent_interval', '') !== '15') {
                 self::ensureAgent();
                 Option::set('restaurant.booking', 'crm_agent_interval', '15');
@@ -17,9 +17,16 @@ class SchemaMigrator
             return;
         }
         $connection = Application::getConnection();
+        if ($version === '10') {
+            self::addCrmRevision($connection);
+            Option::set('restaurant.booking', 'schema_version', '11');
+            self::ensureAgent();
+            return;
+        }
         if ($version === '9') {
             self::addWaitlistPreferredTable($connection);
-            Option::set('restaurant.booking', 'schema_version', '10');
+            self::addCrmRevision($connection);
+            Option::set('restaurant.booking', 'schema_version', '11');
             if (Option::get('restaurant.booking', 'crm_agent_interval', '') !== '15') {
                 self::ensureAgent();
                 Option::set('restaurant.booking', 'crm_agent_interval', '15');
@@ -29,7 +36,8 @@ class SchemaMigrator
         if ($version === '8') {
             self::addWaitlist($connection);
             self::addWaitlistPreferredTable($connection);
-            Option::set('restaurant.booking', 'schema_version', '10');
+            self::addCrmRevision($connection);
+            Option::set('restaurant.booking', 'schema_version', '11');
             self::ensureAgent();
             return;
         }
@@ -37,14 +45,16 @@ class SchemaMigrator
             self::addReservationSource($connection);
             self::addWaitlist($connection);
             self::addWaitlistPreferredTable($connection);
-            Option::set('restaurant.booking', 'schema_version', '10');
+            self::addCrmRevision($connection);
+            Option::set('restaurant.booking', 'schema_version', '11');
             return;
         }
         if ($version === '6') {
             self::addReservationSource($connection);
             self::addWaitlist($connection);
             self::addWaitlistPreferredTable($connection);
-            Option::set('restaurant.booking', 'schema_version', '10');
+            self::addCrmRevision($connection);
+            Option::set('restaurant.booking', 'schema_version', '11');
             return;
         }
         if ($version === '5') {
@@ -52,7 +62,8 @@ class SchemaMigrator
             self::addReservationSource($connection);
             self::addWaitlist($connection);
             self::addWaitlistPreferredTable($connection);
-            Option::set('restaurant.booking', 'schema_version', '10');
+            self::addCrmRevision($connection);
+            Option::set('restaurant.booking', 'schema_version', '11');
             return;
         }
         if (!$connection->isTableExists('booking_hall') || !$connection->isTableExists('booking_table')) {
@@ -95,7 +106,7 @@ class SchemaMigrator
         }
         Option::set('restaurant.booking', 'schema_version', '4');
         if (!$connection->isTableExists('booking_crm_sync')) {
-            $connection->queryExecute('CREATE TABLE booking_crm_sync (ID int NOT NULL AUTO_INCREMENT, RESERVATION_ID int NOT NULL, PORTAL_ID varchar(64) NOT NULL, PORTAL_HOST varchar(253) NOT NULL, MODE varchar(20) NOT NULL, RESPONSIBLE_ID int NOT NULL, CATEGORY_ID int NOT NULL DEFAULT 0, STAGE_ID varchar(100) NOT NULL, FIELD_MAP text NULL, STATUS varchar(20) NOT NULL, ATTEMPTS int NOT NULL DEFAULT 0, NEXT_ATTEMPT_AT datetime NULL, CLAIMED_AT datetime NULL, ERROR_CODE varchar(100) NULL, CONTACT_ID int NULL, DEAL_ID int NULL, LEAD_ID int NULL, PRIMARY KEY (ID), UNIQUE KEY ux_booking_crm_sync_reservation (RESERVATION_ID), INDEX ix_booking_crm_sync_queue (STATUS, NEXT_ATTEMPT_AT)) ENGINE=InnoDB');
+            $connection->queryExecute("CREATE TABLE booking_crm_sync (ID int NOT NULL AUTO_INCREMENT, RESERVATION_ID int NOT NULL, PROVIDER varchar(30) NOT NULL DEFAULT 'bitrix24', PORTAL_ID varchar(64) NOT NULL, PORTAL_HOST varchar(253) NOT NULL, MODE varchar(20) NOT NULL, RESPONSIBLE_ID int NOT NULL, CATEGORY_ID int NOT NULL DEFAULT 0, STAGE_ID varchar(100) NOT NULL, FIELD_MAP text NULL, STATUS varchar(20) NOT NULL, ATTEMPTS int NOT NULL DEFAULT 0, REQUESTED_VERSION int NOT NULL DEFAULT 1, SENT_VERSION int NOT NULL DEFAULT 0, NEXT_ATTEMPT_AT datetime NULL, CLAIMED_AT datetime NULL, ERROR_CODE varchar(100) NULL, CONTACT_ID int NULL, DEAL_ID int NULL, LEAD_ID int NULL, PRIMARY KEY (ID), UNIQUE KEY ux_booking_crm_sync_provider (RESERVATION_ID, PROVIDER), INDEX ix_booking_crm_sync_queue (STATUS, NEXT_ATTEMPT_AT)) ENGINE=InnoDB");
         }
         self::ensureAgent();
         Option::set('restaurant.booking', 'schema_version', '5');
@@ -103,7 +114,27 @@ class SchemaMigrator
         self::addReservationSource($connection);
         self::addWaitlist($connection);
         self::addWaitlistPreferredTable($connection);
-        Option::set('restaurant.booking', 'schema_version', '10');
+        self::addCrmRevision($connection);
+        Option::set('restaurant.booking', 'schema_version', '11');
+    }
+
+    private static function addCrmRevision($connection): void
+    {
+        if (!$connection->isTableExists('booking_crm_sync')) {
+            return;
+        }
+        $fields = array_change_key_case($connection->getTableFields('booking_crm_sync'), CASE_UPPER);
+        if (!isset($fields['PROVIDER'])) {
+            $connection->queryExecute("ALTER TABLE booking_crm_sync ADD PROVIDER varchar(30) NOT NULL DEFAULT 'bitrix24'");
+            $connection->queryExecute('ALTER TABLE booking_crm_sync DROP INDEX ux_booking_crm_sync_reservation, ADD UNIQUE KEY ux_booking_crm_sync_provider (RESERVATION_ID, PROVIDER)');
+        }
+        if (!isset($fields['REQUESTED_VERSION'])) {
+            $connection->queryExecute('ALTER TABLE booking_crm_sync ADD REQUESTED_VERSION int NOT NULL DEFAULT 1');
+        }
+        if (!isset($fields['SENT_VERSION'])) {
+            $connection->queryExecute('ALTER TABLE booking_crm_sync ADD SENT_VERSION int NOT NULL DEFAULT 0');
+            $connection->queryExecute("UPDATE booking_crm_sync SET SENT_VERSION = 1 WHERE STATUS = 'sent'");
+        }
     }
 
     private static function addWaitlist($connection): void

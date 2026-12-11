@@ -504,7 +504,6 @@ class ReservationService
                         throw new \RuntimeException(implode('; ', $waitlistResult->getErrorMessages()));
                     }
                 }
-                $crmTaskId = CrmSyncService::enqueue($reservationId);
                 $connection->commitTransaction();
             } catch (\Throwable $error) {
                 $connection->rollbackTransaction();
@@ -517,9 +516,7 @@ class ReservationService
             $connection->unlock(AvailabilityService::LOCK_NAME);
         }
 
-        if ($crmTaskId !== null) {
-            CrmSyncService::dispatchAfterResponse($crmTaskId, $reservationId);
-        }
+        ReservationSyncService::reservationChanged($reservationId);
         ManagerNotificationService::notifyCreated($reservationId);
         return $reservationId;
     }
@@ -648,6 +645,7 @@ class ReservationService
             }
             $connection->unlock(AvailabilityService::LOCK_NAME);
         }
+        ReservationSyncService::reservationChanged($reservationId);
     }
 
     /**
@@ -714,5 +712,6 @@ class ReservationService
         } finally {
             $connection->unlock(AvailabilityService::LOCK_NAME);
         }
+        ReservationSyncService::reservationChanged($reservationId);
     }
 }

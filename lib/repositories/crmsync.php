@@ -10,6 +10,7 @@ class CrmSyncRepositoryTable extends Entity\DataManager
     public const STATUS_SENDING = 'sending';
     public const STATUS_SENT = 'sent';
     public const STATUS_ERROR = 'error';
+    public const PROVIDER_BITRIX24 = 'bitrix24';
 
     public static function getTableName()
     {
@@ -21,6 +22,7 @@ class CrmSyncRepositoryTable extends Entity\DataManager
         return [
             new Entity\IntegerField('ID', ['primary' => true, 'autocomplete' => true]),
             new Entity\IntegerField('RESERVATION_ID', ['required' => true]),
+            new Entity\StringField('PROVIDER', ['required' => true]),
             new Entity\StringField('PORTAL_ID', ['required' => true]),
             new Entity\StringField('PORTAL_HOST', ['required' => true]),
             new Entity\StringField('MODE', ['required' => true]),
@@ -30,6 +32,8 @@ class CrmSyncRepositoryTable extends Entity\DataManager
             new Entity\TextField('FIELD_MAP'),
             new Entity\StringField('STATUS', ['required' => true]),
             new Entity\IntegerField('ATTEMPTS', ['required' => true]),
+            new Entity\IntegerField('REQUESTED_VERSION', ['required' => true]),
+            new Entity\IntegerField('SENT_VERSION', ['required' => true]),
             new Entity\DatetimeField('NEXT_ATTEMPT_AT'),
             new Entity\DatetimeField('CLAIMED_AT'),
             new Entity\StringField('ERROR_CODE'),
