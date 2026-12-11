@@ -85,9 +85,12 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
         <button type="button" class="rb-button" @click="openWaitlist">{{ t('WAITLIST_ADD') }}</button>
     </div>
     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }} <button type="button" class="rb-button" @click="load">{{ t('RELOAD') }}</button></p>
-    <p v-if="notice" class="rb-alert rb-hostess-success" role="status">{{ notice }}</p>
-    <p v-if="createdReservation" class="rb-alert rb-hostess-success" role="status">
-        {{ t('CREATED') }} <a :href="detailUrl(createdReservation.id)">#{{ createdReservation.id }}</a>
+    <p v-if="notice" class="rb-alert rb-hostess-success rb-hostess-notice" role="status">
+        <span>{{ notice }}</span><button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="notice = ''">×</button>
+    </p>
+    <p v-if="createdReservation" class="rb-alert rb-hostess-success rb-hostess-notice" role="status">
+        <span>{{ t('CREATED') }} <a :href="detailUrl(createdReservation.id)">#{{ createdReservation.id }}</a></span>
+        <button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="createdReservation = null">×</button>
     </p>
 
     <div class="rb-hostess-layout">

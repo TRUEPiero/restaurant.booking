@@ -66,12 +66,6 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
         <p>{{ t.CHOOSE_TABLE }}</p>
     </header>
 
-    <div v-if="notice.text && notice.type === 'success'" class="booking-notice" role="status">
-        <span class="booking-notice__icon" aria-hidden="true">✓</span>
-        <span>{{ notice.text }}</span>
-        <button type="button" class="booking-notice__close" :aria-label="t.CLOSE" @click="notice.text = ''">×</button>
-    </div>
-
     <div class="booking-map-toolbar">
         <div v-if="halls.length > 1" class="booking-field booking-map-hall">
             <label for="booking-hall">{{ t.HALL }}</label>
@@ -95,6 +89,11 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
             </div>
         </div>
         <p class="booking-help">{{ workingHoursText }} {{ t.TIME_STEP.replace('%s', timeStep) }}</p>
+    </div>
+    <div v-if="notice.text && notice.type === 'success'" class="booking-notice" role="status">
+        <span class="booking-notice__icon" aria-hidden="true">✓</span>
+        <span>{{ notice.text }}</span>
+        <button type="button" class="booking-notice__close" :aria-label="t.CLOSE" @click="dismissSuccessNotice">×</button>
     </div>
     <p v-if="!halls.length" class="booking-help">{{ t.NO_HALL }}</p>
 

@@ -852,6 +852,31 @@ function initializeRestaurantBooking() {
                 this.$nextTick(() => this.updateTableDialogPosition());
             },
 
+            dismissSuccessNotice() {
+                this.notice.text = '';
+                this.success = false;
+                this.$nextTick(() => {
+                    this.renderMap();
+                    if (this.resizeObserver && this.$refs.mapContainer) {
+                        this.resizeObserver.observe(this.$refs.mapContainer);
+                    }
+                    this.loadAvailability();
+                });
+            },
+
+            resetCompletedForm() {
+                this.selected = [];
+                this.focused = null;
+                this.bookingDialogOpen = false;
+                this.bookingAction = 'booking';
+                this.userName = '';
+                this.userPhone = '';
+                this.comment = '';
+                this.guestsCount = 0;
+                this.durationMinutes = 120;
+                this.fieldErrors = {};
+            },
+
             seatLabel(capacity) {
                 const count = Number(capacity);
                 if (this.locale !== 'ru-RU') {
@@ -1515,6 +1540,7 @@ function initializeRestaurantBooking() {
                         comment: this.comment
                     });
                     this.notice = {type: 'success', text: this.t.WAITLIST_SUCCESS};
+                    this.resetCompletedForm();
                     this.success = true;
                 } catch (error) {
                     this.notice = {type: 'error', text: error.message || this.t.REQUEST_ERROR};
@@ -1559,14 +1585,12 @@ function initializeRestaurantBooking() {
                         comment: this.comment
                     });
 
-                    this.selected = [];
-                    this.comment = '';
-
                     const successMessage = hasTables
                         ? this.t.SUCCESS_TABLE.replace('%s', data.reservation_id)
                         : this.t.SUCCESS_REQUEST.replace('%s', data.reservation_id);
                     this.notice = {type: 'success', text: successMessage};
 
+                    this.resetCompletedForm();
                     this.success = true;
 
                 } catch (error) {

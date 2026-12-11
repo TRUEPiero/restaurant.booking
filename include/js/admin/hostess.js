@@ -30,6 +30,8 @@
         let createVersion = 0;
         let timelineVersion = 0;
         let timelineRefreshTimer = null;
+        let noticeTimer = null;
+        let reservationNoticeTimer = null;
 
         new Vue({
             el: '#booking-hostess',
@@ -87,6 +89,20 @@
                 createReady: false,
                 createError: '',
                 createdReservation: null,
+            },
+            watch: {
+                notice(value) {
+                    window.clearTimeout(noticeTimer);
+                    if (value) {
+                        noticeTimer = window.setTimeout(() => { this.notice = ''; }, 7000);
+                    }
+                },
+                createdReservation(value) {
+                    window.clearTimeout(reservationNoticeTimer);
+                    if (value) {
+                        reservationNoticeTimer = window.setTimeout(() => { this.createdReservation = null; }, 7000);
+                    }
+                },
             },
             computed: {
                 currentGroupHallIds() {
@@ -1021,6 +1037,8 @@
                 this.load();
             },
             beforeDestroy() {
+                window.clearTimeout(noticeTimer);
+                window.clearTimeout(reservationNoticeTimer);
                 window.removeEventListener('keydown', this.handleEscape);
                 window.removeEventListener('focus', this.refreshTimelineIfVisible);
                 window.clearInterval(timelineRefreshTimer);

@@ -68,6 +68,10 @@
 .rb-hostess-assignment .rb-picker-field, .rb-hostess-assignment label { margin-bottom: 12px; }
 .rb-hostess-assignment label { display: block; }
 .rb-hostess-success { background: #e4f4ec; color: #16543b; }
+#booking-hostess .rb-hostess-notice { display: flex; align-items: center; gap: 12px; }
+#booking-hostess .rb-hostess-notice-close { display: block; flex: none; width: auto; height: auto; min-width: 0; min-height: 0; margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; cursor: pointer; font: inherit; font-size: 22px; line-height: 1; }
+#booking-hostess .rb-hostess-notice-close:hover { background: none; color: inherit; }
+#booking-hostess .rb-hostess-notice-close:focus-visible { outline: 2px solid currentColor; border-radius: 3px; }
 @media (max-width: 900px) {
     .rb-hostess-layout { grid-template-columns: minmax(0, 1fr); }
     .rb-hostess-visits-panel { max-height: none; }
