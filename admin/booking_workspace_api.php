@@ -10,13 +10,14 @@ use Restaurant\Booking\AvailabilityService;
 
 define('ADMIN_AJAX_MODE', true);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
+IncludeModuleLangFile(__FILE__);
 
 header('Content-Type: application/json; charset=UTF-8');
 
 try {
     if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D' || !Loader::includeModule('restaurant.booking')) {
         http_response_code(403);
-        throw new \RuntimeException('Доступ запрещён.');
+        throw new \RuntimeException(GetMessage('RB_ACCESS_DENIED'));
     }
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->get('action');
@@ -25,7 +26,7 @@ try {
         'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
             http_response_code(403);
-            throw new \RuntimeException('Сессия истекла или действие недоступно.');
+            throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
         if ($action === 'table_closure_create') {
             $confirmedIds = $request->getPost('confirmedIds');
@@ -87,7 +88,7 @@ try {
     } else {
         if ($method !== 'GET') {
             http_response_code(405);
-            throw new \InvalidArgumentException('Метод запроса не поддерживается.');
+            throw new \InvalidArgumentException(GetMessage('RB_METHOD_NOT_ALLOWED'));
         }
         switch ($action) {
             case 'list':
@@ -123,7 +124,7 @@ try {
                 break;
             default:
                 http_response_code(400);
-                throw new \InvalidArgumentException('Неизвестное действие.');
+            throw new \InvalidArgumentException(GetMessage('RB_UNKNOWN_ACTION'));
         }
     }
     echo Json::encode(['ok' => true, 'data' => $data]);
@@ -134,7 +135,7 @@ try {
     if (http_response_code() < 400) {
         http_response_code(500);
     }
-    echo Json::encode(['ok' => false, 'error' => 'Не удалось выполнить запрос. Попробуйте ещё раз.']);
+    echo Json::encode(['ok' => false, 'error' => GetMessage('RB_REQUEST_FAILED')]);
 }
 
 exit;

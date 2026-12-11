@@ -4,11 +4,14 @@ namespace Restaurant\Booking;
 
 use Bitrix\Main\Application;
 use Bitrix\Main\Config\Option;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\TableClosureRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
+
+Loc::loadMessages(__FILE__);
 
 class AvailabilityService
 {
@@ -97,7 +100,7 @@ class AvailabilityService
     public static function addClosure(int $tableId, \DateTimeImmutable $start, \DateTimeImmutable $end, string $reason): int
     {
         if ($tableId < 1 || $end <= $start || $end <= new \DateTimeImmutable() || mb_strlen($reason) > 1000) {
-            throw new \InvalidArgumentException('Проверьте период и причину закрытия.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_AVAIL_CHECK_CLOSURE'));
         }
         $result = TableClosureRepositoryTable::add([
             'TABLE_ID' => $tableId, 'START_AT' => self::date($start),
@@ -118,15 +121,15 @@ class AvailabilityService
         if (!$start || !$end || $start->format('Y-m-d\TH:i') !== $startValue
             || $end->format('Y-m-d\TH:i') !== $endValue || $end <= $start
             || $end <= new \DateTimeImmutable() || mb_strlen($reason) > 1000) {
-            throw new \InvalidArgumentException('Укажите корректные даты, время и причину закрытия.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_AVAIL_INVALID_CLOSURE'));
         }
         if ($tableId < 1 || !TableRepositoryTable::getById($tableId)->fetch()) {
-            throw new \InvalidArgumentException('Стол не найден.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_AVAIL_TABLE_NOT_FOUND'));
         }
 
         $connection = Application::getConnection();
         if (!$connection->lock(self::LOCK_NAME, 5)) {
-            throw new \RuntimeException('Доступность сейчас изменяется. Повторите попытку.');
+            throw new \RuntimeException(Loc::getMessage('RB_AVAIL_AVAILABILITY_BUSY'));
         }
         try {
             $affectedIds = array_map(static function (array $reservation): int {

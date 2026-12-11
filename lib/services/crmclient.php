@@ -2,8 +2,12 @@
 
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Localization\Loc;
+
 use Bitrix\Main\Web\HttpClient;
 use Bitrix\Main\Web\Json;
+
+Loc::loadMessages(__FILE__);
 
 class CrmClient
 {
@@ -17,7 +21,7 @@ class CrmClient
     public function call(string $method, array $parameters = []): array
     {
         if (!preg_match('/^[a-z][a-z0-9.]+$/', $method)) {
-            throw new \InvalidArgumentException('Недопустимый метод CRM.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_CLIENT_INVALID_METHOD'));
         }
         // Запрет редиректов не даёт передать токен другому узлу.
         $client = new HttpClient(['socketTimeout' => 5, 'streamTimeout' => 10]);

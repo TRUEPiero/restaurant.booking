@@ -1,3 +1,5 @@
+const t = key => (window.RestaurantBookingEditorMessages || {})[key] || key;
+
 class BaseElement {
     constructor(options = {}) {
         this.options = {
@@ -9,6 +11,6 @@ class BaseElement {
     }
 
     create() {
-        throw new Error('Метод create() должен быть реализован');
+        throw new Error(t('CREATE_NOT_IMPLEMENTED'));
     }
 }

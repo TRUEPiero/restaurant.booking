@@ -2,6 +2,8 @@
 
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Localization\Loc;
+
 class EventHandler
 {
     public static function onProlog()
@@ -22,6 +24,7 @@ class EventHandler
         &$aModuleMenu
     ) {
         global $APPLICATION, $USER;
+        Loc::loadMessages(__FILE__);
 
         if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D') {
             return;
@@ -30,7 +33,7 @@ class EventHandler
         $aGlobalMenu['global_menu_booking'] = [
             'menu_id' => 'booking',
             'text' => 'Booking',
-            'title' => 'Управление бронированием',
+            'title' => Loc::getMessage('RB_MENU_MENU_TITLE'),
             'sort' => 300,
             'items_id' => 'global_menu_booking',
             'help' => 'booking',
@@ -40,7 +43,7 @@ class EventHandler
             'parent_menu' => 'global_menu_booking',
             'section' => 'restaurant_booking',
             'sort' => 1,
-            'text' => LANGUAGE_ID === 'ru' ? 'Рабочий стол' : 'Workspace',
+            'text' => Loc::getMessage('RB_MENU_WORKSPACE'),
             'url' => 'booking_hostess.php?lang=' . LANGUAGE_ID,
             'icon' => 'iblock_menu_icon_iblocks',
         ];
@@ -49,8 +52,8 @@ class EventHandler
             'parent_menu' => 'global_menu_booking',
             'section' => 'restaurant_booking',
             'sort' => 10,
-            'text' => 'Залы',
-            'title' => 'Управление залами',
+            'text' => Loc::getMessage('RB_MENU_HALLS'),
+            'title' => Loc::getMessage('RB_MENU_HALLS_TITLE'),
             'url' => 'booking_hall_list.php?lang=' . LANGUAGE_ID,
             'icon' => 'iblock_menu_icon_iblocks',
             'more_url' => [
@@ -63,8 +66,8 @@ class EventHandler
             'parent_menu' => 'global_menu_booking',
             'section' => 'restaurant_booking',
             'sort' => 20,
-            'text' => 'Столы',
-            'title' => 'Управление столиками',
+            'text' => Loc::getMessage('RB_MENU_TABLES'),
+            'title' => Loc::getMessage('RB_MENU_TABLES_TITLE'),
             'url' => 'booking_table_list.php?lang=' . LANGUAGE_ID,
             'icon' => 'iblock_menu_icon_iblocks',
             'more_url' => [
@@ -77,8 +80,8 @@ class EventHandler
             'parent_menu' => 'global_menu_booking',
             'section' => 'restaurant_booking',
             'sort' => 5,
-            'text' => 'Брони',
-            'title' => 'Управление бронированиями',
+            'text' => Loc::getMessage('RB_MENU_RESERVATIONS'),
+            'title' => Loc::getMessage('RB_MENU_RESERVATIONS_TITLE'),
             'url' => 'booking_reservation_board.php?lang=' . LANGUAGE_ID,
             'icon' => 'iblock_menu_icon_iblocks',
             'more_url' => [

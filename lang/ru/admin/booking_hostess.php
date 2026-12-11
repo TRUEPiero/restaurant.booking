@@ -1,4 +1,7 @@
 <?php
+$MESS['RB_HOSTESS_MAP_LABEL_EXIT'] = 'ВЫХОД';
+$MESS['RB_HOSTESS_MAP_LABEL_BAR'] = 'БАР';
+$MESS['RB_HOSTESS_MAP_LABEL_HOST'] = 'ХОСТЕС';
 
 $MESS['RB_HOSTESS_TITLE'] = 'Рабочий стол';
 $MESS['RB_HOSTESS_OVERVIEW'] = 'Обзор броней';

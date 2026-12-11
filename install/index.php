@@ -104,7 +104,7 @@ class restaurant_booking extends CModule
 	function InstallEvents()
 	{
 		if (!\Bitrix\Main\Loader::includeModule($this->MODULE_ID)) {
-			throw new \RuntimeException('Не удалось подключить модуль для создания почтового шаблона.');
+			throw new \RuntimeException(GetMessage('RB_MAIL_MODULE_MISSING'));
 		}
 		\Restaurant\Booking\ManagerNotificationService::ensureMailTemplate();
 		\Restaurant\Booking\SchemaMigrator::ensureAgent();
@@ -193,25 +193,42 @@ class restaurant_booking extends CModule
             return;
         }
 
-        $map = file_get_contents(__DIR__ . '/seed/starter-hall.json');
-        if ($map === false) {
-            throw new \RuntimeException('Не удалось прочитать стартовую карту зала.');
-        }
+        $map = $this->loadStarterMap('starter-hall.json');
         \Restaurant\Booking\HallService::save(0, [
             'CODE' => 'sample-main-hall',
-            'NAME' => 'Основной зал',
+            'NAME' => GetMessage('RB_SEED_MAIN_HALL'),
             'ACTIVE' => 'Y',
         ], $map);
 
-        $gardenMap = file_get_contents(__DIR__ . '/seed/starter-garden-hall.json');
-        if ($gardenMap === false) {
-            throw new \RuntimeException('Не удалось прочитать карту второго стартового зала.');
-        }
+        $gardenMap = $this->loadStarterMap('starter-garden-hall.json');
         \Restaurant\Booking\HallService::save(0, [
             'CODE' => 'sample-garden-hall',
-            'NAME' => 'Зимний сад',
+            'NAME' => GetMessage('RB_SEED_GARDEN_HALL'),
             'ACTIVE' => 'Y',
         ], $gardenMap);
+    }
+
+    private function loadStarterMap(string $fileName): string
+    {
+        $map = file_get_contents(__DIR__ . '/seed/' . $fileName);
+        if ($map === false) {
+            throw new \RuntimeException(GetMessage('RB_SEED_MAP_READ_FAILED'));
+        }
+
+        $labels = [
+            '@MAIN_HALL_LABEL@' => GetMessage('RB_SEED_MAIN_HALL_LABEL'),
+            '@GARDEN_HALL_LABEL@' => GetMessage('RB_SEED_GARDEN_HALL_LABEL'),
+            '@LOUNGE_LABEL@' => GetMessage('RB_SEED_LOUNGE_LABEL'),
+        ];
+        for ($number = 1; $number <= 10; $number++) {
+            $labels['@TABLE_' . $number . '@'] = GetMessage('RB_SEED_TABLE', ['#NUMBER#' => $number]);
+        }
+        $replacements = [];
+        foreach ($labels as $token => $label) {
+            $replacements['"' . $token . '"'] = \Bitrix\Main\Web\Json::encode($label, JSON_UNESCAPED_UNICODE);
+        }
+
+        return strtr($map, $replacements);
     }
 
 	function UnInstallFiles()

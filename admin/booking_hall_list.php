@@ -23,7 +23,7 @@ global $APPLICATION, $USER, $USER_FIELD_MANAGER;
 $sTableID = 'booking_hall'; // ID таблицы
 $oSort = new CAdminSorting($sTableID, "ID", "desc"); // объект сортировки
 $lAdmin = new CAdminList($sTableID, $oSort); // основной объект списка
-$APPLICATION->SetTitle('Halls');
+$APPLICATION->SetTitle(GetMessage('RB_HALLS'));
 $arFilter = [];
 $arSelect = [];
 $arSelect = [
@@ -96,7 +96,7 @@ if ($lAdmin->EditAction() && $USER->IsAdmin()) {
                 $lAdmin->AddGroupError($result->getErrorMessages());
             }
         } else {
-            $lAdmin->AddGroupError("Record with ID =" . $ID . " not found");
+            $lAdmin->AddGroupError(GetMessage('RB_RECORD_NOT_FOUND', ['#ID#' => $ID]));
         }
 
     }
@@ -164,9 +164,9 @@ $lAdmin->NavText($rsData->GetNavPrint("nav"));
 // Заряжаем заголовки
 $lAdmin->AddHeaders([
     ['id' => 'ID', 'content' => 'ID', 'sort' => 'ID', 'default' => true],
-    ['id' => 'CODE', 'content' => 'Код', 'default' => true],
-    ['id' => 'NAME', 'content' => 'Название', 'default' => true],
-    ['id' => 'ACTIVE', 'content' => 'Активность', 'default' => true],
+    ['id' => 'CODE', 'content' => GetMessage('RB_CODE'), 'default' => true],
+    ['id' => 'NAME', 'content' => GetMessage('RB_NAME'), 'default' => true],
+    ['id' => 'ACTIVE', 'content' => GetMessage('RB_ACTIVE'), 'default' => true],
 ]);
 
 
@@ -176,8 +176,8 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     $row->AddInputField('NAME', array("size" => 20));
     $row->AddCheckField("ACTIVE");
 
-    $row->AddViewField('ID', $f_ID . ': ' . '<a href="/bitrix/admin/booking_table_list.php?PAGEN_1=&SIZEN_1=20&lang=ru&set_filter=Y&adm_filter_applied=0&find_hall=' . $f_ID . '">Tables</a> | 
-    <a href="/bitrix/admin/booking_table_edit.php?">Add table</a>');
+    $row->AddViewField('ID', $f_ID . ': ' . '<a href="/bitrix/admin/booking_table_list.php?PAGEN_1=&SIZEN_1=20&lang=' . LANGUAGE_ID . '&set_filter=Y&adm_filter_applied=0&find_hall=' . $f_ID . '">' . GetMessage('RB_TABLES') . '</a> |
+    <a href="/bitrix/admin/booking_table_edit.php?lang=' . LANGUAGE_ID . '">' . GetMessage('RB_ADD_TABLE') . '</a>');
 
     // сформируем контекстное меню
     $arActions = array();
@@ -186,7 +186,7 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     $arActions[] = array(
         "ICON" => "edit",
         "DEFAULT" => true,
-        "TEXT" => 'Edit hall',
+        "TEXT" => GetMessage('RB_EDIT_HALL'),
         "ACTION" => $lAdmin->ActionRedirect("booking_hall_edit.php?ID=" . $f_ID)
     );
 
@@ -194,8 +194,8 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     if ($canDelete) {
         $arActions[] = array(
             "ICON" => "delete",
-            "TEXT" => "Delete Object",
-            "ACTION" => "if(confirm('Delete?')) " . $lAdmin->ActionDoGroup($f_ID, "delete"),
+            "TEXT" => GetMessage('RB_DELETE_HALL'),
+            "ACTION" => "if(confirm(" . json_encode(GetMessage('RB_CONFIRM_DELETE'), JSON_HEX_APOS | JSON_HEX_QUOT) . ")) " . $lAdmin->ActionDoGroup($f_ID, "delete"),
         );
     }
 
@@ -256,8 +256,8 @@ $oFilter = new CAdminFilter(
     "hall_filter",
     array(
         "ID",
-        "NAME",
-        "CODE"
+        GetMessage('RB_NAME'),
+        GetMessage('RB_CODE')
     )
 );
 
@@ -272,14 +272,14 @@ $oFilter = new CAdminFilter(
     </tr>
 
     <tr>
-        <td>CODE:</td>
+        <td><?= htmlspecialcharsbx(GetMessage('RB_CODE')) ?>:</td>
         <td>
             <input type="text" name="find_code" size="47" value="<? echo htmlspecialchars($find_code) ?>">
         </td>
     </tr>
 
     <tr>
-        <td>NAME:</td>
+        <td><?= htmlspecialcharsbx(GetMessage('RB_NAME')) ?>:</td>
         <td>
             <input type="text" name="find_name" size="47" value="<? echo htmlspecialchars($find_name) ?>">
         </td>

@@ -5,7 +5,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 
 \CJSCore::RegisterExt('restaurant_booking_vue', ['js' => '/local/js/restaurant.booking/vue.min.js']);
 \CJSCore::RegisterExt('restaurant_booking_pickers', [
-    'js' => '/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/date-time-picker.js'),
+    'js' => [
+        '/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js',
+        '/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/date-time-picker.js'),
+    ],
     'rel' => ['restaurant_booking_vue'],
 ]);
 \CJSCore::RegisterExt('restaurant_booking_konva', ['js' => '/local/js/restaurant.booking/konva.min.js']);
@@ -13,6 +16,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     'js' => [
         '/local/js/restaurant.booking/admin/map-themes.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-themes.js'),
         '/local/js/restaurant.booking/admin/map-background.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-background.js'),
+        '/local/js/restaurant.booking/map-labels.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/map-labels.js'),
     ],
     'rel' => ['restaurant_booking_konva'],
 ]);
@@ -38,7 +42,7 @@ $messageKeys = [
     'BUSY_UNTIL', 'CLOSED_PERIOD', 'WAITLIST_ACTION', 'WAITLIST_HINT',
     'WAITLIST_SUCCESS', 'WAITLIST_CAPACITY', 'LOADING', 'TABLE_REQUIRED',
     'MODAL_BOOKING', 'CHOOSE_TABLE', 'HALL_SELECTION_CHANGED',
-    'BOOK_TABLE', 'NO_BOOKINGS',
+    'BOOK_TABLE', 'NO_BOOKINGS', 'MAP_LABEL_EXIT', 'MAP_LABEL_BAR', 'MAP_LABEL_HOST',
 ];
 $messages = [];
 foreach ($messageKeys as $key) {

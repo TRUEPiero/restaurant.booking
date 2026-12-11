@@ -13,7 +13,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 IncludeModuleLangFile(__FILE__);
 
 if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
-    $APPLICATION->AuthForm('Доступ запрещён');
+    $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
 }
 
 $ID = (int)($_REQUEST['ID'] ?? 0);
@@ -26,16 +26,16 @@ $closureInput = ['START_AT' => '', 'END_AT' => '', 'REASON' => ''];
 $aTabs = [
     [
         'DIV' => 'edit1',
-        'TAB' => 'Основное',
+        'TAB' => GetMessage('RB_MAIN'),
         'ICON' => 'main_user_edit',
-        'TITLE' => 'Основные параметры стола',
+        'TITLE' => GetMessage('RB_TABLE_DETAILS'),
     ],
 ];
 if ($ID > 0) {
     $aTabs[] = [
         'DIV' => 'edit2',
-        'TAB' => 'Ограничения',
-        'TITLE' => 'Временное закрытие стола',
+        'TAB' => GetMessage('RB_RESTRICTIONS'),
+        'TITLE' => GetMessage('RB_TABLE_CLOSURE'),
     ];
 }
 
@@ -61,7 +61,7 @@ if (
     }
 
     $message = new CAdminMessage([
-        'MESSAGE' => 'Ошибка удаления',
+        'MESSAGE' => GetMessage('RB_DELETE_ERROR'),
         'DETAILS' => implode('; ', $result->getErrorMessages()),
         'TYPE' => 'ERROR',
     ]);
@@ -76,12 +76,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
     && (isset($_POST['closure_action']) || isset($_POST['closure_delete_id']))) {
     try {
         if (!check_bitrix_sessid()) {
-            throw new \RuntimeException('Сессия истекла. Обновите страницу.');
+            throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
         if (isset($_POST['closure_delete_id'])) {
             $connection = Application::getConnection();
             if (!$connection->lock(AvailabilityService::LOCK_NAME, 5)) {
-                throw new \RuntimeException('Доступность сейчас изменяется. Повторите попытку.');
+                throw new \RuntimeException(GetMessage('RB_AVAILABILITY_CHANGED'));
             }
             try {
                 $closureId = (int)$_POST['closure_delete_id'];
@@ -89,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
                     'select' => ['ID'], 'filter' => ['=ID' => $closureId, '=TABLE_ID' => $ID], 'limit' => 1,
                 ])->fetch();
                 if (!$closure) {
-                    throw new \InvalidArgumentException('Период закрытия не найден.');
+                    throw new \InvalidArgumentException(GetMessage('RB_CLOSURE_NOT_FOUND'));
                 }
                 $result = TableClosureRepositoryTable::delete($closureId);
                 if (!$result->isSuccess()) {
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
             }
         }
     } catch (\Throwable $error) {
-        $message = new CAdminMessage(['MESSAGE' => 'Не удалось изменить закрытие стола.',
+        $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_CLOSURE_CHANGE_FAILED'),
             'DETAILS' => $error->getMessage(), 'TYPE' => 'ERROR']);
     }
 }
@@ -167,7 +167,7 @@ if (
 
         } else {
             $message = new CAdminMessage([
-                'MESSAGE' => 'Ошибка сохранения',
+                'MESSAGE' => GetMessage('RB_SAVE_ERROR'),
                 'DETAILS' => implode('; ', $result->getErrorMessages()),
                 'TYPE' => 'ERROR',
             ]);
@@ -177,7 +177,7 @@ if (
 
     } catch (\Throwable $e) {
         $message = new CAdminMessage([
-            'MESSAGE' => 'Ошибка сохранения',
+            'MESSAGE' => GetMessage('RB_SAVE_ERROR'),
             'DETAILS' => $e->getMessage(),
             'TYPE' => 'ERROR',
         ]);
@@ -230,8 +230,8 @@ while($row = $halls->fetch()){
 
 $APPLICATION->SetTitle(
     $ID > 0
-        ? 'Редактирование стола #' . $ID
-        : 'Добавление стола'
+        ? GetMessage('RB_EDIT_TABLE') . ' #' . $ID
+        : GetMessage('RB_ADD_TABLE')
 );
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/table-edit.css?v='
     . filemtime(__DIR__ . '/../include/css/admin/table-edit.css'));
@@ -246,8 +246,8 @@ require $_SERVER['DOCUMENT_ROOT']
 
 $aMenu = [
     [
-        'TEXT' => 'Список столов',
-        'TITLE' => 'Список столов',
+        'TEXT' => GetMessage('RB_TABLES'),
+        'TITLE' => GetMessage('RB_TABLES'),
         'LINK' => 'booking_table_list.php?lang=' . LANGUAGE_ID,
         'ICON' => 'btn_list',
     ],
@@ -257,15 +257,15 @@ if ($ID > 0) {
     $aMenu[] = ['SEPARATOR' => 'Y'];
 
     $aMenu[] = [
-        'TEXT' => 'Добавить стол',
-        'TITLE' => 'Добавить стол',
+        'TEXT' => GetMessage('RB_ADD_TABLE'),
+        'TITLE' => GetMessage('RB_ADD_TABLE'),
         'LINK' => 'booking_table_edit.php?lang=' . LANGUAGE_ID,
         'ICON' => 'btn_new',
     ];
 
     $aMenu[] = [
-        'TEXT' => 'Удалить стол',
-        'TITLE' => 'Удалить стол',
+        'TEXT' => GetMessage('RB_DELETE_TABLE'),
+        'TITLE' => GetMessage('RB_DELETE_TABLE'),
         'LINK' => 'javascript:deleteHall();',
         'ICON' => 'btn_delete',
     ];
@@ -281,7 +281,7 @@ $context->Show();
 
 if (($_REQUEST['mess'] ?? '') === 'ok' && $ID > 0) {
     CAdminMessage::ShowMessage([
-        'MESSAGE' => 'стол успешно сохранён',
+        'MESSAGE' => GetMessage('RB_TABLE_SAVED'),
         'TYPE' => 'OK',
     ]);
 }
@@ -290,13 +290,13 @@ if ($message) {
     echo $message->Show();
 }
 if (($_GET['closure_saved'] ?? '') === 'Y') {
-    CAdminMessage::ShowMessage(['MESSAGE' => 'Период закрытия сохранён.', 'TYPE' => 'OK']);
+    CAdminMessage::ShowMessage(['MESSAGE' => GetMessage('RB_CLOSURE_SAVED'), 'TYPE' => 'OK']);
 }
 if (($_GET['closure_deleted'] ?? '') === 'Y') {
-    CAdminMessage::ShowMessage(['MESSAGE' => 'Период закрытия удалён.', 'TYPE' => 'OK']);
+    CAdminMessage::ShowMessage(['MESSAGE' => GetMessage('RB_CLOSURE_DELETED'), 'TYPE' => 'OK']);
 }
 if ($closureWarningIds) {
-    echo (new CAdminMessage(['MESSAGE' => 'Закрытие затронет ' . count($closureWarningIds) . ' действующих броней.',
+    echo (new CAdminMessage(['MESSAGE' => GetMessage('RB_CLOSURE_WARNING', ['#COUNT#' => count($closureWarningIds)]),
         'DETAILS' => implode(', ', array_map(static function ($id) {
             return '<a href="booking_reservation_board.php?search=' . $id . '">#' . $id . '</a>';
         }, $closureWarningIds)), 'HTML' => true, 'TYPE' => 'ERROR']))->Show();
@@ -334,7 +334,7 @@ if ($closureWarningIds) {
     <?php endif; ?>
 
     <tr>
-        <td width="40%">Активность:</td>
+        <td width="40%"><?= GetMessage('RB_ACTIVE') ?>:</td>
         <td width="60%">
             <input
                 type="checkbox"
@@ -346,7 +346,7 @@ if ($closureWarningIds) {
     </tr>
 
     <tr>
-        <td>Символьный код:</td>
+        <td><?= GetMessage('RB_CODE') ?>:</td>
         <td>
             <input
                 type="text"
@@ -358,7 +358,7 @@ if ($closureWarningIds) {
     </tr>
 
     <tr>
-        <td>Название:</td>
+        <td><?= GetMessage('RB_NAME') ?>:</td>
         <td>
             <input
                 type="text"
@@ -370,7 +370,7 @@ if ($closureWarningIds) {
     </tr>
 
     <tr>
-        <td>Зал:</td>
+        <td><?= GetMessage('RB_HALL') ?>:</td>
         <td>
         <?
         $arr = array(
@@ -384,35 +384,35 @@ if ($closureWarningIds) {
 
     <?php if ($ID > 0): ?>
         <?php $tabControl->BeginNextTab(); ?>
-        <tr><td colspan="2"><h3 class="booking-closure-heading">Добавить период закрытия</h3></td></tr>
+        <tr><td colspan="2"><h3 class="booking-closure-heading"><?= GetMessage('RB_ADD_CLOSURE') ?></h3></td></tr>
         <tr>
-            <td width="40%">С:</td>
+            <td width="40%"><?= GetMessage('RB_FROM') ?>:</td>
             <td width="60%"><input type="datetime-local" name="START_AT" value="<?= htmlspecialcharsbx($closureInput['START_AT']) ?>"></td>
         </tr>
         <tr>
-            <td>По:</td>
+            <td><?= GetMessage('RB_TO') ?>:</td>
             <td><input type="datetime-local" name="END_AT" value="<?= htmlspecialcharsbx($closureInput['END_AT']) ?>"></td>
         </tr>
         <tr>
-            <td>Причина (только для администратора):</td>
+            <td><?= GetMessage('RB_REASON') ?>:</td>
             <td><input type="text" name="REASON" maxlength="1000" size="50" value="<?= htmlspecialcharsbx($closureInput['REASON']) ?>"></td>
         </tr>
         <?php if ($closureWarningIds): ?>
-            <tr><td>Подтверждение:</td><td><label><input type="checkbox" name="confirm_closure" value="Y"> Сохранить закрытие, оставив существующие брони без изменений</label></td></tr>
+            <tr><td><?= GetMessage('RB_CONFIRMATION') ?>:</td><td><label><input type="checkbox" name="confirm_closure" value="Y"> <?= GetMessage('RB_KEEP_RESERVATIONS') ?></label></td></tr>
             <?php foreach ($closureWarningIds as $warningId): ?>
                 <input type="hidden" name="closure_warning_ids[]" value="<?= (int)$warningId ?>">
             <?php endforeach; ?>
         <?php endif; ?>
-        <tr><td></td><td><button type="submit" name="closure_action" value="add">Добавить период</button></td></tr>
+        <tr><td></td><td><button type="submit" name="closure_action" value="add"><?= GetMessage('RB_ADD_PERIOD') ?></button></td></tr>
         <?php $closureRows = TableClosureRepositoryTable::getList([
             'select' => ['ID', 'START_AT', 'END_AT', 'REASON'],
             'filter' => ['=TABLE_ID' => $ID], 'order' => ['START_AT' => 'ASC'],
         ]); ?>
         <tr><td colspan="2">
-            <h3 class="booking-closure-heading">Добавленные периоды</h3>
+            <h3 class="booking-closure-heading"><?= GetMessage('RB_ADDED_PERIODS') ?></h3>
             <div class="booking-closure-list-wrap">
                 <table class="booking-closure-list">
-                    <thead><tr><th>С</th><th>По</th><th>Причина</th><th><span class="booking-closure-sr-only">Действия</span></th></tr></thead>
+                    <thead><tr><th><?= GetMessage('RB_FROM') ?></th><th><?= GetMessage('RB_TO') ?></th><th><?= GetMessage('RB_REASON_SHORT') ?></th><th><span class="booking-closure-sr-only"><?= GetMessage('RB_ACTIONS') ?></span></th></tr></thead>
                     <tbody>
                         <?php $hasClosures = false; ?>
                         <?php while ($closure = $closureRows->fetch()): ?>
@@ -421,11 +421,11 @@ if ($closureWarningIds) {
                                 <td><?= htmlspecialcharsbx($closure['START_AT']->format('d.m.Y H:i')) ?></td>
                                 <td><?= htmlspecialcharsbx($closure['END_AT']->format('d.m.Y H:i')) ?></td>
                                 <td><?= htmlspecialcharsbx($closure['REASON'] ?: '—') ?></td>
-                                <td><button class="adm-btn" type="submit" name="closure_delete_id" value="<?= (int)$closure['ID'] ?>">Удалить</button></td>
+                                <td><button class="adm-btn" type="submit" name="closure_delete_id" value="<?= (int)$closure['ID'] ?>"><?= GetMessage('RB_DELETE') ?></button></td>
                             </tr>
                         <?php endwhile; ?>
                         <?php if (!$hasClosures): ?>
-                            <tr><td colspan="4" class="booking-closure-empty">Периодов закрытия пока нет.</td></tr>
+                            <tr><td colspan="4" class="booking-closure-empty"><?= GetMessage('RB_NO_CLOSURES') ?></td></tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
@@ -452,7 +452,7 @@ if ($closureWarningIds) {
 
 <script>
     function deleteHall() {
-        if (!confirm('Вы действительно хотите удалить стол?')) {
+        if (!confirm(<?= \Bitrix\Main\Web\Json::encode(GetMessage('RB_DELETE_CONFIRM')) ?>)) {
             return;
         }
 

@@ -2,7 +2,10 @@
 
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
+
+Loc::loadMessages(__FILE__);
 
 class HallMap
 {
@@ -32,23 +35,23 @@ class HallMap
     public static function decode(string $json): array
     {
         if (strlen($json) > 1000000) {
-            throw new \DomainException('Карта зала слишком велика.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_MAP_TOO_LARGE'));
         }
 
         try {
             $map = Json::decode($json);
         } catch (\Throwable $exception) {
-            throw new \DomainException('Некорректный JSON карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_JSON'));
         }
 
         if (!is_array($map) || ($map['className'] ?? null) !== 'Stage') {
-            throw new \DomainException('Некорректный формат карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_FORMAT'));
         }
 
         $width = $map['attrs']['width'] ?? 0;
         $height = $map['attrs']['height'] ?? 0;
         if (!is_numeric($width) || !is_numeric($height) || $width < 100 || $height < 100 || $width > 5000 || $height > 5000) {
-            throw new \DomainException('Некорректные размеры карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_DIMENSIONS'));
         }
 
         $count = 0;
@@ -72,12 +75,12 @@ class HallMap
                     $uuid = 'legacy-' . $tableId;
                 }
                 if ($uuid === '' || strlen($uuid) > 50 || isset($tables[$uuid])) {
-                    throw new \DomainException('Идентификаторы столов на карте некорректны.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_TABLE_IDS'));
                 }
 
                 $capacity = $attrs['capacity'] ?? 1;
                 if (!is_numeric($capacity) || (int)$capacity < 1 || (int)$capacity > 100) {
-                    throw new \DomainException('Вместимость стола должна быть от 1 до 100.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_CAPACITY'));
                 }
 
                 $tables[$uuid] = [
@@ -103,7 +106,7 @@ class HallMap
                 }
                 $targetHallId = (int)($attrs['targetHallId'] ?? 0);
                 if ($targetHallId <= 0 || isset($transitions[$targetHallId])) {
-                    throw new \DomainException('Укажите уникальный целевой зал для каждого перехода.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_DUPLICATE_TRANSITION'));
                 }
                 $transitions[$targetHallId] = $attrs;
             }
@@ -115,61 +118,61 @@ class HallMap
     {
         $count++;
         if ($count > self::MAX_OBJECTS || $depth > 5 || !in_array($node['className'] ?? '', self::CLASSES, true)) {
-            throw new \DomainException('Карта содержит недопустимый объект: ' . $node['className']);
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_OBJECT', ['#OBJECT#' => $node['className']]));
         }
 
         $attrs = $node['attrs'] ?? [];
         if (!is_array($attrs)) {
-            throw new \DomainException('Некорректные свойства объекта карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_ATTRIBUTES'));
         }
         foreach ($attrs as $name => $value) {
             if (!in_array($name, self::ATTRS, true)) {
-                throw new \DomainException('Недопустимое свойство объекта карты: ' . $name);
+                throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_OBJECT_PROPERTY', ['#PROPERTY#' => $name]));
             }
             if ((in_array($name, ['background', 'themeId'], true) && $depth !== 0)
                 || (in_array($name, ['tableId', 'objectType', 'uuid', 'capacity', 'active', 'variant', 'targetHallId'], true) && $depth !== 2)) {
-                throw new \DomainException('Свойство объекта расположено не в том слое.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_WRONG_LAYER'));
             }
             if (in_array($name, ['x', 'y', 'width', 'height', 'radius', 'radiusX', 'radiusY', 'rotation', 'scaleX', 'scaleY', 'offsetX', 'offsetY'], true)
                 && (!is_numeric($value) || abs((float)$value) > 10000 || (in_array($name, ['width', 'height', 'radius', 'radiusX', 'radiusY'], true) && (float)$value <= 0) || (in_array($name, ['scaleX', 'scaleY'], true) && (float)$value == 0))) {
-                throw new \DomainException('Некорректный размер или положение объекта.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_POSITION'));
             }
             if (in_array($name, ['strokeWidth', 'cornerRadius', 'fontSize', 'padding', 'letterSpacing'], true)
                 && (!is_numeric($value) || (float)$value < 0 || (float)$value > 200)) {
-                throw new \DomainException('Некорректный размер оформления объекта.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_STYLE_SIZE'));
             }
             if ($name === 'strokeEnabled' && !is_bool($value)) {
-                throw new \DomainException('Некорректное свойство контура объекта.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_STROKE'));
             }
             if ($name === 'opacity' && (!is_numeric($value) || (float)$value < 0 || (float)$value > 1)) {
-                throw new \DomainException('Некорректная прозрачность объекта.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_OPACITY'));
             }
             if ($name === 'tension' && (!is_numeric($value) || (float)$value < 0 || (float)$value > 0.4)) {
-                throw new \DomainException('Некорректное скругление контура.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_RADIUS'));
             }
             if ($name === 'tableId' && (!is_numeric($value) || (int)$value < 0)) {
-                throw new \DomainException('Некорректный идентификатор стола.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_TABLE_ID'));
             }
             if ($name === 'targetHallId' && (!is_int($value) || $value <= 0 || ($attrs['objectType'] ?? '') !== 'transition')) {
-                throw new \DomainException('Некорректный целевой зал перехода.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_TARGET_HALL'));
             }
             if ($name === 'uuid' && (!is_string($value) || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $value))) {
-                throw new \DomainException('Некорректный идентификатор объекта.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_OBJECT_ID'));
             }
             if (is_string($value) && strlen($value) > 2000) {
-                throw new \DomainException('Слишком длинное свойство объекта.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_PROPERTY_TOO_LONG'));
             }
             if ($name === 'objectType' && !in_array($value, self::TYPES, true)) {
-                throw new \DomainException('Неизвестный тип объекта карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_UNKNOWN_OBJECT_TYPE'));
             }
             if ($name === 'variant' && !in_array($value, self::VARIANTS, true)) {
-                throw new \DomainException('Неизвестный вариант объекта карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_UNKNOWN_OBJECT_VARIANT'));
             }
             if ($name === 'background') {
                 self::validateBackground($value);
             }
             if ($name === 'themeId' && !in_array($value, ['quiet-olive', 'warm-amber'], true)) {
-                throw new \DomainException('Неизвестная тема карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_UNKNOWN_THEME'));
             }
             if (in_array($name, ['points', 'dash', 'roomVertices'], true)
                 && (!is_array($value)
@@ -177,16 +180,16 @@ class HallMap
                     || array_filter($value, function ($number) {
                     return !is_numeric($number) || abs((float)$number) > 10000;
                 }))) {
-                throw new \DomainException('Некорректная линия на карте.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_LINE'));
             }
             if ($name === 'cornerRadii'
                 && (!is_array($value) || count($value) > 50 || array_filter($value, function ($radius) {
                     return !is_numeric($radius) || (float)$radius < 0 || (float)$radius > 100;
                 }))) {
-                throw new \DomainException('Некорректное скругление контура.');
+                throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_RADIUS'));
             }
             if (is_array($value) && !in_array($name, ['points', 'dash', 'background', 'roomVertices', 'cornerRadii'], true)) {
-                throw new \DomainException('Некорректное свойство объекта карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_PROPERTY'));
             }
         }
         if (isset($attrs['roomVertices']) !== isset($attrs['cornerRadii'])
@@ -195,16 +198,16 @@ class HallMap
                 || count($attrs['roomVertices']) < 6
                 || count($attrs['roomVertices']) % 2 !== 0
                 || count($attrs['roomVertices']) / 2 !== count($attrs['cornerRadii'])))) {
-            throw new \DomainException('Некорректные углы зала.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_ROOM_ANGLES'));
         }
 
         $children = $node['children'] ?? [];
         if (!is_array($children) || ($children && !in_array($node['className'], ['Stage', 'Layer', 'Group'], true))) {
-            throw new \DomainException('Некорректная структура карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_STRUCTURE'));
         }
         foreach ($children as $child) {
             if (!is_array($child)) {
-                throw new \DomainException('Некорректная структура карты.');
+                throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_STRUCTURE'));
             }
             self::validateNode($child, $depth + 1, $count);
         }
@@ -217,14 +220,14 @@ class HallMap
             || !preg_match('/^#[0-9a-fA-F]{6}$/', (string)($background['color'] ?? ''))
             || !is_numeric($background['imageId'] ?? 0)
             || (int)$background['imageId'] < 0) {
-            throw new \DomainException('Некорректный фон карты.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_BACKGROUND'));
         }
         if (array_diff(array_keys($background), ['kind', 'color', 'imageId', 'presetId'])
             || (($background['kind'] ?? '') === 'theme'
                 && !in_array($background['presetId'] ?? '', ['olive-mist', 'warm-sand', 'light-slate'], true))
             || (isset($background['presetId'])
                 && !in_array($background['presetId'], ['olive-mist', 'warm-sand', 'light-slate'], true))) {
-            throw new \DomainException('Некорректные свойства фона.');
+            throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_BACKGROUND_PROPERTIES'));
         }
     }
 }

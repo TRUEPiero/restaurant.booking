@@ -1,0 +1,20 @@
+<?php
+$MESS['RB_NOTIFY_EVENT_NAME'] = 'New table reservation';
+$MESS['RB_NOTIFY_EVENT_EMAIL_TO'] = '#EMAIL_TO# - manager email addresses';
+$MESS['RB_NOTIFY_EVENT_RESERVATION_ID'] = '#RESERVATION_ID# - reservation number';
+$MESS['RB_NOTIFY_EVENT_CONTACT_NAME'] = '#CONTACT_NAME# - guest name';
+$MESS['RB_NOTIFY_EVENT_CONTACT_PHONE'] = '#CONTACT_PHONE# - guest phone';
+$MESS['RB_NOTIFY_EVENT_GUEST_COUNT'] = '#GUEST_COUNT# - number of guests';
+$MESS['RB_NOTIFY_EVENT_START_AT'] = '#START_AT# - visit start';
+$MESS['RB_NOTIFY_EVENT_END_AT'] = '#END_AT# - visit end';
+$MESS['RB_NOTIFY_EVENT_HALL'] = '#HALL# - hall';
+$MESS['RB_NOTIFY_EVENT_TABLES'] = '#TABLES# - tables';
+$MESS['RB_NOTIFY_EVENT_COMMENT'] = '#COMMENT# - comment';
+$MESS['RB_NOTIFY_EVENT_CREATE_FAILED'] = 'Could not create the reservation email event type.';
+$MESS['RB_NOTIFY_SITE_NOT_FOUND'] = 'No active site was found for the email template.';
+$MESS['RB_NOTIFY_MAIL_SUBJECT'] = 'New reservation ##RESERVATION_ID#';
+$MESS['RB_NOTIFY_MAIL_BODY'] = "New reservation ##RESERVATION_ID#\n\nGuest: #CONTACT_NAME#\nPhone: #CONTACT_PHONE#\nGuests: #GUEST_COUNT#\nVisit: #START_AT# — #END_AT#\nHall: #HALL#\nTables: #TABLES#\nComment: #COMMENT#\n";
+$MESS['RB_NOTIFY_TEMPLATE_CREATE_FAILED'] = 'Could not create the reservation email template.';
+$MESS['RB_NOTIFY_RESERVATION_NOT_FOUND'] = 'Saved reservation not found for notification.';
+$MESS['RB_NOTIFY_UNASSIGNED'] = 'Unassigned';
+$MESS['RB_NOTIFY_NO_COMMENT'] = 'None';

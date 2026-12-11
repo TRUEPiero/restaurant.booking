@@ -3,7 +3,10 @@
 namespace Restaurant\Booking;
 
 use Bitrix\Main\Config\Option;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
+
+Loc::loadMessages(__FILE__);
 
 class CrmSettings
 {
@@ -55,21 +58,21 @@ class CrmSettings
             || !empty($parts['user']) || !empty($parts['pass']) || !empty($parts['query'])
             || !empty($parts['fragment']) || isset($parts['port'])
             || !preg_match('~^/rest/[1-9][0-9]*/[A-Za-z0-9_-]+/?$~', $parts['path'] ?? '')) {
-            throw new \InvalidArgumentException('Укажите HTTPS-адрес входящего вебхука Битрикс24.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_WEBHOOK_HTTPS'));
         }
         $host = strtolower($parts['host'] ?? '');
         if (!preg_match('/^(?=.{4,253}$)[a-z0-9][a-z0-9.-]*[a-z0-9]$/', $host)
             || strpos($host, '..') !== false || filter_var($host, FILTER_VALIDATE_IP)
             || substr($host, -6) === '.local') {
-            throw new \InvalidArgumentException('Укажите публичный адрес портала.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_PORTAL_PUBLIC_REQUIRED'));
         }
         $addresses = gethostbynamel($host);
         if (!$addresses) {
-            throw new \InvalidArgumentException('Адрес портала не найден.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_PORTAL_NOT_FOUND'));
         }
         foreach ($addresses as $address) {
             if (!filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                throw new \InvalidArgumentException('Адрес портала должен быть публичным.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_PORTAL_MUST_BE_PUBLIC'));
             }
         }
         return 'https://' . $host . $parts['path'] . (substr($parts['path'], -1) === '/' ? '' : '/');
@@ -81,7 +84,7 @@ class CrmSettings
         $enabled = ($values['ENABLED'] ?? 'N') === 'Y' ? 'Y' : 'N';
         $mode = (string)($values['MODE'] ?? self::MODE_CONTACT_DEAL);
         if (!in_array($mode, [self::MODE_CONTACT_DEAL, self::MODE_DEAL, self::MODE_LEAD], true)) {
-            throw new \InvalidArgumentException('Выберите режим передачи в CRM.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_SELECT_MODE'));
         }
         $responsible = (int)($values['RESPONSIBLE_ID'] ?? 0);
         $category = (int)($values['CATEGORY_ID'] ?? 0);
@@ -90,17 +93,17 @@ class CrmSettings
         $leadFieldMap = self::normalizeFieldMap($values['LEAD_FIELD_MAP'] ?? []);
         if ($enabled === 'Y') {
             if ($webhook === '') {
-                throw new \InvalidArgumentException('Укажите входящий вебхук.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_WEBHOOK_REQUIRED'));
             }
             if ($responsible <= 0) {
-                throw new \InvalidArgumentException('Выберите ответственного сотрудника.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_SELECT_EMPLOYEE'));
             }
             if ($stage === '') {
                 throw new \InvalidArgumentException($mode === self::MODE_LEAD
-                    ? 'Выберите стадию лида.' : 'Выберите стадию сделки.');
+                    ? Loc::getMessage('RB_CRM_SETTINGS_SELECT_LEAD_STAGE') : Loc::getMessage('RB_CRM_SETTINGS_SELECT_DEAL_STAGE'));
             }
             if ($mode !== self::MODE_LEAD && $category < 0) {
-                throw new \InvalidArgumentException('Выберите воронку сделки.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_SELECT_PIPELINE'));
             }
             $catalogService = new CrmCatalog(new CrmClient($webhook));
             $catalog = $catalogService->get();
@@ -140,13 +143,13 @@ class CrmSettings
     private static function normalizeFieldMap($values): array
     {
         if (!is_array($values)) {
-            throw new \InvalidArgumentException('Некорректное сопоставление полей CRM.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_INVALID_FIELD_MAP'));
         }
         $mapping = [];
         foreach (self::FIELD_TYPES as $property => $types) {
             $code = $values[$property] ?? '';
             if (!is_string($code) || ($code !== '' && !preg_match('/^[A-Z][A-Z0-9_]{0,99}$/', $code))) {
-                throw new \InvalidArgumentException('Некорректный код поля CRM.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SETTINGS_INVALID_FIELD_CODE'));
             }
             $mapping[$property] = $code;
         }

@@ -964,7 +964,7 @@
             "y": 150,
             "draggable": true,
             "uuid": "starter-label-10",
-            "text": "ОСНОВНОЙ ЗАЛ",
+            "text": "@MAIN_HALL_LABEL@",
             "objectType": "label"
           },
           "children": [
@@ -974,7 +974,7 @@
                 "x": -100,
                 "y": -12,
                 "width": 200,
-                "text": "ОСНОВНОЙ ЗАЛ",
+                "text": "@MAIN_HALL_LABEL@",
                 "fontSize": 22,
                 "fontFamily": "Arial",
                 "align": "center",
@@ -1449,7 +1449,7 @@
             "y": 700,
             "draggable": true,
             "uuid": "starter-label-16",
-            "text": "ЛАУНЖ",
+            "text": "@LOUNGE_LABEL@",
             "objectType": "label"
           },
           "children": [
@@ -1459,7 +1459,7 @@
                 "x": -100,
                 "y": -12,
                 "width": 200,
-                "text": "ЛАУНЖ",
+                "text": "@LOUNGE_LABEL@",
                 "fontSize": 22,
                 "fontFamily": "Arial",
                 "align": "center",
@@ -2383,7 +2383,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 1",
+            "name": "@TABLE_1@",
             "objectType": "table"
           },
           "children": [
@@ -2560,7 +2560,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 2",
+            "name": "@TABLE_2@",
             "objectType": "table"
           },
           "children": [
@@ -2737,7 +2737,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 3",
+            "name": "@TABLE_3@",
             "objectType": "table"
           },
           "children": [
@@ -2992,7 +2992,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 4",
+            "name": "@TABLE_4@",
             "objectType": "table"
           },
           "children": [
@@ -3169,7 +3169,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 5",
+            "name": "@TABLE_5@",
             "objectType": "table"
           },
           "children": [
@@ -3416,7 +3416,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 6",
+            "name": "@TABLE_6@",
             "objectType": "table"
           },
           "children": [
@@ -3601,7 +3601,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 7",
+            "name": "@TABLE_7@",
             "objectType": "table"
           },
           "children": [
@@ -3850,7 +3850,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 8",
+            "name": "@TABLE_8@",
             "objectType": "table"
           },
           "children": [
@@ -4105,7 +4105,7 @@
             "capacity": 8,
             "tableId": 0,
             "active": true,
-            "name": "Стол 9",
+            "name": "@TABLE_9@",
             "objectType": "table"
           },
           "children": [
@@ -4430,7 +4430,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 10",
+            "name": "@TABLE_10@",
             "objectType": "table"
           },
           "children": [

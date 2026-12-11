@@ -483,7 +483,7 @@ function initializeRestaurantBooking() {
 
                     if (!json || json.className !== 'Stage') {
                         throw new Error(
-                            'Некорректный формат планировки.'
+                            this.t.MAP_ERROR
                         );
                     }
 
@@ -492,6 +492,7 @@ function initializeRestaurantBooking() {
                         json,
                         container
                     );
+                    window.RestaurantBookingLocalizeMap(this.stage, key => this.t[key] || key);
 
                     // Запоминаем исходные размеры.
                     this.mapWidth = this.stage.width();
@@ -504,7 +505,7 @@ function initializeRestaurantBooking() {
                         this.mapHeight <= 0
                     ) {
                         throw new Error(
-                            'Некорректные размеры планировки.'
+                            this.t.MAP_ERROR
                         );
                     }
 

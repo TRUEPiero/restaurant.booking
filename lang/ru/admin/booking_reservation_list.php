@@ -1,0 +1,20 @@
+<?php
+$MESS['RB_ACCESS_DENIED'] = 'Доступ запрещён';
+$MESS['RB_RESERVATIONS'] = 'Бронирования';
+$MESS['RB_NAME'] = 'Имя';
+$MESS['RB_PHONE'] = 'Телефон';
+$MESS['RB_GUESTS'] = 'Гостей';
+$MESS['RB_START'] = 'Начало';
+$MESS['RB_END'] = 'Окончание';
+$MESS['RB_HALL'] = 'Зал';
+$MESS['RB_TABLES'] = 'Столы';
+$MESS['RB_USER'] = 'Пользователь';
+$MESS['RB_STATUS'] = 'Статус';
+$MESS['RB_NOT_SPECIFIED'] = 'Не указано';
+$MESS['RB_UNKNOWN'] = 'Неизвестный';
+$MESS['RB_NOT_SELECTED'] = 'Не выбран';
+$MESS['RB_GUEST'] = 'Гость';
+$MESS['RB_NO_PLACE'] = 'Без назначенного места';
+$MESS['RB_OPEN'] = 'Открыть';
+$MESS['RB_DELETE'] = 'Удалить';
+$MESS['RB_DELETE_CONFIRM'] = 'Удалить бронь?';

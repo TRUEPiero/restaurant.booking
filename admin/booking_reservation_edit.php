@@ -15,7 +15,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 IncludeModuleLangFile(__FILE__);
 
 if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
-    $APPLICATION->AuthForm('Доступ запрещён');
+    $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
 }
 
 $ID = (int)($_REQUEST['ID'] ?? 0);
@@ -25,9 +25,9 @@ $message = null;
 $aTabs = [
     [
         'DIV' => 'edit1',
-        'TAB' => 'Основное',
+        'TAB' => GetMessage('RB_MAIN'),
         'ICON' => 'main_user_edit',
-        'TITLE' => 'Параметры бронирования',
+        'TITLE' => GetMessage('RB_RESERVATION_DETAILS'),
     ],
 ];
 
@@ -67,7 +67,7 @@ if (
 ) {
     try {
         if (!check_bitrix_sessid()) {
-            throw new \RuntimeException('Сессия истекла');
+            throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
 
         if (isset($_POST['crm_retry'])) {
@@ -81,7 +81,7 @@ if (
         } else {
             $status = (int)($_POST['STATUS'] ?? $currentStatus);
             if (!array_key_exists($status, $statuses)) {
-                throw new \RuntimeException('Неизвестный статус');
+                throw new \RuntimeException(GetMessage('RB_UNKNOWN_STATUS'));
             }
             if ($status !== $currentStatus) {
                 ReservationService::changeStatus($ID, $status);
@@ -102,7 +102,7 @@ if (
 
     } catch (\Throwable $e) {
         $message = new CAdminMessage([
-            'MESSAGE' => 'Ошибка сохранения',
+            'MESSAGE' => GetMessage('RB_SAVE_ERROR'),
             'DETAILS' => $e->getMessage(),
             'TYPE' => 'ERROR',
         ]);
@@ -156,7 +156,7 @@ $userName = $userRow
     ? $userRow['LOGIN'] . ' ('
         . trim($userRow['NAME'] . ' ' . $userRow['LAST_NAME'])
         . ')'
-    : 'Гость';
+    : GetMessage('RB_GUEST');
 $contactName = $data['CONTACT_NAME']
     ?: ($userRow ? trim($userRow['NAME'] . ' ' . $userRow['LAST_NAME']) ?: $userRow['LOGIN'] : '');
 $contactPhone = $data['CONTACT_PHONE'] ?: ($userRow['PERSONAL_PHONE'] ?? '');
@@ -189,8 +189,9 @@ $canAssign = !$tableIds && in_array($currentStatus, [
 ], true);
 $crm = CrmSyncService::summaries([$ID])[$ID] ?? ['status' => 'not_required', 'error' => '', 'links' => []];
 $crmLabels = [
-    'not_required' => 'Не требуется', 'pending' => 'Ожидает отправки',
-    'sending' => 'Отправляется', 'sent' => 'Передана', 'error' => 'Ошибка передачи',
+    'not_required' => GetMessage('RB_CRM_NOT_REQUIRED'), 'pending' => GetMessage('RB_CRM_PENDING'),
+    'sending' => GetMessage('RB_CRM_SENDING'), 'sent' => GetMessage('RB_CRM_SENT'),
+    'error' => GetMessage('RB_CRM_ERROR'),
 ];
 
 
@@ -205,7 +206,7 @@ $availableStatuses = array_unique(
 foreach ($availableStatuses as $status) {
     $filter_status_ids[] = $status;
     $filter_status_names[] = $statuses[$status]
-        ?? 'Неизвестный статус';
+        ?? GetMessage('RB_UNKNOWN_STATUS');
 }
 
 
@@ -213,7 +214,7 @@ foreach ($availableStatuses as $status) {
 //                           ЗАГОЛОВОК                                  //
 // ******************************************************************** //
 
-$APPLICATION->SetTitle('Редактирование брони #' . $ID);
+$APPLICATION->SetTitle(GetMessage('RB_EDIT_RESERVATION') . ' #' . $ID);
 
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/workspace.css');
 require $_SERVER['DOCUMENT_ROOT']
@@ -226,8 +227,8 @@ require $_SERVER['DOCUMENT_ROOT']
 
 $aMenu = [
     [
-        'TEXT' => 'Список броней',
-        'TITLE' => 'Список броней',
+        'TEXT' => GetMessage('RB_RESERVATIONS'),
+        'TITLE' => GetMessage('RB_RESERVATIONS'),
         'LINK' => 'booking_reservation_list.php?lang=' . LANGUAGE_ID,
         'ICON' => 'btn_list',
     ],
@@ -243,7 +244,7 @@ $context->Show();
 
 if (($_REQUEST['mess'] ?? '') === 'ok') {
     CAdminMessage::ShowMessage([
-        'MESSAGE' => 'Бронь успешно сохранена',
+        'MESSAGE' => GetMessage('RB_SAVED'),
         'TYPE' => 'OK',
     ]);
 }
@@ -281,41 +282,41 @@ if ($message) {
     </tr>
 
     <tr>
-        <td>Пользователь:</td>
+        <td><?= GetMessage('RB_USER') ?>:</td>
         <td>
             <?php if ($userRow): ?>
             <a href="/bitrix/admin/user_edit.php?lang=<?= LANGUAGE_ID ?>&ID=<?= (int)$data['USER_ID'] ?>">
                 <?= htmlspecialcharsbx($userName) ?>
             </a>
             <?php else: ?>
-                Гость
+                <?= GetMessage('RB_GUEST') ?>
             <?php endif; ?>
         </td>
     </tr>
 
-    <tr><td>Имя гостя:</td><td><?= htmlspecialcharsbx($contactName ?: 'Не указано') ?></td></tr>
-    <tr><td>Телефон:</td><td><?= htmlspecialcharsbx($contactPhone ?: 'Не указано') ?></td></tr>
-    <tr><td>Количество гостей:</td><td><?= htmlspecialcharsbx($data['GUEST_COUNT'] ?: 'Не указано') ?></td></tr>
+    <tr><td><?= GetMessage('RB_GUEST_NAME') ?>:</td><td><?= htmlspecialcharsbx($contactName ?: GetMessage('RB_NOT_SPECIFIED')) ?></td></tr>
+    <tr><td><?= GetMessage('RB_PHONE') ?>:</td><td><?= htmlspecialcharsbx($contactPhone ?: GetMessage('RB_NOT_SPECIFIED')) ?></td></tr>
+    <tr><td><?= GetMessage('RB_GUEST_COUNT') ?>:</td><td><?= htmlspecialcharsbx($data['GUEST_COUNT'] ?: GetMessage('RB_NOT_SPECIFIED')) ?></td></tr>
 
     <tr>
-        <td>Зал:</td>
+        <td><?= GetMessage('RB_HALL') ?>:</td>
         <td>
             <?php if ($hall): ?>
             <a href="booking_hall_edit.php?lang=<?= LANGUAGE_ID ?>&ID=<?= (int)$data['HALL_ID'] ?>">
                 <?= htmlspecialcharsbx($hall['NAME']) ?>
             </a>
             <?php else: ?>
-                Не выбран
+                <?= GetMessage('RB_NOT_SELECTED') ?>
             <?php endif; ?>
         </td>
     </tr>
 
     <tr>
-        <td>Столики:</td>
+        <td><?= GetMessage('RB_TABLES') ?>:</td>
         <td>
             <?php if (empty($tableIds)): ?>
 
-                Не указаны
+                <?= GetMessage('RB_NOT_SPECIFIED_PLURAL') ?>
 
             <?php else: ?>
 
@@ -337,10 +338,10 @@ if ($message) {
 
     <?php if ($canAssign && $activeHalls): ?>
     <tr>
-        <td>Назначить место (необязательно):</td>
+        <td><?= GetMessage('RB_ASSIGN_PLACE') ?>:</td>
         <td>
             <select name="ASSIGN_HALL_ID" id="assignment-hall">
-                <option value="0">Выберите зал</option>
+                <option value="0"><?= GetMessage('RB_SELECT_HALL') ?></option>
                 <?php foreach ($activeHalls as $hallId => $activeHall): ?>
                     <option value="<?= $hallId ?>" <?= $assignmentHallId === $hallId ? 'selected' : '' ?>>
                         <?= htmlspecialcharsbx($activeHall['NAME']) ?>
@@ -353,39 +354,39 @@ if ($message) {
                         <label>
                             <input type="checkbox" name="ASSIGN_TABLE_IDS[]" value="<?= (int)$table['ID'] ?>"
                                 <?= in_array((int)$table['ID'], $assignmentTableIds, true) ? 'checked' : '' ?>>
-                            <?= htmlspecialcharsbx($table['NAME']) ?> · <?= (int)$table['CAPACITY'] ?> мест
+                            <?= htmlspecialcharsbx($table['NAME']) ?> · <?= (int)$table['CAPACITY'] ?> <?= GetMessage('RB_SEATS') ?>
                         </label><br>
                     <?php endforeach; ?>
                 </div>
             <?php endforeach; ?>
-            <button type="submit" name="assign" value="Y">Назначить выбранные столы</button>
+            <button type="submit" name="assign" value="Y"><?= GetMessage('RB_ASSIGN_TABLES') ?></button>
         </td>
     </tr>
     <?php endif; ?>
 
     <tr>
-        <td>Начало бронирования:</td>
+        <td><?= GetMessage('RB_START_AT') ?>:</td>
         <td>
             <?= htmlspecialcharsbx((string)$data['START_AT']) ?>
         </td>
     </tr>
 
     <tr>
-        <td>Окончание бронирования:</td>
+        <td><?= GetMessage('RB_END_AT') ?>:</td>
         <td>
             <?= htmlspecialcharsbx((string)$data['END_AT']) ?>
         </td>
     </tr>
 
     <tr>
-        <td>Дата создания:</td>
+        <td><?= GetMessage('RB_CREATED_AT') ?>:</td>
         <td>
             <?= htmlspecialcharsbx((string)$data['CREATED_AT']) ?>
         </td>
     </tr>
 
     <tr>
-        <td>Комментарий:</td>
+        <td><?= GetMessage('RB_COMMENT') ?>:</td>
         <td>
             <?= nl2br(
                 htmlspecialcharsbx($data['COMMENT_TEXT'] ?? '')
@@ -393,17 +394,17 @@ if ($message) {
         </td>
     </tr>
 
-    <tr><td>Битрикс24:</td><td>
+    <tr><td><?= GetMessage('RB_BITRIX24') ?>:</td><td>
         <?= htmlspecialcharsbx($crmLabels[$crm['status']] ?? $crm['status']) ?>
         <?php if ($crm['error'] !== ''): ?> · <?= htmlspecialcharsbx($crm['error']) ?><?php endif; ?>
         <?php foreach ($crm['links'] as $type => $url): ?>
             <div><a href="<?= htmlspecialcharsbx($url) ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialcharsbx(ucfirst($type)) ?> <span class="rb-direction rb-direction-diagonal" aria-hidden="true"></span></a></div>
         <?php endforeach; ?>
-        <?php if ($crm['status'] === 'error'): ?><button type="submit" name="crm_retry" value="Y">Повторить отправку</button><?php endif; ?>
+        <?php if ($crm['status'] === 'error'): ?><button type="submit" name="crm_retry" value="Y"><?= GetMessage('RB_CRM_RETRY') ?></button><?php endif; ?>
     </td></tr>
 
     <tr>
-        <td>Статус:</td>
+        <td><?= GetMessage('RB_STATUS') ?>:</td>
         <td>
 
             <?php if (!empty($allowed)): ?>
@@ -426,7 +427,7 @@ if ($message) {
             <?php else: ?>
 
                 <?= htmlspecialcharsbx(
-                    $statuses[$currentStatus] ?? 'Неизвестный статус'
+                    $statuses[$currentStatus] ?? GetMessage('RB_UNKNOWN_STATUS')
                 ) ?>
 
             <?php endif; ?>

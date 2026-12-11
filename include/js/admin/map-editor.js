@@ -5,6 +5,9 @@ BX.ready(function () {
     if (!root || !window.Vue || !window.Konva) {
         return;
     }
+    const messages = JSON.parse(root.dataset.messages || '{}');
+    const t = key => messages[key] || key;
+    window.RestaurantBookingEditorMessages = messages;
 
     let linked = BX('linked_state');
     let linkedState = BX('linked_state');
@@ -45,23 +48,23 @@ BX.ready(function () {
                 error: '',
                 notice: '',
                 tableVariants: [
-                    {value: 'circle', label: 'Круг'},
-                    {value: 'square', label: 'Квадрат'},
-                    {value: 'rectangle', label: 'Прямоугольник'},
-                    {value: 'oval', label: 'Овал'},
-                    {value: 'round-4', label: 'Круглый, 4 места'},
-                    {value: 'round-6', label: 'Круглый, 6 мест'},
-                    {value: 'square-dressed', label: 'Квадратный с креслами'},
-                    {value: 'rectangle-dressed', label: 'Прямоугольный с креслами'},
-                    {value: 'oval-dressed', label: 'Овальный с креслами'},
-                    {value: 'banquet', label: 'Банкетный'}
+                    {value: 'circle', label: t('TABLE_VARIANT_CIRCLE')},
+                    {value: 'square', label: t('TABLE_VARIANT_SQUARE')},
+                    {value: 'rectangle', label: t('TABLE_VARIANT_RECTANGLE')},
+                    {value: 'oval', label: t('TABLE_VARIANT_OVAL')},
+                    {value: 'round-4', label: t('TABLE_VARIANT_ROUND_4')},
+                    {value: 'round-6', label: t('TABLE_VARIANT_ROUND_6')},
+                    {value: 'square-dressed', label: t('TABLE_VARIANT_SQUARE_DRESSED')},
+                    {value: 'rectangle-dressed', label: t('TABLE_VARIANT_RECTANGLE_DRESSED')},
+                    {value: 'oval-dressed', label: t('TABLE_VARIANT_OVAL_DRESSED')},
+                    {value: 'banquet', label: t('TABLE_VARIANT_BANQUET')}
                 ],
                 seatVariants: [
-                    {value: 'chair', label: 'Стул'},
-                    {value: 'armchair', label: 'Кресло'},
-                    {value: 'sofa', label: 'Диван'},
-                    {value: 'corner-sofa', label: 'Угловой диван'},
-                    {value: 'bar-stool', label: 'Барный стул'}
+                    {value: 'chair', label: t('SEAT_CHAIR')},
+                    {value: 'armchair', label: t('SEAT_ARMCHAIR')},
+                    {value: 'sofa', label: t('SEAT_SOFA')},
+                    {value: 'corner-sofa', label: t('SEAT_CORNER_SOFA')},
+                    {value: 'bar-stool', label: t('SEAT_BAR_STOOL')}
                 ]
             };
         },
@@ -131,6 +134,7 @@ BX.ready(function () {
         },
 
         methods: {
+            t,
             hasReciprocalTransition(targetHallId) {
                 const hall = this.halls.find(item => item.id === Number(targetHallId));
                 if (!hall || !hall.map) {
@@ -226,14 +230,15 @@ BX.ready(function () {
                 try {
                     const map = JSON.parse(source);
                     if (map.className !== 'Stage') {
-                        throw new Error('Некорректный формат карты.');
+                        throw new Error(this.t('MAP_INVALID'));
                     }
                     this.stage.destroy();
                     this.stage = Konva.Node.create(map, document.getElementById('canvas'));
+                    window.RestaurantBookingLocalizeMap(this.stage, this.t);
                     const layers = this.stage.find('Layer');
                     this.layer = layers[layers.length - 1];
                     if (!this.layer) {
-                        throw new Error('Слой карты отсутствует.');
+                        throw new Error(this.t('MAP_LAYER_MISSING'));
                     }
                     this.background = {...this.background, ...(map.attrs.background || {})};
                     this.themeId = map.attrs.themeId || BookingMapThemes.defaultThemeId;
@@ -254,7 +259,7 @@ BX.ready(function () {
                         }
                     });
                 } catch (error) {
-                    this.error = 'Не удалось открыть карту зала: ' + error.message;
+                    this.error = this.t('MAP_OPEN_ERROR').replace('%s', error.message);
                     if (this.stage) {
                         this.stage.destroy();
                     }
@@ -531,7 +536,7 @@ BX.ready(function () {
                 const existing = this.layer.getChildren().find(node => node.getAttr('objectType') === 'room');
                 if (existing) {
                     this.select(existing);
-                    this.error = 'Зал уже нарисован. Измените его контур или удалите перед созданием нового.';
+                    this.error = this.t('ROOM_EXISTS');
                     return;
                 }
                 this.select(null);
@@ -576,7 +581,7 @@ BX.ready(function () {
                     return;
                 }
                 if (count >= 100) {
-                    this.error = 'Контур зала может содержать не более 50 углов.';
+                    this.error = this.t('ROOM_TOO_MANY_CORNERS');
                     return;
                 }
                 this.roomPoints.push(point.x, point.y);
@@ -586,7 +591,7 @@ BX.ready(function () {
 
             finishRoom() {
                 if (this.roomPoints.length < 6) {
-                    this.error = 'Укажите хотя бы три угла зала.';
+                    this.error = this.t('ROOM_TOO_FEW_CORNERS');
                     return;
                 }
                 const room = new Konva.Line({
@@ -689,7 +694,7 @@ BX.ready(function () {
 
                 const vertices = room.getAttr('roomVertices').slice();
                 if (vertices.length <= 6) {
-                    this.error = 'Контур зала должен содержать не менее трёх углов.';
+                    this.error = this.t('ROOM_TOO_FEW_CORNERS');
                     return;
                 }
 
@@ -709,7 +714,7 @@ BX.ready(function () {
                 const vertices = room.getAttr('roomVertices');
                 const count = vertices.length / 2;
                 if (count >= 50) {
-                    this.error = 'Контур зала может содержать не более 50 углов.';
+                    this.error = this.t('ROOM_TOO_MANY_CORNERS');
                     return;
                 }
 
@@ -813,14 +818,14 @@ BX.ready(function () {
                         options.tableId = 0;
                         options.capacity = Table.capacities[variant] || 1;
                         options.active = true;
-                        options.name = 'Новый стол';
+                        options.name = this.t('NEW_TABLE');
                     } else if (this.seatVariants.some(item => item.value === type)) {
                         options.variant = type;
                     } else if (type === 'label') {
-                        options.text = 'Надпись';
+                        options.text = this.t('NEW_LABEL');
                     } else if (type === 'transition') {
                         options.targetHallId = 0;
-                        options.name = 'Переход';
+                        options.name = this.t('NEW_TRANSITION');
                     }
                     const node = ElementFactory.create(type, options);
                     this.layer.add(node);
@@ -885,19 +890,19 @@ BX.ready(function () {
                     this.clipboard = [];
                     this.pasteCount = 0;
                     this.notice = '';
-                    this.error = 'Выберите стол или другой элемент. Контур зала копировать нельзя.';
+                    this.error = this.t('COPY_SELECTION_ERROR');
                     return;
                 }
                 this.clipboard = nodes.map(node => node.toObject());
                 this.pasteCount = 0;
                 this.error = '';
-                this.notice = `Скопировано элементов: ${nodes.length}. Нажмите Ctrl+V для вставки.`;
+                this.notice = this.t('COPIED_ELEMENTS').replace('%s', nodes.length);
             },
 
             pasteSelection() {
                 if (!this.clipboard.length) {
                     this.notice = '';
-                    this.error = 'Сначала выделите элементы и нажмите Ctrl+C.';
+                    this.error = this.t('PASTE_EMPTY');
                     return;
                 }
                 this.pasteCount++;
@@ -917,7 +922,7 @@ BX.ready(function () {
                 });
                 this.selectNodes(copies);
                 this.error = '';
-                this.notice = `Вставлено элементов: ${copies.length}.`;
+                this.notice = this.t('PASTED_ELEMENTS').replace('%s', copies.length);
             },
 
             handleKeyDown(event) {
@@ -964,7 +969,7 @@ BX.ready(function () {
                     return;
                 }
                 if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5242880) {
-                    this.error = 'Выберите PNG, JPEG или WebP до 5 МБ.';
+                    this.error = this.t('IMAGE_INVALID');
                     event.target.value = '';
                     return;
                 }
@@ -989,7 +994,7 @@ BX.ready(function () {
 
             saveProjectToForm() {
                 if (this.drawingRoom) {
-                    this.error = 'Завершите контур зала перед сохранением.';
+                    this.error = this.t('ROOM_INCOMPLETE');
                     return false;
                 }
                 const map = JSON.parse(this.stage.toJSON());

@@ -888,7 +888,7 @@
             "y": 160,
             "draggable": true,
             "uuid": "starter-label-9",
-            "text": "ЗИМНИЙ САД",
+            "text": "@GARDEN_HALL_LABEL@",
             "objectType": "label"
           },
           "children": [
@@ -898,7 +898,7 @@
                 "x": -100,
                 "y": -12,
                 "width": 200,
-                "text": "ЗИМНИЙ САД",
+                "text": "@GARDEN_HALL_LABEL@",
                 "fontSize": 22,
                 "fontFamily": "Arial",
                 "align": "center",
@@ -1415,7 +1415,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 1",
+            "name": "@TABLE_1@",
             "objectType": "table"
           },
           "children": [
@@ -1592,7 +1592,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 2",
+            "name": "@TABLE_2@",
             "objectType": "table"
           },
           "children": [
@@ -1839,7 +1839,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 3",
+            "name": "@TABLE_3@",
             "objectType": "table"
           },
           "children": [
@@ -2088,7 +2088,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 4",
+            "name": "@TABLE_4@",
             "objectType": "table"
           },
           "children": [
@@ -2265,7 +2265,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 5",
+            "name": "@TABLE_5@",
             "objectType": "table"
           },
           "children": [
@@ -2450,7 +2450,7 @@
             "capacity": 4,
             "tableId": 0,
             "active": true,
-            "name": "Стол 6",
+            "name": "@TABLE_6@",
             "objectType": "table"
           },
           "children": [
@@ -2627,7 +2627,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 7",
+            "name": "@TABLE_7@",
             "objectType": "table"
           },
           "children": [
@@ -2874,7 +2874,7 @@
             "capacity": 6,
             "tableId": 0,
             "active": true,
-            "name": "Стол 8",
+            "name": "@TABLE_8@",
             "objectType": "table"
           },
           "children": [

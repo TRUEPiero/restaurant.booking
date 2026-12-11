@@ -3,7 +3,10 @@
 namespace Restaurant\Booking;
 
 use Bitrix\Main\Config\Option;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
+
+Loc::loadMessages(__FILE__);
 
 class BookingSettings
 {
@@ -21,7 +24,7 @@ class BookingSettings
         try {
             return self::validate(Json::decode($stored));
         } catch (\Throwable $error) {
-            throw new \RuntimeException('Некорректные настройки бронирования.', 0, $error);
+            throw new \RuntimeException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_SETTINGS'), 0, $error);
         }
     }
 
@@ -38,7 +41,7 @@ class BookingSettings
     public static function validate($values): array
     {
         if (!is_array($values)) {
-            throw new \InvalidArgumentException('Некорректные настройки бронирования.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_SETTINGS'));
         }
 
         $allDay = $values['ALL_DAY'] ?? null;
@@ -50,12 +53,12 @@ class BookingSettings
         $weekdays = $values['CLOSED_WEEKDAYS'] ?? [];
         $exceptions = $values['DATE_EXCEPTIONS'] ?? [];
         if (!is_array($weekdays) || !is_array($exceptions)) {
-            throw new \InvalidArgumentException('Некорректный календарь доступности.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_CALENDAR'));
         }
         $closedWeekdays = [];
         foreach ($weekdays as $weekday) {
             if (!is_scalar($weekday) || !ctype_digit((string)$weekday) || (int)$weekday < 1 || (int)$weekday > 7) {
-                throw new \InvalidArgumentException('Некорректный день недели.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_WEEKDAY'));
             }
             $closedWeekdays[(int)$weekday] = (int)$weekday;
         }
@@ -63,20 +66,20 @@ class BookingSettings
         $dateExceptions = [];
         foreach ($exceptions as $exception) {
             if (!is_array($exception)) {
-                throw new \InvalidArgumentException('Некорректное исключение из графика.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_EXCEPTION'));
             }
             $date = (string)($exception['DATE'] ?? '');
             $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
             $mode = (string)($exception['MODE'] ?? '');
             if (!$parsed || $parsed->format('Y-m-d') !== $date || isset($dateExceptions[$date])
                 || !in_array($mode, ['closed', 'regular', 'all_day', 'hours'], true)) {
-                throw new \InvalidArgumentException('Проверьте даты и режимы исключений из графика.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_CHECK_EXCEPTIONS'));
             }
             $exceptionOpen = (string)($exception['OPEN_TIME'] ?? '');
             $exceptionClose = (string)($exception['CLOSE_TIME'] ?? '');
             if ($mode === 'hours' && (!self::isTime($exceptionOpen) || !self::isTime($exceptionClose)
                 || $exceptionOpen === $exceptionClose)) {
-                throw new \InvalidArgumentException('Укажите разные часы для исключения из графика.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_DIFFERENT_EXCEPTION_HOURS'));
             }
             $dateExceptions[$date] = ['DATE' => $date, 'MODE' => $mode,
                 'OPEN_TIME' => $mode === 'hours' ? $exceptionOpen : '',
@@ -85,38 +88,38 @@ class BookingSettings
         ksort($dateExceptions);
 
         if ($allDay !== 'Y' && $allDay !== 'N') {
-            throw new \InvalidArgumentException('Выберите режим работы.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_SELECT_WORK_MODE'));
         }
         if ($allDay === 'N' && (!self::isTime($open) || !self::isTime($close) || $open === $close)) {
-            throw new \InvalidArgumentException('Укажите разные часы открытия и закрытия в формате ЧЧ:ММ.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_DIFFERENT_HOURS'));
         }
         if ($notifyManager !== 'Y' && $notifyManager !== 'N') {
-            throw new \InvalidArgumentException('Выберите режим уведомлений менеджера.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_SELECT_NOTIFICATION_MODE'));
         }
         if ($combineHalls !== 'Y' && $combineHalls !== 'N') {
-            throw new \InvalidArgumentException('Некорректная настройка объединения залов.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_COMBINE_HALLS'));
         }
         if (!is_string($emailValue) && !is_array($emailValue)) {
-            throw new \InvalidArgumentException('Укажите корректные адреса менеджеров.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_EMAILS'));
         }
 
         $emails = [];
         $emailRows = is_array($emailValue) ? $emailValue : preg_split('/[,;\r\n]+/', $emailValue);
         foreach ($emailRows as $email) {
             if (!is_string($email)) {
-                throw new \InvalidArgumentException('Укажите корректные адреса менеджеров.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_EMAILS'));
             }
             $email = trim($email);
             if ($email === '') {
                 continue;
             }
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                throw new \InvalidArgumentException('Укажите корректные адреса менеджеров.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_INVALID_EMAILS'));
             }
             $emails[strtolower($email)] = $email;
         }
         if ($notifyManager === 'Y' && !$emails) {
-            throw new \InvalidArgumentException('Укажите хотя бы один адрес менеджера.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_EMAIL_REQUIRED'));
         }
 
         return [
@@ -137,14 +140,14 @@ class BookingSettings
         $settings = $settings === null ? self::get() : self::validate($settings);
         if ((int)$start->format('s') !== 0
             || (int)$start->format('i') % self::TIME_STEP_MINUTES !== 0) {
-            throw new \InvalidArgumentException('Время начала должно соответствовать шагу ' . self::TIME_STEP_MINUTES . ' мин.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_TIME_STEP', ['#MINUTES#' => self::TIME_STEP_MINUTES]));
         }
 
         if (self::isOpenInterval($start, $end, $settings)) {
             return;
         }
 
-        throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+        throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_WORKING_HOURS'));
     }
 
     public static function isOpenInterval(\DateTimeImmutable $start, \DateTimeImmutable $end, array $settings): bool

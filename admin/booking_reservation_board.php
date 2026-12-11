@@ -42,6 +42,7 @@ $config = [
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/workspace.css');
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime(__DIR__ . '/../include/css/date-time-picker.css'));
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/vue.min.js');
+$APPLICATION->AddHeadScript('/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js');
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime(__DIR__ . '/../include/js/date-time-picker.js'));
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/reservation-board.js?v=' . filemtime(__DIR__ . '/../include/js/admin/reservation-board.js'));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';

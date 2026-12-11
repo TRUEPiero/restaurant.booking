@@ -3,12 +3,15 @@
 namespace Restaurant\Booking;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
 use Restaurant\Booking\Repo\WaitlistRepositoryTable;
+
+Loc::loadMessages(__FILE__);
 
 class ReservationService
 {
@@ -26,7 +29,7 @@ class ReservationService
             || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $value)
         ) {
             throw new \InvalidArgumentException(
-                'Укажите дату и время брони.'
+                Loc::getMessage('RB_RESERVATION_ERROR_START_REQUIRED')
             );
         }
 
@@ -41,7 +44,7 @@ class ReservationService
             || $time->getTimestamp() <= time()
         ) {
             throw new \InvalidArgumentException(
-                'Время брони должно быть в будущем.'
+                Loc::getMessage('RB_RESERVATION_ERROR_START_FUTURE')
             );
         }
 
@@ -68,13 +71,13 @@ class ReservationService
     private static function validateDuration($durationMinutes): int
     {
         if (!is_scalar($durationMinutes) || !ctype_digit((string)$durationMinutes)) {
-            throw new \InvalidArgumentException('Выберите длительность брони.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_DURATION_REQUIRED'));
         }
         $duration = (int)$durationMinutes;
         if ($duration < self::MIN_DURATION_MINUTES
             || $duration > self::MAX_DURATION_MINUTES
             || $duration % self::MIN_DURATION_MINUTES !== 0) {
-            throw new \InvalidArgumentException('Недопустимая длительность брони.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_DURATION_INVALID'));
         }
         return $duration;
     }
@@ -82,21 +85,21 @@ class ReservationService
     private static function validateContact($name, $phone, $guestCount): array
     {
         if (!is_string($name) || !is_string($phone)) {
-            throw new \InvalidArgumentException('Укажите имя и телефон.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_CONTACT_REQUIRED'));
         }
         $name = trim((string)$name);
         $phone = trim((string)$phone);
         $digits = preg_replace('/\D+/', '', $phone);
         if ($name === '' || strlen($name) > 255) {
-            throw new \InvalidArgumentException('Укажите имя до 255 символов.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_NAME_INVALID'));
         }
         if (strlen($phone) > 50 || !preg_match('/^\+?[0-9()\s-]+$/', $phone)
             || strlen($digits) < 10 || strlen($digits) > 15) {
-            throw new \InvalidArgumentException('Укажите корректный номер телефона.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_PHONE_INVALID'));
         }
         if (!is_scalar($guestCount) || !ctype_digit((string)$guestCount)
             || (int)$guestCount < 1 || (int)$guestCount > 1000) {
-            throw new \InvalidArgumentException('Укажите количество гостей.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_GUESTS_REQUIRED'));
         }
         return [$name, $phone, (int)$guestCount];
     }
@@ -205,7 +208,7 @@ class ReservationService
             || count($tableIds) > self::MAX_TABLES
         ) {
             throw new \InvalidArgumentException(
-                'Некорректный список столиков.'
+                Loc::getMessage('RB_RESERVATION_ERROR_TABLES_INVALID')
             );
         }
 
@@ -216,7 +219,7 @@ class ReservationService
                 || (int)$tableId <= 0
             ) {
                 throw new \InvalidArgumentException(
-                    'Некорректный список столиков.'
+                    Loc::getMessage('RB_RESERVATION_ERROR_TABLES_INVALID')
                 );
             }
         }
@@ -229,7 +232,7 @@ class ReservationService
 
         if (count($ids) !== count($tableIds)) {
             throw new \InvalidArgumentException(
-                'Список столиков содержит дубликаты.'
+                Loc::getMessage('RB_RESERVATION_ERROR_TABLES_DUPLICATE')
             );
         }
 
@@ -254,7 +257,7 @@ class ReservationService
 
         if (!$hall) {
             throw new \InvalidArgumentException(
-                'Зал недоступен.'
+                Loc::getMessage('RB_RESERVATION_ERROR_HALL_UNAVAILABLE')
             );
         }
     }
@@ -283,7 +286,7 @@ class ReservationService
 
         if (array_diff($tableIds, $availableIds)) {
             throw new \InvalidArgumentException(
-                'Один или несколько столиков недоступны.'
+                Loc::getMessage('RB_RESERVATION_ERROR_TABLE_UNAVAILABLE')
             );
         }
     }
@@ -306,7 +309,7 @@ class ReservationService
         $hallId = (int)$hallId;
         $ids = self::normalizeTableIds($tableIds);
         if ($hallId < 0 || ($ids && $hallId === 0)) {
-            throw new \InvalidArgumentException('Выберите зал для выбранных столиков.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_HALL_REQUIRED'));
         }
 
         $start = self::parseStart($startValue);
@@ -331,15 +334,15 @@ class ReservationService
         $comment
     ): int {
         if (!in_array($source, [ReservationRepositoryTable::SOURCE_PHONE, ReservationRepositoryTable::SOURCE_WALK_IN], true)) {
-            throw new \InvalidArgumentException('Выберите тип ручной брони.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_MANUAL_TYPE_REQUIRED'));
         }
         $hallId = (int)$hallId;
         $ids = self::normalizeTableIds($tableIds);
         if ($hallId < 0 || ($ids && $hallId === 0)) {
-            throw new \InvalidArgumentException('Выберите зал для выбранных столиков.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_HALL_REQUIRED'));
         }
         if ($source === ReservationRepositoryTable::SOURCE_WALK_IN && !$ids) {
-            throw new \InvalidArgumentException('Для посадки выберите хотя бы один стол.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_SEATING_TABLE_REQUIRED'));
         }
 
         if ($source === ReservationRepositoryTable::SOURCE_WALK_IN) {
@@ -360,11 +363,11 @@ class ReservationService
     public static function createFromWaitlist(int $waitlistId, int $hallId, int $tableId): int
     {
         if ($waitlistId < 1 || $hallId < 1 || $tableId < 1) {
-            throw new \InvalidArgumentException('Выберите заявку и стол.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_SELECTION_REQUIRED'));
         }
         $request = WaitlistRepositoryTable::getById($waitlistId)->fetch();
         if (!$request || $request['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
-            throw new \DomainException('Заявка уже обработана.');
+            throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_PROCESSED'));
         }
         $start = (new \DateTimeImmutable())->setTimestamp($request['REQUESTED_AT']->getTimestamp());
         $end = (new \DateTimeImmutable())->setTimestamp($request['END_AT']->getTimestamp());
@@ -377,23 +380,23 @@ class ReservationService
     private static function validateManualContact($name, $phone, $guestCount): array
     {
         if (!is_string($name) || !is_string($phone)) {
-            throw new \InvalidArgumentException('Проверьте имя и телефон.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_CHECK_CONTACT'));
         }
         $name = trim($name);
         $phone = trim($phone);
         if (strlen($name) > 255) {
-            throw new \InvalidArgumentException('Имя слишком длинное.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_NAME_TOO_LONG'));
         }
         if ($phone !== '') {
             $digits = preg_replace('/\D+/', '', $phone);
             if (strlen($phone) > 50 || !preg_match('/^\+?[0-9()\s-]+$/', $phone)
                 || strlen($digits) < 10 || strlen($digits) > 15) {
-                throw new \InvalidArgumentException('Укажите корректный номер телефона.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_PHONE_INVALID'));
             }
         }
         if (!is_scalar($guestCount) || !ctype_digit((string)$guestCount)
             || (int)$guestCount < 1 || (int)$guestCount > 1000) {
-            throw new \InvalidArgumentException('Укажите количество гостей.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_GUESTS_REQUIRED'));
         }
         return [$name, $phone, (int)$guestCount];
     }
@@ -413,21 +416,21 @@ class ReservationService
         int $waitlistId = 0
     ): int {
         if ($comment !== null && !is_string($comment)) {
-            throw new \InvalidArgumentException('Некорректный комментарий.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_COMMENT_INVALID'));
         }
         $comment = trim((string)$comment);
         if (strlen($comment) > self::MAX_COMMENT_LENGTH) {
-            throw new \InvalidArgumentException('Комментарий слишком длинный.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_COMMENT_TOO_LONG'));
         }
 
         $connection = Application::getConnection();
         $lockName = $ids ? 'restaurant_booking_hall_' . $hallId : null;
         if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
-            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
+            throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY'));
         }
         if ($lockName && !$connection->lock($lockName, self::LOCK_TIMEOUT)) {
             $connection->unlock(AvailabilityService::LOCK_NAME);
-            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
+            throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY'));
         }
 
         try {
@@ -436,22 +439,22 @@ class ReservationService
                 if ($waitlistId > 0) {
                     $request = WaitlistRepositoryTable::getById($waitlistId)->fetch();
                     if (!$request || $request['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
-                        throw new \DomainException('Заявка уже обработана.');
+                        throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_PROCESSED'));
                     }
                     if ($request['REQUESTED_AT']->getTimestamp() !== $start->getTimestamp()
                         || $request['END_AT']->getTimestamp() !== $end->getTimestamp()) {
-                        throw new \DomainException('Данные заявки изменились. Обновите рабочий стол.');
+                        throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_CHANGED'));
                     }
                     if ((int)$request['HALL_ID'] > 0 && (int)$request['HALL_ID'] !== $hallId) {
-                        throw new \DomainException('Выберите стол в зале, указанном в заявке.');
+                        throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_HALL_MISMATCH'));
                     }
                 }
                 if ($source !== ReservationRepositoryTable::SOURCE_WALK_IN && $start->getTimestamp() <= time()) {
-                    throw new \InvalidArgumentException('Время брони должно быть в будущем.');
+                    throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_START_FUTURE'));
                 }
                 if ($source !== ReservationRepositoryTable::SOURCE_PUBLIC) {
                     if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
-                        throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+                        throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_WORKING_HOURS'));
                     }
                 } else {
                     BookingSettings::validateInterval($start, $end);
@@ -464,15 +467,15 @@ class ReservationService
                     if ($waitlistId > 0) {
                         $table = TableRepositoryTable::getById($ids[0])->fetch();
                         if (!$table || (int)$table['CAPACITY'] < $guestCount) {
-                            throw new \DomainException('Стол не подходит по количеству гостей.');
+                            throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_CAPACITY_MISMATCH'));
                         }
                     }
                     $busyIds = self::busyTableIdsForInterval($hallId, $start, $end);
                     if (array_intersect($ids, $busyIds)) {
-                        throw new \DomainException('Выбранный столик уже занят на это время.');
+                        throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_TABLE_OCCUPIED'));
                     }
                     if (AvailabilityService::closures($ids, $start, $end)) {
-                        throw new \DomainException('Выбранный столик временно закрыт на это время.');
+                        throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_TABLE_CLOSED'));
                     }
                 }
 
@@ -542,13 +545,13 @@ class ReservationService
                 ? \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value)
                 : false;
             if (!$date || $date->format('Y-m-d\TH:i') !== $value) {
-                throw new \InvalidArgumentException('Укажите корректные дату и время начала и окончания визита.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_INTERVAL_INVALID'));
             }
             $interval[] = $date;
         }
 
         if ($interval[1] <= $interval[0]) {
-            throw new \InvalidArgumentException('Окончание визита должно быть позже начала.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_END_BEFORE_START'));
         }
 
         return $interval;
@@ -560,17 +563,17 @@ class ReservationService
         $hallId = (int)$hallId;
         $ids = self::normalizeTableIds($tableIds);
         if ($reservationId <= 0 || $hallId < 0 || ($hallId === 0 && $ids) || (!$interval && !$ids)) {
-            throw new \InvalidArgumentException('Выберите зал и столики.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_HALL_AND_TABLES_REQUIRED'));
         }
 
         $connection = Application::getConnection();
         $lockName = 'restaurant_booking_hall_' . $hallId;
         if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
-            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
+            throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY'));
         }
         if ($hallId > 0 && !$connection->lock($lockName, self::LOCK_TIMEOUT)) {
             $connection->unlock(AvailabilityService::LOCK_NAME);
-            throw new \DomainException('В данный момент выполняется бронирование. Попробуйте ещё раз.');
+            throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY'));
         }
 
         try {
@@ -582,18 +585,18 @@ class ReservationService
                     'limit' => 1,
                 ])->fetch();
                 if (!$reservation || !in_array((int)$reservation['STATUS'], ReservationRepositoryTable::OCCUPYING_STATUSES, true)) {
-                    throw new \InvalidArgumentException('Заявка недоступна для назначения столиков.');
+                    throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_ASSIGN_UNAVAILABLE'));
                 }
                 $existing = ReservationTableRepositoryTable::getList([
                     'select' => ['TABLE_ID'],
                     'filter' => ['=RESERVATION_ID' => $reservationId],
                 ])->fetchAll();
                 if ($existing && !$allowMove) {
-                    throw new \InvalidArgumentException('Столики уже назначены этой брони.');
+                    throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_TABLES_ALREADY_ASSIGNED'));
                 }
 
                 if ($existing && !$ids) {
-                    throw new \InvalidArgumentException('Выберите столики для брони.');
+                    throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_TABLES_REQUIRED'));
                 }
                 if ($hallId > 0) {
                     self::validateHall($hallId);
@@ -606,13 +609,13 @@ class ReservationService
                     (new \DateTimeImmutable())->setTimestamp($reservation['END_AT']->getTimestamp()),
                 ];
                 if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
-                    throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+                    throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_WORKING_HOURS'));
                 }
                 if ($ids && array_intersect($ids, self::busyTableIdsForInterval($hallId, $start, $end, $reservationId))) {
-                    throw new \DomainException('Выбранный столик уже занят на это время.');
+                    throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_TABLE_OCCUPIED'));
                 }
                 if ($ids && AvailabilityService::closures($ids, $start, $end)) {
-                    throw new \DomainException('Выбранный столик временно закрыт на это время.');
+                    throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_TABLE_CLOSED'));
                 }
 
                 $fields = ['HALL_ID' => $hallId ?: null];
@@ -654,12 +657,12 @@ class ReservationService
     public static function getStatuses(): array
     {
         return [
-            ReservationRepositoryTable::STATUS_NEW => 'Новая',
-            ReservationRepositoryTable::STATUS_CANCELED => 'Отменена',
-            ReservationRepositoryTable::STATUS_APPROVED => 'Подтверждена',
-            ReservationRepositoryTable::STATUS_SUCCESS => 'Завершена',
-            ReservationRepositoryTable::STATUS_FAILED => 'Не состоялась',
-            ReservationRepositoryTable::STATUS_ARRIVED => 'Гости пришли',
+            ReservationRepositoryTable::STATUS_NEW => Loc::getMessage('RB_RESERVATION_STATUS_NEW'),
+            ReservationRepositoryTable::STATUS_CANCELED => Loc::getMessage('RB_RESERVATION_STATUS_CANCELED'),
+            ReservationRepositoryTable::STATUS_APPROVED => Loc::getMessage('RB_RESERVATION_STATUS_APPROVED'),
+            ReservationRepositoryTable::STATUS_SUCCESS => Loc::getMessage('RB_RESERVATION_STATUS_SUCCESS'),
+            ReservationRepositoryTable::STATUS_FAILED => Loc::getMessage('RB_RESERVATION_STATUS_FAILED'),
+            ReservationRepositoryTable::STATUS_ARRIVED => Loc::getMessage('RB_RESERVATION_STATUS_ARRIVED'),
         ];
     }
 
@@ -691,7 +694,7 @@ class ReservationService
     {
         $connection = Application::getConnection();
         if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
-            throw new \DomainException('Бронь обновляется. Попробуйте ещё раз.');
+            throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_RESERVATION_BUSY'));
         }
         try {
             $reservation = ReservationRepositoryTable::getList([
@@ -700,10 +703,10 @@ class ReservationService
                 'limit' => 1,
             ])->fetch();
             if (!$reservation) {
-                throw new \InvalidArgumentException('Бронь не найдена.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_RESERVATION_ERROR_RESERVATION_NOT_FOUND'));
             }
             if (!in_array($status, self::getAllowedTransitions((int)$reservation['STATUS']), true)) {
-                throw new \DomainException('Недопустимый переход статуса.');
+                throw new \DomainException(Loc::getMessage('RB_RESERVATION_ERROR_STATUS_TRANSITION_INVALID'));
             }
             $result = ReservationRepositoryTable::update($reservationId, ['STATUS' => $status]);
             if (!$result->isSuccess()) {

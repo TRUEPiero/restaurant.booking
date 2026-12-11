@@ -4,11 +4,9 @@
     if (typeof Vue === 'undefined') return;
 
     const locale = document.documentElement.lang === 'en' ? 'en-US' : 'ru-RU';
-    const weekdays = locale === 'en-US' ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
-        : ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
-    const labels = locale === 'en-US'
-        ? {previous: 'Previous month', next: 'Next month', time: 'Choose time'}
-        : {previous: 'Предыдущий месяц', next: 'Следующий месяц', time: 'Выбрать время'};
+    const t = key => (window.RestaurantBookingPickerMessages || {})[key] || key;
+    const weekdays = t('weekdays');
+    const labels = {previous: t('previous'), next: t('next'), time: t('time')};
     const timeOptions = Array.from({length: 144}, (_, index) =>
         String(Math.floor(index / 6)).padStart(2, '0') + ':' + String(index % 6 * 10).padStart(2, '0'));
 

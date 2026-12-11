@@ -60,7 +60,7 @@ function place(type, x, y, details = {}) {
     const options = {x, y, draggable: true, uuid: `starter-${type}-${placements.length + 1}`, ...details};
     if (type === 'table') {
         tableNumber++;
-        Object.assign(options, {tableId: 0, active: true, name: `Стол ${tableNumber}`});
+        Object.assign(options, {tableId: 0, active: true, name: `@TABLE_${tableNumber}@`});
     }
     objects.push(create(type, options).toObject());
     placements.push({type, x, y, variant: options.variant, rotation: options.rotation || 0});
@@ -73,7 +73,7 @@ place('window', 80, 650, {rotation: 90});
 place('window', 1520, 390, {rotation: 90});
 place('exit', 800, 910);
 place('hostess', 1020, 820);
-place('label', 800, 150, {text: 'ОСНОВНОЙ ЗАЛ'});
+place('label', 800, 150, {text: '@MAIN_HALL_LABEL@'});
 
 // Барная зона и мягкая зона ожидания.
 place('bar', 1300, 190);
@@ -81,7 +81,7 @@ place('bar-stool', 1260, 310);
 place('bar-stool', 1360, 310);
 place('partition', 1180, 430);
 place('partition', 840, 705);
-place('label', 420, 700, {text: 'ЛАУНЖ'});
+place('label', 420, 700, {text: '@LOUNGE_LABEL@'});
 place('sofa', 280, 800);
 place('armchair', 470, 810);
 place('sofa', 620, 800);
@@ -154,7 +154,7 @@ place('window', 1450, 370, {rotation: 90});
 place('window', 1450, 620, {rotation: 90});
 place('exit', 500, 930);
 place('hostess', 850, 780);
-place('label', 780, 160, {text: 'ЗИМНИЙ САД'});
+place('label', 780, 160, {text: '@GARDEN_HALL_LABEL@'});
 place('plant', 180, 170);
 place('plant', 1360, 170);
 place('plant', 160, 780);

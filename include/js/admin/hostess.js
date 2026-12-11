@@ -763,6 +763,7 @@
 
                     try {
                         stage = Konva.Node.create(map, this.$refs.map);
+                        window.RestaurantBookingLocalizeMap(stage, this.t);
                         stage.draggable(false);
                         stage.listening(true);
                         stage.getChildren().forEach(layer => layer.listening(false));

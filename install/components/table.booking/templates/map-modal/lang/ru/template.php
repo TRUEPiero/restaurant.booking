@@ -1,5 +1,8 @@
 <?php
 $MESS = [
+    'RB_MAP_LABEL_EXIT' => 'ВЫХОД',
+    'RB_MAP_LABEL_BAR' => 'БАР',
+    'RB_MAP_LABEL_HOST' => 'ХОСТЕС',
     'RB_TITLE' => 'Бронирование столика',
     'RB_INTRO' => 'Расскажите о визите — мы подготовим для вас место.',
     'RB_CONTACTS' => 'Контактные данные',

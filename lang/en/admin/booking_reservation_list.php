@@ -1,0 +1,20 @@
+<?php
+$MESS['RB_ACCESS_DENIED'] = 'Access denied';
+$MESS['RB_RESERVATIONS'] = 'Reservations';
+$MESS['RB_NAME'] = 'Name';
+$MESS['RB_PHONE'] = 'Phone';
+$MESS['RB_GUESTS'] = 'Guests';
+$MESS['RB_START'] = 'Start';
+$MESS['RB_END'] = 'End';
+$MESS['RB_HALL'] = 'Hall';
+$MESS['RB_TABLES'] = 'Tables';
+$MESS['RB_USER'] = 'User';
+$MESS['RB_STATUS'] = 'Status';
+$MESS['RB_NOT_SPECIFIED'] = 'Not specified';
+$MESS['RB_UNKNOWN'] = 'Unknown';
+$MESS['RB_NOT_SELECTED'] = 'Not selected';
+$MESS['RB_GUEST'] = 'Guest';
+$MESS['RB_NO_PLACE'] = 'No table assigned';
+$MESS['RB_OPEN'] = 'Open';
+$MESS['RB_DELETE'] = 'Delete';
+$MESS['RB_DELETE_CONFIRM'] = 'Delete this reservation?';

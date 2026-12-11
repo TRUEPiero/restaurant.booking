@@ -23,7 +23,8 @@ foreach (['TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIG
     'WAITLIST', 'WAITLIST_ADD', 'WAITLIST_EMPTY', 'WAITLIST_CREATED', 'WAITLIST_CLOSED', 'WAITLIST_CLOSE', 'WAITLIST_CLOSE_CONFIRM',
     'WAITLIST_MATCHES', 'WAITLIST_BOOK', 'WAITLIST_DURATION', 'WAITLIST_HISTORY', 'WAITLIST_BOOKED_STATUS', 'WAITLIST_CLOSED_STATUS',
     'WAITLIST_PREFERRED', 'WAITLIST_NO_TABLE', 'WAITLIST_CHOOSE_TABLE', 'WAITLIST_CHANGE_TIME', 'WAITLIST_TIME_SAVED',
-    'CLOSE_TABLE', 'CLOSURE_START', 'CLOSURE_END', 'CLOSURE_REASON', 'CLOSURE_WARNING', 'CLOSURE_CONFIRM', 'CLOSURE_SAVED', 'RELOAD'] as $key) {
+    'CLOSE_TABLE', 'CLOSURE_START', 'CLOSURE_END', 'CLOSURE_REASON', 'CLOSURE_WARNING', 'CLOSURE_CONFIRM', 'CLOSURE_SAVED', 'RELOAD',
+    'MAP_LABEL_EXIT', 'MAP_LABEL_BAR', 'MAP_LABEL_HOST'] as $key) {
     $messages[$key] = GetMessage('RB_HOSTESS_' . $key);
 }
 
@@ -58,11 +59,12 @@ foreach (['workspace', 'hostess'] as $style) {
 }
 $pickerCss = __DIR__ . '/../include/css/date-time-picker.css';
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime($pickerCss));
-foreach (['vue.min.js', 'konva.min.js', 'admin/map-themes.js', 'admin/map-background.js'] as $script) {
+foreach (['vue.min.js', 'konva.min.js', 'admin/map-themes.js', 'admin/map-background.js', 'map-labels.js'] as $script) {
     $scriptPath = __DIR__ . '/../include/js/' . $script;
     $APPLICATION->AddHeadScript('/local/js/restaurant.booking/' . $script . '?v=' . filemtime($scriptPath));
 }
 $pickerScript = __DIR__ . '/../include/js/date-time-picker.js';
+$APPLICATION->AddHeadScript('/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js');
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($pickerScript));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 ?>

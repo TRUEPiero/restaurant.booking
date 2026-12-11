@@ -22,7 +22,7 @@ global $APPLICATION, $USER, $USER_FIELD_MANAGER;
 $sTableID = 'booking_table'; // ID таблицы
 $oSort = new CAdminSorting($sTableID, "ID", "desc"); // объект сортировки
 $lAdmin = new CAdminList($sTableID, $oSort); // основной объект списка
-$APPLICATION->SetTitle('Tables');
+$APPLICATION->SetTitle(GetMessage('RB_TABLES'));
 $arFilter = [];
 $arSelect = [];
 $arSelect = [
@@ -101,7 +101,7 @@ if ($lAdmin->EditAction() && $USER->IsAdmin()) {
                 $lAdmin->AddGroupError($result->getErrorMessages());
             }
         } else {
-            $lAdmin->AddGroupError("Record with ID =" . $ID . " not found");
+            $lAdmin->AddGroupError(GetMessage('RB_RECORD_NOT_FOUND', ['#ID#' => $ID]));
         }
 
     }
@@ -195,10 +195,10 @@ $lAdmin->NavText($rsData->GetNavPrint("nav"));
 // $lAdmin->AddHeaders($arHeaders);
 $lAdmin->AddHeaders([
     ['id' => 'ID', 'content' => 'ID', 'sort' => 'ID', 'default' => true],
-    ['id' => 'CODE', 'content' => 'Код', 'default' => true],
-    ['id' => 'NAME', 'content' => 'Название', 'default' => true],
-    ['id' => 'ACTIVE', 'content' => 'Активность', 'default' => true],
-    ['id' => 'HALL', 'content' => 'Зал', 'default' => true],
+    ['id' => 'CODE', 'content' => GetMessage('RB_CODE'), 'default' => true],
+    ['id' => 'NAME', 'content' => GetMessage('RB_NAME'), 'default' => true],
+    ['id' => 'ACTIVE', 'content' => GetMessage('RB_ACTIVE'), 'default' => true],
+    ['id' => 'HALL', 'content' => GetMessage('RB_HALL'), 'default' => true],
 ]);
 
 // Тело
@@ -207,7 +207,7 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     $row->AddInputField('NAME', array("size" => 20));
     $row->AddCheckField("ACTIVE");
 
-    $row->AddViewField('HALL', '<a href="/bitrix/admin/booking_hall_list.php??PAGEN_1=&SIZEN_1=20&lang=ru&set_filter=Y&adm_filter_applied=0&find_id=' . $arRes['HALL_ID'] . '">' . $arRes['HALL_NAME'] . '</a>');
+    $row->AddViewField('HALL', '<a href="/bitrix/admin/booking_hall_list.php?PAGEN_1=&SIZEN_1=20&lang=' . LANGUAGE_ID . '&set_filter=Y&adm_filter_applied=0&find_id=' . (int)$arRes['HALL_ID'] . '">' . htmlspecialcharsbx($arRes['HALL_NAME']) . '</a>');
 
     // сформируем контекстное меню
     $arActions = array();
@@ -216,7 +216,7 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     $arActions[] = array(
         "ICON" => "edit",
         "DEFAULT" => true,
-        "TEXT" => 'Edit table',
+        "TEXT" => GetMessage('RB_EDIT_TABLE'),
         "ACTION" => $lAdmin->ActionRedirect("booking_table_edit.php?ID=" . $f_ID)
     );
 
@@ -224,8 +224,8 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     if ($canDelete) {
         $arActions[] = array(
             "ICON" => "delete",
-            "TEXT" => "Delete Object",
-            "ACTION" => "if(confirm('Delete?')) " . $lAdmin->ActionDoGroup($f_ID, "delete"),
+            "TEXT" => GetMessage('RB_DELETE_TABLE'),
+            "ACTION" => "if(confirm(" . json_encode(GetMessage('RB_CONFIRM_DELETE'), JSON_HEX_APOS | JSON_HEX_QUOT) . ")) " . $lAdmin->ActionDoGroup($f_ID, "delete"),
         );
     }
 
@@ -286,9 +286,9 @@ $oFilter = new CAdminFilter(
     "table_filter",
     array(
         "ID",
-        "CODE",
-        "NAME",
-        "HALL",
+        GetMessage('RB_CODE'),
+        GetMessage('RB_NAME'),
+        GetMessage('RB_HALL'),
     )
 );
 
@@ -303,21 +303,21 @@ $oFilter = new CAdminFilter(
     </tr>
 
     <tr>
-        <td>CODE:</td>
+        <td><?= htmlspecialcharsbx(GetMessage('RB_CODE')) ?>:</td>
         <td>
             <input type="text" name="find_code" size="47" value="<? echo htmlspecialchars($find_code) ?>">
         </td>
     </tr>
 
     <tr>
-        <td>NAME:</td>
+        <td><?= htmlspecialcharsbx(GetMessage('RB_NAME')) ?>:</td>
         <td>
             <input type="text" name="find_name" size="47" value="<? echo htmlspecialchars($find_name) ?>">
         </td>
     </tr>
 
     <tr>
-        <td>HALL:</td>
+        <td><?= htmlspecialcharsbx(GetMessage('RB_HALL')) ?>:</td>
         <td>
             <input type="text" name="find_hall" size="47" value="<? echo htmlspecialchars($find_hall) ?>">
         </td>

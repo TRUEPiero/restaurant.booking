@@ -11,15 +11,16 @@ use Restaurant\Booking\CrmCatalog;
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
 }
+IncludeModuleLangFile(__FILE__);
 
 if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
-    $APPLICATION->AuthForm('Доступ запрещён');
+    $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
 }
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/options.css');
 
 $tabs = [
-    ['DIV' => 'main', 'TAB' => 'Настройки', 'TITLE' => 'Настройки модуля'],
-    ['DIV' => 'integrations', 'TAB' => 'Интеграции', 'TITLE' => 'Интеграции'],
+    ['DIV' => 'main', 'TAB' => GetMessage('RB_SETTINGS'), 'TITLE' => GetMessage('RB_MODULE_SETTINGS')],
+    ['DIV' => 'integrations', 'TAB' => GetMessage('RB_INTEGRATIONS'), 'TITLE' => GetMessage('RB_INTEGRATIONS')],
 ];
 $tabControl = new CAdminTabControl('bookingSettings', $tabs);
 $settings = BookingSettings::get();
@@ -34,7 +35,7 @@ $crmWebhook = (string)($_POST['CRM_WEBHOOK'] ?? CrmSettings::webhook());
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
     try {
         if (!check_bitrix_sessid()) {
-            throw new \RuntimeException('Сессия истекла. Обновите страницу.');
+            throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
         $crmSettings = [
             'ENABLED' => isset($_POST['CRM_ENABLED']) ? 'Y' : 'N',
@@ -48,9 +49,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
         CrmSettings::save($crmSettings, trim($crmWebhook));
         $crmSettings = CrmSettings::get();
         $crmWebhook = CrmSettings::webhook();
-        $message = new CAdminMessage(['MESSAGE' => 'Настройки интеграции сохранены.', 'TYPE' => 'OK']);
+        $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_INTEGRATION_SAVED'), 'TYPE' => 'OK']);
     } catch (\Throwable $error) {
-        $crmError = $error instanceof \InvalidArgumentException ? $error->getMessage() : 'Не удалось проверить подключение или сохранить настройки. Проверьте вебхук и права в портале.';
+        $crmError = $error instanceof \InvalidArgumentException ? $error->getMessage() : GetMessage('RB_INTEGRATION_ERROR');
         $message = new CAdminMessage(['MESSAGE' => $crmError, 'TYPE' => 'ERROR']);
     }
 }
@@ -59,7 +60,7 @@ if ($crmCatalog === null && $crmWebhook !== '') {
     try {
         $crmCatalog = (new CrmCatalog(new CrmClient($crmWebhook)))->get();
     } catch (\Throwable $error) {
-        $crmError = 'Не удалось получить справочники портала. Проверьте подключение.';
+        $crmError = GetMessage('RB_CATALOG_ERROR');
     }
 }
 
@@ -67,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
     && !isset($_POST['CRM_SAVE'])) {
     try {
         if (!check_bitrix_sessid()) {
-            throw new \RuntimeException('Сессия истекла. Обновите страницу.');
+            throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
 
         $settings = BookingSettings::validate([
@@ -82,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
         ]);
         $connection = Application::getConnection();
         if (!$connection->lock(AvailabilityService::LOCK_NAME, 5)) {
-            throw new \RuntimeException('Настройки сейчас изменяются. Повторите попытку.');
+            throw new \RuntimeException(GetMessage('RB_SETTINGS_BUSY'));
         }
         try {
             $calendarKeys = ['ALL_DAY', 'OPEN_TIME', 'CLOSE_TIME', 'CLOSED_WEEKDAYS', 'DATE_EXCEPTIONS'];
@@ -96,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
             $affectedIds = $calendarChanged ? AvailabilityService::affectedBySettings($settings) : [];
             if ($affectedIds && ($_POST['confirm_availability'] ?? '') !== 'Y') {
                 $message = new CAdminMessage([
-                    'MESSAGE' => 'Новый график затронет ' . count($affectedIds) . ' действующих броней.',
+                    'MESSAGE' => GetMessage('RB_SCHEDULE_WARNING', ['#COUNT#' => count($affectedIds)]),
                     'DETAILS' => implode(', ', array_map(static function ($id) {
                         return '<a href="booking_reservation_board.php?search=' . $id . '">#' . $id . '</a>';
                     }, $affectedIds)),
@@ -105,20 +106,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
                 ]);
             } else {
                 BookingSettings::save($settings);
-                $message = new CAdminMessage(['MESSAGE' => 'Настройки сохранены.', 'TYPE' => 'OK']);
+                $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_SETTINGS_SAVED'), 'TYPE' => 'OK']);
             }
         } finally {
             $connection->unlock(AvailabilityService::LOCK_NAME);
         }
     } catch (\InvalidArgumentException $error) {
         $message = new CAdminMessage([
-            'MESSAGE' => 'Проверьте настройки.',
+            'MESSAGE' => GetMessage('RB_CHECK_SETTINGS'),
             'DETAILS' => $error->getMessage(),
             'TYPE' => 'ERROR',
         ]);
     } catch (\RuntimeException $error) {
         $message = new CAdminMessage([
-            'MESSAGE' => 'Не удалось сохранить настройки.',
+            'MESSAGE' => GetMessage('RB_SETTINGS_SAVE_ERROR'),
             'DETAILS' => $error->getMessage(),
             'TYPE' => 'ERROR',
         ]);
@@ -139,12 +140,12 @@ function ShowParamsHTMLByArray($arParams)
 
 $arAllOptions = array(
 	"main" => Array(
-        "Время работы и брони",
-		Array("ALL_DAY", "Круглосуточно", $settings['ALL_DAY'], Array("checkbox", "Y")),
-		Array("OPEN_TIME", "Время работы с", $settings['OPEN_TIME'], Array("text", 5)),
-		Array("CLOSE_TIME", "Время работы по", $settings['CLOSE_TIME'], Array("text", 5)),
-        "Карты залов",
-        Array("COMBINE_HALLS", "Объединять связанные залы", $settings['COMBINE_HALLS'], Array("checkbox", "Y")),
+        GetMessage('RB_HOURS_SECTION'),
+        Array("ALL_DAY", GetMessage('RB_ALL_DAY'), $settings['ALL_DAY'], Array("checkbox", "Y")),
+        Array("OPEN_TIME", GetMessage('RB_OPEN_TIME'), $settings['OPEN_TIME'], Array("text", 5)),
+        Array("CLOSE_TIME", GetMessage('RB_CLOSE_TIME'), $settings['CLOSE_TIME'], Array("text", 5)),
+        GetMessage('RB_HALL_MAPS'),
+        Array("COMBINE_HALLS", GetMessage('RB_COMBINE_HALLS'), $settings['COMBINE_HALLS'], Array("checkbox", "Y")),
 
 		// Array("server_name", GetMessage("MAIN_OPTION_SERVERNAME"), $SERVER_NAME, Array("text", 30)),
 		// Array("error_reporting", GetMessage("MAIN_ERROR_REPORTING"), E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE, Array("selectbox", Array(E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE=>GetMessage("MAIN_OPTION_ERROR1"), E_ALL^E_NOTICE=>GetMessage("MAIN_OPTION_ERROR2"), 0=>GetMessage("MAIN_OPTION_ERROR3")))),
@@ -165,10 +166,10 @@ $arAllOptions = array(
 		// ])),
 	),
 	"notifications" => [
-        "Уведомления",
-        ["NOTIFY_MANAGER", "Уведомлять менеджера", $settings['NOTIFY_MANAGER'], ["checkbox", "Y"]],
+        GetMessage('RB_NOTIFICATIONS'),
+        ["NOTIFY_MANAGER", GetMessage('RB_NOTIFY_MANAGER'), $settings['NOTIFY_MANAGER'], ["checkbox", "Y"]],
     ],
-	"availability" => ['Доступность'],
+    "availability" => [GetMessage('RB_AVAILABILITY')],
 	"integrations" => array(),
 );
 $emailValues = $_POST['MANAGER_EMAILS'] ?? $settings['MANAGER_EMAILS'];
@@ -188,76 +189,76 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
     ?>
     <?php ShowParamsHTMLByArray($arAllOptions['notifications']); ?>
     <tr>
-        <td>Адреса электронной почты:</td>
+        <td><?= GetMessage('RB_EMAIL_ADDRESSES') ?>:</td>
         <td>
             <div id="booking-manager-emails">
                 <?php foreach ($emailRows as $email): ?>
-                    <div><input type="email" name="MANAGER_EMAILS[]" size="40" value="<?= htmlspecialcharsbx($email) ?>" aria-label="Адрес менеджера"></div>
+                    <div><input type="email" name="MANAGER_EMAILS[]" size="40" value="<?= htmlspecialcharsbx($email) ?>" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_MANAGER_EMAIL')) ?>"></div>
                 <?php endforeach; ?>
             </div>
-            <input type="button" id="booking-add-manager-email" value="Добавить">
+            <input type="button" id="booking-add-manager-email" value="<?= htmlspecialcharsbx(GetMessage('RB_ADD')) ?>">
         </td>
     </tr>
-    <tr class="heading"><td colspan="2">Доступность</td></tr>
+    <tr class="heading"><td colspan="2"><?= GetMessage('RB_AVAILABILITY') ?></td></tr>
     <tr>
-        <td>Выходные дни:</td>
+        <td><?= GetMessage('RB_DAYS_OFF') ?>:</td>
         <td>
-            <?php foreach (['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as $index => $label): ?>
+            <?php foreach ([GetMessage('RB_MON'), GetMessage('RB_TUE'), GetMessage('RB_WED'), GetMessage('RB_THU'), GetMessage('RB_FRI'), GetMessage('RB_SAT'), GetMessage('RB_SUN')] as $index => $label): ?>
                 <label><input type="checkbox" name="CLOSED_WEEKDAYS[]" value="<?= $index + 1 ?>"
                     <?= in_array($index + 1, $settings['CLOSED_WEEKDAYS'], true) ? 'checked' : '' ?>> <?= $label ?></label>
             <?php endforeach; ?>
         </td>
     </tr>
     <tr>
-        <td>Исключения из графика:</td>
+        <td><?= GetMessage('RB_EXCEPTIONS') ?>:</td>
         <td>
             <div id="booking-date-exceptions">
                 <?php foreach ($settings['DATE_EXCEPTIONS'] as $index => $exception): ?>
                     <div class="booking-exception-row">
                         <input type="date" name="DATE_EXCEPTIONS[<?= $index ?>][DATE]" value="<?= htmlspecialcharsbx($exception['DATE']) ?>" required>
                         <select name="DATE_EXCEPTIONS[<?= $index ?>][MODE]">
-                            <?php foreach (['closed' => 'Закрыто', 'regular' => 'Обычные часы', 'all_day' => 'Круглосуточно', 'hours' => 'Особые часы'] as $mode => $label): ?>
+                            <?php foreach (['closed' => GetMessage('RB_CLOSED'), 'regular' => GetMessage('RB_REGULAR_HOURS'), 'all_day' => GetMessage('RB_ALL_DAY'), 'hours' => GetMessage('RB_SPECIAL_HOURS')] as $mode => $label): ?>
                                 <option value="<?= $mode ?>" <?= $exception['MODE'] === $mode ? 'selected' : '' ?>><?= $label ?></option>
                             <?php endforeach; ?>
                         </select>
                         <input type="time" name="DATE_EXCEPTIONS[<?= $index ?>][OPEN_TIME]" value="<?= htmlspecialcharsbx($exception['OPEN_TIME']) ?>">
                         <input type="time" name="DATE_EXCEPTIONS[<?= $index ?>][CLOSE_TIME]" value="<?= htmlspecialcharsbx($exception['CLOSE_TIME']) ?>">
-                        <button type="button" class="booking-remove-exception">Удалить</button>
+                        <button type="button" class="booking-remove-exception"><?= GetMessage('RB_DELETE') ?></button>
                     </div>
                 <?php endforeach; ?>
             </div>
-            <button type="button" id="booking-add-exception">Добавить дату</button>
+            <button type="button" id="booking-add-exception"><?= GetMessage('RB_ADD_DATE') ?></button>
         </td>
     </tr>
     <?php if ($affectedIds): ?>
-        <tr><td>Подтверждение:</td><td><label><input type="checkbox" name="confirm_availability" value="Y" required> Сохранить график, оставив существующие брони без изменений</label></td></tr>
+        <tr><td><?= GetMessage('RB_CONFIRMATION') ?>:</td><td><label><input type="checkbox" name="confirm_availability" value="Y" required> <?= GetMessage('RB_KEEP_RESERVATIONS') ?></label></td></tr>
     <?php endif; ?>
     <?php $tabControl->BeginNextTab(); ?>
-    <tr class="heading"><td colspan="2">Битрикс24</td></tr>
-    <tr><td>Интеграция:</td><td><label><input type="checkbox" name="CRM_ENABLED" value="Y" <?= $crmSettings['ENABLED'] === 'Y' ? 'checked' : '' ?>> Включена</label></td></tr>
-    <tr><td>Входящий вебхук:</td><td>
+    <tr class="heading"><td colspan="2"><?= GetMessage('RB_BITRIX24') ?></td></tr>
+    <tr><td><?= GetMessage('RB_INTEGRATION') ?>:</td><td><label><input type="checkbox" name="CRM_ENABLED" value="Y" <?= $crmSettings['ENABLED'] === 'Y' ? 'checked' : '' ?>> <?= GetMessage('RB_ENABLED') ?></label></td></tr>
+    <tr><td><?= GetMessage('RB_WEBHOOK') ?>:</td><td>
         <input type="url" name="CRM_WEBHOOK" id="booking-crm-webhook" size="55" autocomplete="off" value="<?= htmlspecialcharsbx($crmWebhook) ?>" placeholder="https://portal.bitrix24.ru/rest/1/token/">
-        <div id="booking-crm-connection"><?= $crmWebhook !== '' ? 'Вебхук указан.' : 'Укажите вебхук, чтобы загрузить сотрудников и стадии.' ?></div>
+        <div id="booking-crm-connection"><?= $crmWebhook !== '' ? GetMessage('RB_WEBHOOK_SET') : GetMessage('RB_WEBHOOK_HINT') ?></div>
     </td></tr>
-    <tr><td>Режим:</td><td><select name="CRM_MODE" id="booking-crm-mode">
-        <?php foreach ([CrmSettings::MODE_CONTACT_DEAL => 'Контакт + сделка', CrmSettings::MODE_DEAL => 'Сделка', CrmSettings::MODE_LEAD => 'Лид'] as $value => $label): ?>
+    <tr><td><?= GetMessage('RB_MODE') ?>:</td><td><select name="CRM_MODE" id="booking-crm-mode">
+        <?php foreach ([CrmSettings::MODE_CONTACT_DEAL => GetMessage('RB_CONTACT_DEAL'), CrmSettings::MODE_DEAL => GetMessage('RB_DEAL'), CrmSettings::MODE_LEAD => GetMessage('RB_LEAD')] as $value => $label): ?>
             <option value="<?= $value ?>" <?= $crmSettings['MODE'] === $value ? 'selected' : '' ?> <?= $value === CrmSettings::MODE_LEAD && $crmCatalog && $crmCatalog['mode'] !== 1 ? 'disabled' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select></td></tr>
-    <tr><td>Ответственный:</td><td><select name="CRM_RESPONSIBLE_ID" id="booking-crm-responsible">
-        <option value="0">Выберите сотрудника</option>
+    <tr><td><?= GetMessage('RB_RESPONSIBLE') ?>:</td><td><select name="CRM_RESPONSIBLE_ID" id="booking-crm-responsible">
+        <option value="0"><?= GetMessage('RB_SELECT_EMPLOYEE') ?></option>
         <?php foreach ($crmCatalog['users'] ?? [] as $employee): ?>
             <?php $employeeName = trim(($employee['NAME'] ?? '') . ' ' . ($employee['LAST_NAME'] ?? ''))
                 ?: ($employee['LOGIN'] ?? $employee['EMAIL'] ?? '#' . (int)$employee['ID']); ?>
             <option value="<?= (int)$employee['ID'] ?>" <?= (int)$crmSettings['RESPONSIBLE_ID'] === (int)$employee['ID'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($employeeName) ?></option>
         <?php endforeach; ?>
     </select></td></tr>
-    <tr class="booking-crm-deal"><td>Воронка:</td><td><select name="CRM_CATEGORY_ID" id="booking-crm-category">
+    <tr class="booking-crm-deal"><td><?= GetMessage('RB_PIPELINE') ?>:</td><td><select name="CRM_CATEGORY_ID" id="booking-crm-category">
         <?php foreach ($crmCatalog['categories'] ?? [] as $category): ?>
             <option value="<?= (int)$category['id'] ?>" <?= (int)$crmSettings['CATEGORY_ID'] === (int)$category['id'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($category['name']) ?></option>
         <?php endforeach; ?>
     </select></td></tr>
-    <tr><td>Стадия:</td><td><select name="CRM_STAGE_ID" id="booking-crm-stage">
+    <tr><td><?= GetMessage('RB_STAGE') ?>:</td><td><select name="CRM_STAGE_ID" id="booking-crm-stage">
         <?php foreach ($crmCatalog['stages'] ?? [] as $categoryId => $stages): ?>
             <?php foreach ($stages as $stage): ?>
                 <option data-category="<?= (int)$categoryId ?>" data-mode="deal" value="<?= htmlspecialcharsbx($stage['STATUS_ID']) ?>" <?= $crmSettings['MODE'] !== CrmSettings::MODE_LEAD && (int)$crmSettings['CATEGORY_ID'] === (int)$categoryId && $crmSettings['STAGE_ID'] === $stage['STATUS_ID'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($stage['NAME']) ?></option>
@@ -267,17 +268,17 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
             <option data-mode="lead" value="<?= htmlspecialcharsbx($stage['STATUS_ID']) ?>" <?= $crmSettings['MODE'] === CrmSettings::MODE_LEAD && $crmSettings['STAGE_ID'] === $stage['STATUS_ID'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($stage['NAME']) ?></option>
         <?php endforeach; ?>
     </select></td></tr>
-    <?php foreach (['deal' => ['class' => 'booking-crm-deal', 'title' => 'Поля сделки для данных брони', 'name' => 'CRM_FIELD_MAP', 'key' => 'FIELD_MAP'],
-        'lead' => ['class' => 'booking-crm-lead', 'title' => 'Поля лида для данных брони', 'name' => 'CRM_LEAD_FIELD_MAP', 'key' => 'LEAD_FIELD_MAP']] as $entity => $group): ?>
+    <?php foreach (['deal' => ['class' => 'booking-crm-deal', 'title' => GetMessage('RB_DEAL_FIELDS'), 'name' => 'CRM_FIELD_MAP', 'key' => 'FIELD_MAP'],
+        'lead' => ['class' => 'booking-crm-lead', 'title' => GetMessage('RB_LEAD_FIELDS'), 'name' => 'CRM_LEAD_FIELD_MAP', 'key' => 'LEAD_FIELD_MAP']] as $entity => $group): ?>
         <tr class="<?= $group['class'] ?> booking-crm-subheading"><td></td><td>
             <div class="booking-crm-subheading__title"><?= $group['title'] ?></div>
-            <div class="booking-crm-subheading__description">Пустое поле не заполняется.</div>
+            <div class="booking-crm-subheading__description"><?= GetMessage('RB_EMPTY_FIELD_HINT') ?></div>
         </td></tr>
-        <?php foreach (['VISIT_AT' => 'Дата и время визита', 'VISIT_END_AT' => 'Окончание визита', 'GUEST_COUNT' => 'Количество гостей', 'HALL' => 'Зал', 'TABLES' => 'Столы', 'COMMENT' => 'Комментарий', 'STATUS' => 'Статус брони'] as $property => $label): ?>
+        <?php foreach (['VISIT_AT' => GetMessage('RB_VISIT_AT'), 'VISIT_END_AT' => GetMessage('RB_VISIT_END_AT'), 'GUEST_COUNT' => GetMessage('RB_GUEST_COUNT'), 'HALL' => GetMessage('RB_HALL'), 'TABLES' => GetMessage('RB_TABLES'), 'COMMENT' => GetMessage('RB_COMMENT'), 'STATUS' => GetMessage('RB_RESERVATION_STATUS')] as $property => $label): ?>
             <?php $selectedField = (string)($crmSettings[$group['key']][$property] ?? ''); ?>
             <tr class="<?= $group['class'] ?>"><td><?= $label ?>:</td><td>
                 <select name="<?= $group['name'] ?>[<?= $property ?>]" data-crm-property="<?= $property ?>" data-crm-entity="<?= $entity ?>" data-allowed-types="<?= implode(',', CrmSettings::FIELD_TYPES[$property]) ?>">
-                    <option value="">Не передавать в отдельное поле</option>
+                    <option value=""><?= GetMessage('RB_SKIP_FIELD') ?></option>
                     <?php foreach ($crmCatalog[$entity . 'Fields'] ?? [] as $field): ?>
                         <?php if (in_array($field['type'], CrmSettings::FIELD_TYPES[$property], true)): ?>
                             <option value="<?= htmlspecialcharsbx($field['code']) ?>" <?= $selectedField === $field['code'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($field['name']) ?> (<?= htmlspecialcharsbx($field['code']) ?>)</option>
@@ -286,20 +287,35 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
                 </select>
             </td></tr>
         <?php endforeach; ?>
-        <tr class="<?= $group['class'] ?>"><td></td><td>Комментарий гостя также записывается в стандартный комментарий <?= $entity === 'lead' ? 'лида' : 'сделки' ?>.</td></tr>
+        <tr class="<?= $group['class'] ?>"><td></td><td><?= GetMessage('RB_COMMENT_HINT', ['#ENTITY#' => $entity === 'lead' ? GetMessage('RB_LEAD_GENITIVE') : GetMessage('RB_DEAL_GENITIVE')]) ?></td></tr>
     <?php endforeach; ?>
     <?php if ($crmError !== ''): ?><tr><td></td><td><?= htmlspecialcharsbx($crmError) ?></td></tr><?php endif; ?>
     <?php $tabControl->Buttons(['disabled' => false]); ?>
     <?php $tabControl->End(); ?>
 </form>
 <script>
+const bookingMessages = <?= \Bitrix\Main\Web\Json::encode([
+    'managerEmail' => GetMessage('RB_MANAGER_EMAIL'),
+    'closed' => GetMessage('RB_CLOSED'),
+    'regularHours' => GetMessage('RB_REGULAR_HOURS'),
+    'allDay' => GetMessage('RB_ALL_DAY'),
+    'specialHours' => GetMessage('RB_SPECIAL_HOURS'),
+    'delete' => GetMessage('RB_DELETE'),
+    'webhookHint' => GetMessage('RB_WEBHOOK_HINT'),
+    'loadingCatalog' => GetMessage('RB_LOADING_CATALOG'),
+    'catalogFailed' => GetMessage('RB_CATALOG_FAILED'),
+    'selectEmployee' => GetMessage('RB_SELECT_EMPLOYEE'),
+    'skipField' => GetMessage('RB_SKIP_FIELD'),
+    'catalogLoaded' => GetMessage('RB_CATALOG_LOADED'),
+]) ?>;
+const t = key => bookingMessages[key] || key;
 document.getElementById('booking-add-manager-email').addEventListener('click', function () {
     const row = document.createElement('div');
     const input = document.createElement('input');
     input.type = 'email';
     input.name = 'MANAGER_EMAILS[]';
     input.size = 40;
-    input.setAttribute('aria-label', 'Адрес менеджера');
+    input.setAttribute('aria-label', t('managerEmail'));
     row.appendChild(input);
     document.getElementById('booking-manager-emails').appendChild(row);
     input.focus();
@@ -310,12 +326,12 @@ document.getElementById('booking-add-exception').addEventListener('click', funct
     const row = document.createElement('div');
     row.className = 'booking-exception-row';
     row.innerHTML = `<input type="date" name="DATE_EXCEPTIONS[${index}][DATE]" required>
-        <select name="DATE_EXCEPTIONS[${index}][MODE]"><option value="closed">Закрыто</option>
-        <option value="regular">Обычные часы</option><option value="all_day">Круглосуточно</option>
-        <option value="hours">Особые часы</option></select>
+        <select name="DATE_EXCEPTIONS[${index}][MODE]"><option value="closed">${t('closed')}</option>
+        <option value="regular">${t('regularHours')}</option><option value="all_day">${t('allDay')}</option>
+        <option value="hours">${t('specialHours')}</option></select>
         <input type="time" name="DATE_EXCEPTIONS[${index}][OPEN_TIME]">
         <input type="time" name="DATE_EXCEPTIONS[${index}][CLOSE_TIME]">
-        <button type="button" class="booking-remove-exception">Удалить</button>`;
+        <button type="button" class="booking-remove-exception">${t('delete')}</button>`;
     exceptionList.appendChild(row);
 });
 exceptionList.addEventListener('click', function (event) {
@@ -348,10 +364,10 @@ async function loadCrmCatalog() {
     const webhook = crmWebhook.value.trim();
     if (!webhook) {
         loadedWebhook = '';
-        crmConnection.textContent = 'Укажите вебхук, чтобы загрузить сотрудников и стадии.';
+        crmConnection.textContent = t('webhookHint');
         return;
     }
-    crmConnection.textContent = 'Загружаем сотрудников и стадии…';
+    crmConnection.textContent = t('loadingCatalog');
     const form = new FormData();
     form.append('sessid', '<?= bitrix_sessid() ?>');
     form.append('webhook', webhook);
@@ -360,13 +376,13 @@ async function loadCrmCatalog() {
             method: 'POST', credentials: 'same-origin', body: form
         });
         const result = await response.json();
-        if (!response.ok || !result.ok) throw new Error(result.error || 'Не удалось получить справочники.');
+        if (!response.ok || !result.ok) throw new Error(result.error || t('catalogFailed'));
         if (crmWebhook.value.trim() !== webhook) return;
         const catalog = result.data;
         const responsibleId = crmResponsible.value;
         const categoryId = crmCategory.value;
         const stageId = crmStage.value;
-        crmResponsible.replaceChildren(new Option('Выберите сотрудника', '0'));
+        crmResponsible.replaceChildren(new Option(t('selectEmployee'), '0'));
         catalog.users.forEach(employee => {
             const name = [employee.NAME, employee.LAST_NAME].filter(Boolean).join(' ')
                 || employee.LOGIN || employee.EMAIL || '#' + employee.ID;
@@ -393,7 +409,7 @@ async function loadCrmCatalog() {
         document.querySelectorAll('[data-crm-property]').forEach(select => {
             const selectedField = select.value;
             const allowed = select.dataset.allowedTypes.split(',');
-            select.replaceChildren(new Option('Не передавать в отдельное поле', ''));
+            select.replaceChildren(new Option(t('skipField'), ''));
             const fields = select.dataset.crmEntity === 'lead' ? catalog.leadFields : catalog.dealFields;
             Object.values(fields || {}).forEach(field => {
                 if (allowed.includes(field.type)) {
@@ -408,7 +424,7 @@ async function loadCrmCatalog() {
         if (leadOption.disabled && crmMode.value === 'lead') crmMode.value = 'contact_deal';
         updateCrmStages();
         loadedWebhook = webhook;
-        crmConnection.textContent = 'Справочники загружены. Выберите ответственного и стадию.';
+        crmConnection.textContent = t('catalogLoaded');
     } catch (error) {
         loadedWebhook = '';
         crmConnection.textContent = error.message;

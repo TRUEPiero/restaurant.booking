@@ -3,11 +3,14 @@
 namespace Restaurant\Booking;
 
 use Bitrix\Main\Entity;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
+
+Loc::loadMessages(__FILE__);
 
 class AdminReservationReadService
 {
@@ -23,7 +26,7 @@ class AdminReservationReadService
     {
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
         if (!$date || $date->format('Y-m-d') !== $value) {
-            throw new \InvalidArgumentException('Укажите корректную дату.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_DATE'));
         }
         return $date;
     }
@@ -32,7 +35,7 @@ class AdminReservationReadService
     {
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value);
         if (!$date || $date->format('Y-m-d\TH:i') !== $value) {
-            throw new \InvalidArgumentException('Укажите корректные дату и время.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_DATETIME'));
         }
         return $date;
     }
@@ -45,7 +48,7 @@ class AdminReservationReadService
     private static function positiveId($value): int
     {
         if (!is_scalar($value) || !ctype_digit((string)$value) || (int)$value < 1) {
-            throw new \InvalidArgumentException('Некорректный идентификатор.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_ID'));
         }
         return (int)$value;
     }
@@ -70,7 +73,7 @@ class AdminReservationReadService
         $runtime = [];
         $search = trim((string)($input['search'] ?? ''));
         if (mb_strlen($search) > 100) {
-            throw new \InvalidArgumentException('Поисковый запрос слишком длинный.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_SEARCH_TOO_LONG'));
         }
         if ($search !== '') {
             $filter[] = ctype_digit($search)
@@ -86,7 +89,7 @@ class AdminReservationReadService
             $filter['<START_AT'] = self::bitrixDate(self::date($to)->modify('+1 day'));
         }
         if ($from !== '' && $to !== '' && $from > $to) {
-            throw new \InvalidArgumentException('Начальная дата позже конечной.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_DATE_ORDER'));
         }
         $hall = (string)($input['hall'] ?? '');
         if ($hall === 'none') {
@@ -98,7 +101,7 @@ class AdminReservationReadService
         $statusGroup = (string)($input['statusGroup'] ?? '');
         if ($statusGroup !== '') {
             if ($status !== '' || !in_array($statusGroup, ['guests', 'active'], true)) {
-                throw new \InvalidArgumentException('Некорректная группа статусов.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_STATUS_GROUP'));
             }
             $filter['@STATUS'] = $statusGroup === 'guests'
                 ? self::GUEST_STATUSES
@@ -106,7 +109,7 @@ class AdminReservationReadService
         }
         if ($status !== '') {
             if (!isset(ReservationService::getStatuses()[(int)$status]) || !ctype_digit($status)) {
-                throw new \InvalidArgumentException('Некорректный статус.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_STATUS'));
             }
             $filter['=STATUS'] = (int)$status;
         }
@@ -119,15 +122,15 @@ class AdminReservationReadService
         }
         $sort = (string)($input['sort'] ?? 'START_AT');
         if (!in_array($sort, ['START_AT', 'CREATED_AT'], true)) {
-            throw new \InvalidArgumentException('Некорректная сортировка.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_SORT'));
         }
         $direction = strtoupper((string)($input['direction'] ?? 'DESC'));
         if (!in_array($direction, ['ASC', 'DESC'], true)) {
-            throw new \InvalidArgumentException('Некорректный порядок сортировки.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_SORT_ORDER'));
         }
         $page = (string)($input['page'] ?? '1');
         if (!ctype_digit($page) || (int)$page < 1 || (int)$page > 100000) {
-            throw new \InvalidArgumentException('Некорректный номер страницы.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_PAGE'));
         }
         $page = (int)$page;
         $query = ['filter' => $filter, 'runtime' => $runtime];
@@ -223,7 +226,7 @@ class AdminReservationReadService
             'filter' => ['=ID' => self::positiveId($id)], 'limit' => 1,
         ])->fetch();
         if (!$row) {
-            throw new \InvalidArgumentException('Бронь не найдена.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_RESERVATION_NOT_FOUND'));
         }
         $items = [self::formatRow($row)];
         self::attachTables($items);
@@ -261,7 +264,7 @@ class AdminReservationReadService
                 ])->fetch();
             }
             if (!$hall) {
-                throw new \InvalidArgumentException('Зал недоступен.');
+                throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_HALL_UNAVAILABLE'));
             }
         }
         $hallIds = $hall['HALL_IDS'] ?? [$hallId];
@@ -454,7 +457,7 @@ class AdminReservationReadService
             'select' => ['ID'], 'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'], 'limit' => 1,
         ])->fetch();
         if (!$hall) {
-            throw new \InvalidArgumentException('Зал недоступен.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_HALL_UNAVAILABLE'));
         }
         if ($source === ReservationRepositoryTable::SOURCE_WALK_IN) {
             $now = new \DateTimeImmutable();
@@ -462,12 +465,12 @@ class AdminReservationReadService
         } elseif ($source === ReservationRepositoryTable::SOURCE_PHONE) {
             $start = ReservationService::parseStart($startValue);
         } else {
-            throw new \InvalidArgumentException('Выберите тип ручной брони.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_SELECT_MANUAL_TYPE'));
         }
         $busy = ReservationService::busyTableIds($hallId, $start, $duration);
         $end = $start->modify('+' . (int)$duration . ' minutes');
         if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
-            throw new \InvalidArgumentException('Весь визит должен проходить в рабочее время ресторана.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_WORKING_HOURS'));
         }
         $rows = TableRepositoryTable::getList([
             'select' => ['ID', 'NAME', 'CAPACITY'],
@@ -490,13 +493,13 @@ class AdminReservationReadService
         $reservation = self::detail($reservationId);
         $hallId = self::positiveId($hallId);
         if ((!$allowMove && $reservation['tables']) || !in_array($reservation['status'], self::ACTIVE_STATUSES, true)) {
-            throw new \DomainException('Этой заявке нельзя назначить столы.');
+            throw new \DomainException(Loc::getMessage('RB_ADMIN_READ_CANNOT_ASSIGN_TABLES'));
         }
         $hall = HallRepositoryTable::getList([
             'select' => ['ID'], 'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'], 'limit' => 1,
         ])->fetch();
         if (!$hall) {
-            throw new \InvalidArgumentException('Зал недоступен.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_HALL_UNAVAILABLE'));
         }
         [$start, $end] = $interval ?? [
             self::moment(str_replace(' ', 'T', $reservation['start'])),
@@ -541,7 +544,7 @@ class AdminReservationReadService
     public static function dashboard($days): array
     {
         if (!in_array((int)$days, [7, 30], true)) {
-            throw new \InvalidArgumentException('Некорректный период.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_PERIOD'));
         }
         $days = (int)$days;
         $today = new \DateTimeImmutable('today');

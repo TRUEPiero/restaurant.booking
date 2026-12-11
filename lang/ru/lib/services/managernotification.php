@@ -1,0 +1,20 @@
+<?php
+$MESS['RB_NOTIFY_EVENT_NAME'] = 'Новая бронь столика';
+$MESS['RB_NOTIFY_EVENT_EMAIL_TO'] = '#EMAIL_TO# - адреса менеджеров';
+$MESS['RB_NOTIFY_EVENT_RESERVATION_ID'] = '#RESERVATION_ID# - номер брони';
+$MESS['RB_NOTIFY_EVENT_CONTACT_NAME'] = '#CONTACT_NAME# - имя гостя';
+$MESS['RB_NOTIFY_EVENT_CONTACT_PHONE'] = '#CONTACT_PHONE# - телефон гостя';
+$MESS['RB_NOTIFY_EVENT_GUEST_COUNT'] = '#GUEST_COUNT# - количество гостей';
+$MESS['RB_NOTIFY_EVENT_START_AT'] = '#START_AT# - начало визита';
+$MESS['RB_NOTIFY_EVENT_END_AT'] = '#END_AT# - окончание визита';
+$MESS['RB_NOTIFY_EVENT_HALL'] = '#HALL# - зал';
+$MESS['RB_NOTIFY_EVENT_TABLES'] = '#TABLES# - столы';
+$MESS['RB_NOTIFY_EVENT_COMMENT'] = '#COMMENT# - комментарий';
+$MESS['RB_NOTIFY_EVENT_CREATE_FAILED'] = 'Не удалось создать тип почтового события для брони.';
+$MESS['RB_NOTIFY_SITE_NOT_FOUND'] = 'Не найден активный сайт для почтового шаблона.';
+$MESS['RB_NOTIFY_MAIL_SUBJECT'] = 'Новая бронь №#RESERVATION_ID#';
+$MESS['RB_NOTIFY_MAIL_BODY'] = "Новая заявка на бронирование №#RESERVATION_ID#\n\nГость: #CONTACT_NAME#\nТелефон: #CONTACT_PHONE#\nКоличество гостей: #GUEST_COUNT#\nВремя визита: #START_AT# — #END_AT#\nЗал: #HALL#\nСтолы: #TABLES#\nКомментарий: #COMMENT#\n";
+$MESS['RB_NOTIFY_TEMPLATE_CREATE_FAILED'] = 'Не удалось создать почтовый шаблон для брони.';
+$MESS['RB_NOTIFY_RESERVATION_NOT_FOUND'] = 'Не найдена сохранённая бронь для уведомления.';
+$MESS['RB_NOTIFY_UNASSIGNED'] = 'Не назначено';
+$MESS['RB_NOTIFY_NO_COMMENT'] = 'Нет';

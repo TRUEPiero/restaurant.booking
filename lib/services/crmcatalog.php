@@ -2,6 +2,10 @@
 
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Localization\Loc;
+
+Loc::loadMessages(__FILE__);
+
 class CrmCatalog
 {
     private $client;
@@ -67,24 +71,24 @@ class CrmCatalog
     {
         $catalog = $catalog ?? $this->get();
         if ($mode === CrmSettings::MODE_LEAD && $catalog['mode'] !== 1) {
-            throw new \InvalidArgumentException('Лиды недоступны в простом режиме CRM.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_CATALOG_LEADS_UNAVAILABLE'));
         }
         $userIds = array_map(static function ($user) { return (int)($user['ID'] ?? 0); }, $catalog['users']);
         if (!in_array($responsibleId, $userIds, true)) {
-            throw new \InvalidArgumentException('Ответственный сотрудник недоступен.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_CATALOG_EMPLOYEE_UNAVAILABLE'));
         }
         if ($mode === CrmSettings::MODE_LEAD) {
             $stages = $catalog['leadStages'];
         } else {
             $categoryIds = array_map(static function ($category) { return (int)($category['id'] ?? -1); }, $catalog['categories']);
             if (!in_array($categoryId, $categoryIds, true)) {
-                throw new \InvalidArgumentException('Воронка недоступна.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_CATALOG_PIPELINE_UNAVAILABLE'));
             }
             $stages = $catalog['stages'][$categoryId] ?? [];
         }
         $stageIds = array_map(static function ($stage) { return (string)($stage['STATUS_ID'] ?? ''); }, $stages);
         if (!in_array($stageId, $stageIds, true)) {
-            throw new \InvalidArgumentException('Стадия не принадлежит выбранной воронке.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_CATALOG_STAGE_MISMATCH'));
         }
     }
 
@@ -99,7 +103,7 @@ class CrmCatalog
             }
             $field = $fields[$code] ?? null;
             if (!$field || !in_array($field['type'], $types, true) || isset($used[$code])) {
-                throw new \InvalidArgumentException('Выберите подходящие поля CRM без повторов.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_CATALOG_DUPLICATE_FIELDS'));
             }
             $used[$code] = true;
         }

@@ -3,6 +3,9 @@ namespace Restaurant\Booking;
 
 use Bitrix\Main\Application;
 use Bitrix\Main\Config\Option;
+use Bitrix\Main\Localization\Loc;
+
+Loc::loadMessages(__FILE__);
 
 class SchemaMigrator
 {
@@ -180,12 +183,12 @@ class SchemaMigrator
         $existing = \CAgent::GetList([], ['MODULE_ID' => 'restaurant.booking', 'NAME' => $name])->Fetch();
         if (!$existing) {
             if (!\CAgent::AddAgent($name, 'restaurant.booking', 'N', 15, '', 'Y')) {
-                throw new \RuntimeException('Не удалось зарегистрировать агент CRM.');
+                throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_AGENT_REGISTER_FAILED'));
             }
         } elseif ((int)$existing['AGENT_INTERVAL'] !== 15) {
             $next = \ConvertTimeStamp(time() + 15, 'FULL');
             if (!\CAgent::Update((int)$existing['ID'], ['AGENT_INTERVAL' => 15, 'NEXT_EXEC' => $next])) {
-                throw new \RuntimeException('Не удалось обновить агент CRM.');
+                throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_AGENT_UPDATE_FAILED'));
             }
         }
     }

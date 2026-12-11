@@ -2,6 +2,10 @@ class ElementFactory {
     static themeId = BookingMapThemes.defaultThemeId;
     static colors = BookingMapThemes.getTheme(BookingMapThemes.defaultThemeId).colors;
 
+    static t(key) {
+        return t(key);
+    }
+
     static useTheme(themeId) {
         this.themeId = themeId;
         this.colors = BookingMapThemes.getTheme(themeId).colors;
@@ -74,7 +78,7 @@ class ElementFactory {
                     strokeWidth: 3
                 }));
                 group.add(line([-14, 0, 14, 0, 5, -9, 14, 0, 5, 9], colors.dark, 3));
-                group.add(text(attrs.name || 'Переход', -70, 87, 140, 14, {
+                group.add(text(attrs.name || this.t('NEW_TRANSITION'), -70, 87, 140, 14, {
                     fontStyle: 'bold'
                 }));
                 break;
@@ -135,7 +139,8 @@ class ElementFactory {
                         colors.light, 4
                     ));
 
-                    group.add(text('EXIT', -24, -40, 48, 12, {
+                    group.add(text(ElementFactory.t('MAP_LABEL_EXIT'), -24, -40, 48, 12, {
+                        localizationKey: 'MAP_LABEL_EXIT',
                         fontStyle: 'bold'
                     }));
                 }
@@ -236,7 +241,8 @@ class ElementFactory {
                     colors.light, 5
                 ));
 
-                group.add(text('BAR', -84, 22, 168, 14, {
+                group.add(text(ElementFactory.t('MAP_LABEL_BAR'), -84, 22, 168, 14, {
+                    localizationKey: 'MAP_LABEL_BAR',
                     fontStyle: 'bold',
                     letterSpacing: 5
                 }));
@@ -304,7 +310,8 @@ class ElementFactory {
                     {strokeEnabled: false}
                 ));
 
-                group.add(text('HOST', -36, 22, 72, 11, {
+                group.add(text(ElementFactory.t('MAP_LABEL_HOST'), -36, 22, 72, 11, {
+                    localizationKey: 'MAP_LABEL_HOST',
                     fontStyle: 'bold',
                     letterSpacing: 2
                 }));
@@ -403,7 +410,7 @@ class ElementFactory {
 
             case 'label':
                 group.add(text(
-                    attrs.text || 'Надпись',
+                    attrs.text || this.t('NEW_LABEL'),
                     -100, -12, 200, 22,
                     {fontStyle: 'normal'}
                 ));
@@ -427,7 +434,7 @@ class ElementFactory {
                 break;
 
             default:
-                throw new Error(`Неизвестный тип объекта: ${type}`);
+                throw new Error(this.t('UNKNOWN_OBJECT').replace('%s', type));
         }
 
         return group;
@@ -461,7 +468,9 @@ class ElementFactory {
                 group.add(circle(-37, -12, 4, colors.tableTop, {stroke: colors.tableEdge}));
                 if (type === 'exit') {
                     group.add(rectangle(-22, -39, 44, 20, colors.cushion, 5, {stroke: colors.border}));
-                    group.add(text('EXIT', -22, -35, 44, 11, {fontStyle: 'bold'}));
+                    group.add(text(ElementFactory.t('MAP_LABEL_EXIT'), -22, -35, 44, 11, {
+                        fontStyle: 'bold', localizationKey: 'MAP_LABEL_EXIT'
+                    }));
                 }
                 return true;
 
@@ -486,7 +495,9 @@ class ElementFactory {
                 for (let x = -62; x <= 62; x += 20) {
                     group.add(line([x, 20, x, 35], colors.wallDetail, 1.5));
                 }
-                group.add(text('BAR', -35, -13, 70, 18, {fontStyle: 'bold'}));
+                group.add(text(ElementFactory.t('MAP_LABEL_BAR'), -35, -13, 70, 18, {
+                    fontStyle: 'bold', localizationKey: 'MAP_LABEL_BAR'
+                }));
                 [-50, 0, 50].forEach(x => {
                     group.add(circle(x, 65, 16, colors.wall, {stroke: colors.tableEdge}));
                     group.add(circle(x, 65, 11, colors.upholstery, {stroke: colors.tableDetail}));
@@ -524,7 +535,7 @@ class ElementFactory {
                 return true;
 
             case 'label':
-                group.add(text(attrs.text || 'Надпись', -100, -15, 200, 22, {fontStyle: 'bold'}));
+                group.add(text(attrs.text || this.t('NEW_LABEL'), -100, -15, 200, 22, {fontStyle: 'bold'}));
                 group.add(line([-42, 13, 42, 13], colors.tableEdge, 2));
                 return true;
 

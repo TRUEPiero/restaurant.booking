@@ -2,10 +2,13 @@
 
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Mail\Event;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
+
+Loc::loadMessages(__FILE__);
 
 class ManagerNotificationService
 {
@@ -22,22 +25,22 @@ class ManagerNotificationService
                 'LID' => 'ru',
                 'EVENT_NAME' => self::EVENT_NAME,
                 'EVENT_TYPE' => 'email',
-                'NAME' => 'Новая бронь столика',
+                'NAME' => Loc::getMessage('RB_NOTIFY_EVENT_NAME'),
                 'DESCRIPTION' => implode("\n", [
-                    '#EMAIL_TO# - адреса менеджеров',
-                    '#RESERVATION_ID# - номер брони',
-                    '#CONTACT_NAME# - имя гостя',
-                    '#CONTACT_PHONE# - телефон гостя',
-                    '#GUEST_COUNT# - количество гостей',
-                    '#START_AT# - начало визита',
-                    '#END_AT# - окончание визита',
-                    '#HALL# - зал',
-                    '#TABLES# - столы',
-                    '#COMMENT# - комментарий',
+                    Loc::getMessage('RB_NOTIFY_EVENT_EMAIL_TO'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_RESERVATION_ID'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_CONTACT_NAME'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_CONTACT_PHONE'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_GUEST_COUNT'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_START_AT'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_END_AT'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_HALL'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_TABLES'),
+                    Loc::getMessage('RB_NOTIFY_EVENT_COMMENT'),
                 ]),
             ]);
             if (!$typeId) {
-                throw new \RuntimeException('Не удалось создать тип почтового события для брони.');
+                throw new \RuntimeException(Loc::getMessage('RB_NOTIFY_EVENT_CREATE_FAILED'));
             }
         }
 
@@ -54,7 +57,7 @@ class ManagerNotificationService
             $siteIds[] = $site['LID'];
         }
         if (!$siteIds) {
-            throw new \RuntimeException('Не найден активный сайт для почтового шаблона.');
+            throw new \RuntimeException(Loc::getMessage('RB_NOTIFY_SITE_NOT_FOUND'));
         }
 
         $message = new \CEventMessage();
@@ -64,19 +67,12 @@ class ManagerNotificationService
             'LID' => $siteIds,
             'EMAIL_FROM' => '#DEFAULT_EMAIL_FROM#',
             'EMAIL_TO' => '#EMAIL_TO#',
-            'SUBJECT' => 'Новая бронь №#RESERVATION_ID#',
+            'SUBJECT' => Loc::getMessage('RB_NOTIFY_MAIL_SUBJECT'),
             'BODY_TYPE' => 'text',
-            'MESSAGE' => "Новая заявка на бронирование №#RESERVATION_ID#\n\n"
-                . "Гость: #CONTACT_NAME#\n"
-                . "Телефон: #CONTACT_PHONE#\n"
-                . "Количество гостей: #GUEST_COUNT#\n"
-                . "Время визита: #START_AT# — #END_AT#\n"
-                . "Зал: #HALL#\n"
-                . "Столы: #TABLES#\n"
-                . "Комментарий: #COMMENT#\n",
+            'MESSAGE' => Loc::getMessage('RB_NOTIFY_MAIL_BODY'),
         ]);
         if (!$messageId) {
-            throw new \RuntimeException('Не удалось создать почтовый шаблон для брони.');
+            throw new \RuntimeException(Loc::getMessage('RB_NOTIFY_TEMPLATE_CREATE_FAILED'));
         }
     }
 
@@ -97,17 +93,17 @@ class ManagerNotificationService
                 'limit' => 1,
             ])->fetch();
             if (!$reservation) {
-                throw new \RuntimeException('Не найдена сохранённая бронь для уведомления.');
+                throw new \RuntimeException(Loc::getMessage('RB_NOTIFY_RESERVATION_NOT_FOUND'));
             }
 
-            $hallName = 'Не назначено';
+            $hallName = Loc::getMessage('RB_NOTIFY_UNASSIGNED');
             if ((int)$reservation['HALL_ID'] > 0) {
                 $hall = HallRepositoryTable::getList([
                     'select' => ['NAME'],
                     'filter' => ['=ID' => (int)$reservation['HALL_ID']],
                     'limit' => 1,
                 ])->fetch();
-                $hallName = $hall ? $hall['NAME'] : 'Не назначено';
+                $hallName = $hall ? $hall['NAME'] : Loc::getMessage('RB_NOTIFY_UNASSIGNED');
             }
 
             $tableNames = [];
@@ -131,8 +127,8 @@ class ManagerNotificationService
                     'START_AT' => $reservation['START_AT']->format('d.m.Y H:i'),
                     'END_AT' => $reservation['END_AT']->format('d.m.Y H:i'),
                     'HALL' => $hallName,
-                    'TABLES' => $tableNames ? implode(', ', $tableNames) : 'Не назначено',
-                    'COMMENT' => trim((string)$reservation['COMMENT_TEXT']) ?: 'Нет',
+                    'TABLES' => $tableNames ? implode(', ', $tableNames) : Loc::getMessage('RB_NOTIFY_UNASSIGNED'),
+                    'COMMENT' => trim((string)$reservation['COMMENT_TEXT']) ?: Loc::getMessage('RB_NOTIFY_NO_COMMENT'),
                 ],
             ]);
             if (!$result->isSuccess()) {

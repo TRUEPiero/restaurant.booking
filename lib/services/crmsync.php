@@ -3,12 +3,15 @@
 namespace Restaurant\Booking;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Bitrix\Main\Web\Json;
 use Restaurant\Booking\Repo\CrmSyncRepositoryTable;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
+
+Loc::loadMessages(__FILE__);
 
 class CrmSyncService
 {
@@ -139,7 +142,7 @@ class CrmSyncService
             'limit' => 1,
         ])->fetch();
         if (!$task || $task['STATUS'] !== CrmSyncRepositoryTable::STATUS_ERROR) {
-            throw new \InvalidArgumentException('Для этой брони повтор передачи недоступен.');
+            throw new \InvalidArgumentException(Loc::getMessage('RB_CRM_SYNC_RETRY_UNAVAILABLE'));
         }
         $result = CrmSyncRepositoryTable::update((int)$task['ID'], [
             'STATUS' => CrmSyncRepositoryTable::STATUS_PENDING,
@@ -148,7 +151,7 @@ class CrmSyncService
             'NEXT_ATTEMPT_AT' => new BitrixDateTime(),
         ]);
         if (!$result->isSuccess()) {
-            throw new \RuntimeException('Не удалось поставить передачу в очередь.');
+            throw new \RuntimeException(Loc::getMessage('RB_CRM_SYNC_QUEUE_FAILED'));
         }
     }
 
@@ -291,7 +294,7 @@ class CrmSyncService
         }
         $origin = ['ORIGINATOR_ID' => self::ORIGINATOR, 'ORIGIN_ID' => (string)$reservation['ID']];
         $common = [
-            'TITLE' => 'Бронь #' . $reservation['ID'],
+            'TITLE' => Loc::getMessage('RB_CRM_SYNC_RESERVATION_TITLE', ['#ID#' => $reservation['ID']]),
             'ASSIGNED_BY_ID' => (int)$task['RESPONSIBLE_ID'],
         ] + $origin;
         if ($task['MODE'] === CrmSettings::MODE_CONTACT_DEAL
@@ -352,23 +355,23 @@ class CrmSyncService
     {
         $statuses = ReservationService::getStatuses();
         $lines = [
-            'Визит: ' . $reservation['START_AT']->format('d.m.Y H:i')
+            Loc::getMessage('RB_CRM_SYNC_VISIT') . $reservation['START_AT']->format('d.m.Y H:i')
                 . ' — ' . $reservation['END_AT']->format('d.m.Y H:i'),
-            'Гостей: ' . (int)$reservation['GUEST_COUNT'],
-            'Статус: ' . ($statuses[(int)$reservation['STATUS']] ?? (string)$reservation['STATUS']),
-            'Место: ' . ($details['HALL'] !== '' ? $details['HALL'] : 'не назначено'),
+            Loc::getMessage('RB_CRM_SYNC_GUESTS') . (int)$reservation['GUEST_COUNT'],
+            Loc::getMessage('RB_CRM_SYNC_STATUS') . ($statuses[(int)$reservation['STATUS']] ?? (string)$reservation['STATUS']),
+            Loc::getMessage('RB_CRM_SYNC_PLACE') . ($details['HALL'] !== '' ? $details['HALL'] : Loc::getMessage('RB_CRM_SYNC_UNASSIGNED')),
         ];
         if ($details['TABLES'] !== '') {
-            $lines[] = 'Столы: ' . $details['TABLES'];
+            $lines[] = Loc::getMessage('RB_CRM_SYNC_TABLES') . $details['TABLES'];
         }
         if (trim((string)$reservation['CONTACT_NAME']) !== '') {
-            $lines[] = 'Гость: ' . $reservation['CONTACT_NAME'];
+            $lines[] = Loc::getMessage('RB_CRM_SYNC_GUEST') . $reservation['CONTACT_NAME'];
         }
         if (trim((string)$reservation['CONTACT_PHONE']) !== '') {
-            $lines[] = 'Телефон: ' . $reservation['CONTACT_PHONE'];
+            $lines[] = Loc::getMessage('RB_CRM_SYNC_PHONE') . $reservation['CONTACT_PHONE'];
         }
         if (trim((string)$reservation['COMMENT_TEXT']) !== '') {
-            $lines[] = 'Комментарий: ' . $reservation['COMMENT_TEXT'];
+            $lines[] = Loc::getMessage('RB_CRM_SYNC_COMMENT') . $reservation['COMMENT_TEXT'];
         }
         return implode("\n", $lines);
     }

@@ -2,9 +2,12 @@
 namespace Restaurant\Booking;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
+
+Loc::loadMessages(__FILE__);
 
 class HallService {
     public static function save(int $hallId, array $fields, string $mapJson, array $backgroundFile = []): int
@@ -14,10 +17,10 @@ class HallService {
         $transitions = HallMap::transitions($map);
         if ($transitions) {
             if ($hallId <= 0) {
-                throw new \DomainException('Сначала сохраните зал, затем добавьте переход.');
+                throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_SAVE_HALL_FIRST'));
             }
             if (isset($transitions[$hallId])) {
-                throw new \DomainException('Переход не может вести в тот же зал.');
+                throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_TRANSITION_SAME_HALL'));
             }
             $targets = HallRepositoryTable::getList([
                 'select' => ['ID'],
@@ -28,12 +31,12 @@ class HallService {
                 $activeTargets[(int)$target['ID']] = true;
             }
             if (count($activeTargets) !== count($transitions)) {
-                throw new \DomainException('Целевой зал перехода не найден или выключен.');
+                throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_TARGET_HALL_UNAVAILABLE'));
             }
         }
         $existingHall = $hallId > 0 ? HallRepositoryTable::getById($hallId)->fetch() : null;
         if ($hallId > 0 && !$existingHall) {
-            throw new \DomainException('Зал не найден.');
+            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_HALL_NOT_FOUND'));
         }
 
         $existingTables = [];
@@ -59,7 +62,7 @@ class HallService {
                 continue;
             }
             if (!isset($existingTables[$table['ID']]) || isset($seenIds[$table['ID']])) {
-                throw new \DomainException('Стол не принадлежит залу или повторяется на карте.');
+                throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_TABLE_HALL_MISMATCH'));
             }
             $seenIds[$table['ID']] = true;
         }
@@ -86,7 +89,7 @@ class HallService {
                 $background['imageId'] = $newBackgroundId;
             }
             if (!$background['imageId']) {
-                throw new \DomainException('Выберите изображение для фона.');
+                throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_REQUIRED'));
             }
         } else {
             $background['imageId'] = 0;
@@ -102,7 +105,7 @@ class HallService {
                 'ACTIVE' => ($fields['ACTIVE'] ?? 'N') === 'Y' ? 'Y' : 'N',
             ];
             if ($hallFields['NAME'] === '') {
-                throw new \DomainException('Укажите название зала.');
+                throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_HALL_NAME_REQUIRED'));
             }
 
             $result = $hallId > 0
@@ -128,7 +131,7 @@ class HallService {
 
                     $table = $tables[$uuid];
                     $tableFields = [
-                        'NAME' => $table['NAME'] !== '' ? $table['NAME'] : 'Стол ' . (count($seenIds) + 1),
+                        'NAME' => $table['NAME'] !== '' ? $table['NAME'] : Loc::getMessage('RB_HALL_SERVICE_DEFAULT_TABLE_NAME', ['#NUMBER#' => count($seenIds) + 1]),
                         'CAPACITY' => $table['CAPACITY'],
                         'ACTIVE' => $table['ACTIVE'],
                     ];
@@ -180,19 +183,19 @@ class HallService {
             || (int)($file['size'] ?? 0) > 5242880
             || empty($file['tmp_name'])
             || !is_uploaded_file($file['tmp_name'])) {
-            throw new \DomainException('Не удалось загрузить изображение фона (максимум 5 МБ).');
+            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_UPLOAD_FAILED'));
         }
         $image = getimagesize($file['tmp_name']);
         if (!$image || !in_array($image['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)) {
-            throw new \DomainException('Поддерживаются только PNG, JPEG и WebP.');
+            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_TYPE'));
         }
         $error = \CFile::CheckImageFile($file, 5242880, 5000, 5000);
         if ($error) {
-            throw new \DomainException('Изображение фона не прошло проверку.');
+            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_INVALID'));
         }
         $fileId = (int)\CFile::SaveFile($file, 'restaurant.booking');
         if ($fileId <= 0) {
-            throw new \RuntimeException('Не удалось сохранить изображение фона.');
+            throw new \RuntimeException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_SAVE_FAILED'));
         }
         return $fileId;
     }
