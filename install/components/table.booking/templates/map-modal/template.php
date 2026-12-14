@@ -53,43 +53,45 @@ require __DIR__ . '/../../view.php';
                 </rb-hall-map>
     <p v-if="mapError" class="booking-map-error" role="alert">{{ mapError }}</p>
 
-    <div v-if="focused && bookingDialogOpen && !success" class="booking-map-modal-backdrop" @click.self="closeTableForm">
-        <div class="booking-map-modal" role="dialog" aria-modal="true" :aria-label="t.MODAL_BOOKING.replace('%s', focused.NAME)" @keydown.esc.stop="closeTableForm">
-            <div class="booking-map-modal__head">
-                <div>
-                    <h3>{{ focused.NAME }}</h3>
-                    <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
+    <template v-if="focused && bookingDialogOpen && !success">
+        <div class="booking-map-modal-backdrop" @click.self="closeTableForm">
+            <div class="booking-map-modal" role="dialog" aria-modal="true" :aria-label="t.MODAL_BOOKING.replace('%s', focused.NAME)" @keydown.esc.stop="closeTableForm">
+                <div class="booking-map-modal__head">
+                    <div>
+                        <h3>{{ focused.NAME }}</h3>
+                        <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
+                    </div>
+                    <button type="button" class="booking-map-modal__close" :aria-label="t.CLOSE" @click="closeTableForm">×</button>
                 </div>
-                <button type="button" class="booking-map-modal__close" :aria-label="t.CLOSE" @click="closeTableForm">×</button>
+                <p class="booking-map-modal__status" :class="tableClass(focused)">{{ tableStatus(focused) }}</p>
+                <p v-if="isClosed(focused)" class="booking-help">{{ t.CLOSED_PERIOD }}:
+                    <span v-for="(interval, index) in tableClosedIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                </p>
+                <p v-if="isBusy(focused)" class="booking-help">{{ t.BUSY_PERIOD }}:
+                    <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
+                </p>
+
+                <form class="booking-map-modal__form" novalidate @submit.prevent="bookingAction === 'waitlist' ? submitWaitlist(focused) : submit()">
+                    <rb-duration-picker v-if="bookingAction === 'booking'" :messages="t" :duration-minutes="durationMinutes"
+                        :duration-options="durationOptions" :duration-label="durationLabel" :submitting="submitting"
+                        @select="changeDuration"></rb-duration-picker>
+
+                    <rb-contact-fields class="booking-map-modal__grid" :messages="t"
+                        :name="userName" :phone="userPhone" :guests="guestsCount" :field-errors="fieldErrors" :submitting="submitting"
+                        @update-name="userName = $event" @update-phone="userPhone = $event" @update-guests="guestsCount = $event"
+                        @validate="validateField" @clear="clearFieldError"></rb-contact-fields>
+                    <rb-comment-field v-model="comment" :messages="t" :rows="2" :submitting="submitting"></rb-comment-field>
+                    <div class="booking-map-modal__actions">
+                        <button v-if="bookingAction === 'booking'" type="submit" class="booking-submit" :disabled="submitting || loadingAvailability || !isSelected(focused)">
+                            {{ submitting ? t.SUBMITTING : t.SUBMIT }}
+                        </button>
+                        <button v-if="bookingAction === 'waitlist'" type="submit" class="booking-waitlist-button"
+                            :disabled="submitting || !isWaitlistEligible(focused)">{{ t.WAITLIST_ACTION }}</button>
+                        <span v-if="notice.type === 'error'" class="booking-field__error" role="alert">{{ notice.text }}</span>
+                        <span v-else-if="bookingAction === 'booking' && submitHint" class="booking-help">{{ submitHint }}</span>
+                    </div>
+                </form>
             </div>
-            <p class="booking-map-modal__status" :class="tableClass(focused)">{{ tableStatus(focused) }}</p>
-            <p v-if="isClosed(focused)" class="booking-help">{{ t.CLOSED_PERIOD }}:
-                <span v-for="(interval, index) in tableClosedIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
-            </p>
-            <p v-if="isBusy(focused)" class="booking-help">{{ t.BUSY_PERIOD }}:
-                <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
-            </p>
-
-            <form class="booking-map-modal__form" novalidate @submit.prevent="bookingAction === 'waitlist' ? submitWaitlist(focused) : submit()">
-                <rb-duration-picker v-if="bookingAction === 'booking'" :messages="t" :duration-minutes="durationMinutes"
-                    :duration-options="durationOptions" :duration-label="durationLabel" :submitting="submitting"
-                    @select="changeDuration"></rb-duration-picker>
-
-                <rb-contact-fields class="booking-map-modal__grid" :messages="t"
-                    :name="userName" :phone="userPhone" :guests="guestsCount" :field-errors="fieldErrors" :submitting="submitting"
-                    @update-name="userName = $event" @update-phone="userPhone = $event" @update-guests="guestsCount = $event"
-                    @validate="validateField" @clear="clearFieldError"></rb-contact-fields>
-                <rb-comment-field v-model="comment" :messages="t" :rows="2" :submitting="submitting"></rb-comment-field>
-                <div class="booking-map-modal__actions">
-                    <button v-if="bookingAction === 'booking'" type="submit" class="booking-submit" :disabled="submitting || loadingAvailability || !isSelected(focused)">
-                        {{ submitting ? t.SUBMITTING : t.SUBMIT }}
-                    </button>
-                    <button v-if="bookingAction === 'waitlist'" type="submit" class="booking-waitlist-button"
-                        :disabled="submitting || !isWaitlistEligible(focused)">{{ t.WAITLIST_ACTION }}</button>
-                    <span v-if="notice.type === 'error'" class="booking-field__error" role="alert">{{ notice.text }}</span>
-                    <span v-else-if="bookingAction === 'booking' && submitHint" class="booking-help">{{ submitHint }}</span>
-                </div>
-            </form>
         </div>
-    </div>
+    </template>
 </section>
