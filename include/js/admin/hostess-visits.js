@@ -14,6 +14,13 @@ window.bookingHostessVisits = function (context) {
                 version: 0, choices: [], placesReady: false, loadingPlaces: false, error: ''
             };
         },
+        computed: {
+            capacityWarning() {
+                return context.capacityMode !== 'off' && this.placesReady && this.selectedTables.length > 0
+                    && this.choices.filter(table => this.selectedTables.includes(table.id))
+                        .reduce((sum, table) => sum + table.capacity, 0) < this.item.guests;
+            }
+        },
         mounted() { this.loadPlaces(); },
         beforeDestroy() { this.version++; },
         methods: {
@@ -60,6 +67,7 @@ window.bookingHostessVisits = function (context) {
                 <fieldset :disabled="saving || loading">
                     <p v-if="error" role="alert">{{ error }}</p>
                     <legend>{{ t('EDIT') }}</legend>
+                    <p v-if="capacityWarning" role="alert">{{ t('CAPACITY_WARNING') }}</p>
                     <div class="rb-picker-field"><span class="rb-picker-label">{{ t('VISIT_START') }}</span>
                         <rb-date-time-picker v-model="visitStart" required @change="loadPlaces"></rb-date-time-picker>
                     </div>

@@ -1,7 +1,6 @@
 <?php
 
 use Bitrix\Main\Loader;
-use Bitrix\Main\Application;
 use Restaurant\Booking\BookingSettings;
 use Restaurant\Booking\AvailabilityService;
 use Restaurant\Booking\CrmSettings;
@@ -43,8 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
             'RESPONSIBLE_ID' => (int)($_POST['CRM_RESPONSIBLE_ID'] ?? 0),
             'CATEGORY_ID' => (int)($_POST['CRM_CATEGORY_ID'] ?? 0),
             'STAGE_ID' => (string)($_POST['CRM_STAGE_ID'] ?? ''),
-            'FIELD_MAP' => $_POST['CRM_FIELD_MAP'] ?? [],
-            'LEAD_FIELD_MAP' => $_POST['CRM_LEAD_FIELD_MAP'] ?? [],
+            'FIELD_MAP' => $_POST['CRM_FIELD_MAP'] ?? null,
+            'LEAD_FIELD_MAP' => $_POST['CRM_LEAD_FIELD_MAP'] ?? null,
         ];
         CrmSettings::save($crmSettings, trim($crmWebhook));
         $crmSettings = CrmSettings::get();
@@ -76,13 +75,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
             'OPEN_TIME' => $_POST['OPEN_TIME'] ?? null,
             'CLOSE_TIME' => $_POST['CLOSE_TIME'] ?? null,
             'NOTIFY_MANAGER' => isset($_POST['NOTIFY_MANAGER']) ? 'Y' : 'N',
+            'CAPACITY_MODE' => $_POST['CAPACITY_MODE'] ?? BookingSettings::CAPACITY_WARN,
             'COMBINE_HALLS' => isset($_POST['COMBINE_HALLS']) ? 'Y' : 'N',
             'MANAGER_EMAILS' => $_POST['MANAGER_EMAILS'] ?? '',
             'CLOSED_WEEKDAYS' => $_POST['CLOSED_WEEKDAYS'] ?? [],
             'DATE_EXCEPTIONS' => $_POST['DATE_EXCEPTIONS'] ?? [],
         ]);
-        $connection = Application::getConnection();
-        if (!$connection->lock(AvailabilityService::LOCK_NAME, 5)) {
+        try {
+            $locks = \Restaurant\Booking\AvailabilityLocks::catalog();
+        } catch (\Restaurant\Booking\BookingConflictException $error) {
             throw new \RuntimeException(GetMessage('RB_SETTINGS_BUSY'));
         }
         try {
@@ -109,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
                 $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_SETTINGS_SAVED'), 'TYPE' => 'OK']);
             }
         } finally {
-            $connection->unlock(AvailabilityService::LOCK_NAME);
+            $locks->release();
         }
     } catch (\InvalidArgumentException $error) {
         $message = new CAdminMessage([
@@ -145,6 +146,11 @@ $arAllOptions = array(
         Array("OPEN_TIME", GetMessage('RB_OPEN_TIME'), $settings['OPEN_TIME'], Array("text", 5)),
         Array("CLOSE_TIME", GetMessage('RB_CLOSE_TIME'), $settings['CLOSE_TIME'], Array("text", 5)),
         GetMessage('RB_HALL_MAPS'),
+        ['CAPACITY_MODE', GetMessage('RB_CAPACITY_MODE'), $settings['CAPACITY_MODE'], ['selectbox', [
+            BookingSettings::CAPACITY_WARN => GetMessage('RB_CAPACITY_WARN'),
+            BookingSettings::CAPACITY_STRICT => GetMessage('RB_CAPACITY_STRICT'),
+            BookingSettings::CAPACITY_OFF => GetMessage('RB_CAPACITY_OFF'),
+        ]]],
         Array("COMBINE_HALLS", GetMessage('RB_COMBINE_HALLS'), $settings['COMBINE_HALLS'], Array("checkbox", "Y")),
 
 		// Array("server_name", GetMessage("MAIN_OPTION_SERVERNAME"), $SERVER_NAME, Array("text", 30)),

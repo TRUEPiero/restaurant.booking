@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_HOSTESS_CAPACITY_WARNING'] = 'The selected tables have fewer seats than guests.';
 $MESS['RB_HOSTESS_MAP_LABEL_EXIT'] = 'EXIT';
 $MESS['RB_HOSTESS_MAP_LABEL_BAR'] = 'BAR';
 $MESS['RB_HOSTESS_MAP_LABEL_HOST'] = 'HOST';

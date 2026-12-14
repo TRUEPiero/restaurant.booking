@@ -2,7 +2,6 @@
 
 namespace Restaurant\Booking;
 
-use Bitrix\Main\Application;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
@@ -114,18 +113,18 @@ class AvailabilityService
                 Loc::getMessage('RB_AVAIL_INVALID_CLOSURE')
             );
         }
-        if ($tableId < 1 || !TableRepositoryTable::getById($tableId)->fetch()) {
-            throw new BookingValidationException(
-                BookingFailure::TABLE_NOT_FOUND,
-                Loc::getMessage('RB_AVAIL_TABLE_NOT_FOUND')
-            );
-        }
-
-        $connection = Application::getConnection();
-        if (!$connection->lock(self::LOCK_NAME, 5)) {
+        try {
+            $locks = AvailabilityLocks::catalog();
+        } catch (BookingConflictException $error) {
             throw new \RuntimeException(Loc::getMessage('RB_AVAIL_AVAILABILITY_BUSY'));
         }
         try {
+            if ($tableId < 1 || !TableRepositoryTable::getById($tableId)->fetch()) {
+                throw new BookingValidationException(
+                    BookingFailure::TABLE_NOT_FOUND,
+                    Loc::getMessage('RB_AVAIL_TABLE_NOT_FOUND')
+                );
+            }
             $affectedIds = array_map(static function (array $reservation): int {
                 return (int)$reservation['ID'];
             }, self::affectedReservations($start, $end, $tableId));
@@ -140,7 +139,7 @@ class AvailabilityService
 
             return ['id' => self::addClosure($tableId, $start, $end, $reason), 'affectedIds' => []];
         } finally {
-            $connection->unlock(self::LOCK_NAME);
+            $locks->release();
         }
     }
 

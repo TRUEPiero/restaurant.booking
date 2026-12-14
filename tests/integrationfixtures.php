@@ -43,7 +43,7 @@ namespace Bitrix\Main {
 namespace Bitrix\Main\Type {
     class DateTime extends \DateTime
     {
-        public static function createFromTimestamp(int $timestamp): static
+        public static function createFromTimestamp(int|float $timestamp): static
         {
             return new static('@' . $timestamp);
         }
@@ -54,9 +54,23 @@ namespace Bitrix\Main\Config {
     class Option
     {
         public static $settings = [];
+        public static $cursor = 0;
+
+        public static function set($module, $key, $value)
+        {
+            if ($key === 'crm_recovery_cursor') {
+                self::$cursor = (int)$value;
+                return;
+            }
+            assert($key === 'crm_integration');
+            self::$settings = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+        }
 
         public static function get($module, $key, $default)
         {
+            if ($key === 'crm_recovery_cursor') {
+                return self::$cursor;
+            }
             return $key === 'crm_integration' ? json_encode(self::$settings) : 'https://test.invalid/';
         }
     }
@@ -94,6 +108,41 @@ namespace Bitrix\Main\Localization {
 }
 
 namespace Restaurant\Booking\Repo {
+    class IntegrationLogTable
+    {
+        public static array $rows = [];
+        public static bool $fail = false;
+
+        public static function add($fields)
+        {
+            if (self::$fail) {
+                throw new \RuntimeException('private data');
+            }
+            $id = count(self::$rows) + 1;
+            self::$rows[$id] = ['ID' => $id] + $fields;
+            return new \CrmRows([]);
+        }
+
+        public static function getList($query)
+        {
+            $filter = $query['filter'];
+            $rows = array_filter(self::$rows, static function ($row) use ($filter) {
+                if (isset($filter['<=CREATED_AT'])) {
+                    return $row['CREATED_AT'] <= $filter['<=CREATED_AT'];
+                }
+                return $row['RESERVATION_ID'] === $filter['=RESERVATION_ID']
+                    && $row['CREATED_AT'] > $filter['>CREATED_AT'];
+            });
+            return new \CrmRows($rows);
+        }
+
+        public static function delete($id)
+        {
+            unset(self::$rows[$id]);
+            return new \CrmRows([]);
+        }
+    }
+
     class CrmSyncRepositoryTable
     {
         public const PROVIDER_BITRIX24 = 'bitrix24';
@@ -128,6 +177,11 @@ namespace Restaurant\Booking\Repo {
     class ReservationRepositoryTable
     {
         public static $row;
+        public static function getList($query)
+        {
+            return new \CrmRows(!empty(self::$row['SYNC_REVISION']) && self::$row['ID'] > $query['filter']['>ID']
+                ? [self::$row] : []);
+        }
         public static function getById($id) { return new \CrmRows([self::$row]); }
     }
 

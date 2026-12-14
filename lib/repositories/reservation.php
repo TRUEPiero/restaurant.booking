@@ -62,6 +62,8 @@ class ReservationRepositoryTable extends Entity\DataManager
             new Entity\StringField('CONTACT_NAME'),
             new Entity\StringField('CONTACT_PHONE'),
             new Entity\EnumField('SOURCE', ['values' => [self::SOURCE_PUBLIC, self::SOURCE_PHONE, self::SOURCE_WALK_IN, self::SOURCE_WAITLIST], 'default_value' => self::SOURCE_PUBLIC]),
+            new Entity\IntegerField('SYNC_REVISION', ['default_value' => 0]),
+            new Entity\TextField('SYNC_ROUTES'),
             new Entity\IntegerField('GUEST_COUNT'),
             new Entity\ReferenceField(
                 'HALL',

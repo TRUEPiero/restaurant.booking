@@ -3,6 +3,7 @@
 namespace Restaurant\Booking;
 
 use Bitrix\Main\Application;
+use Bitrix\Main\Config\Option;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Bitrix\Main\Web\Json;
@@ -17,6 +18,25 @@ class CrmSyncService
 {
     private const MAX_ATTEMPTS = 5;
     public const PROVIDER_CODE = CrmSyncRepositoryTable::PROVIDER_BITRIX24;
+
+    public static function deliveryRoute(?array $previous): ?array
+    {
+        $settings = CrmSettings::get();
+        if ($settings['ENABLED'] !== 'Y') {
+            return null;
+        }
+        return $previous ?? array_intersect_key($settings, array_flip([
+            'PORTAL_ID', 'MODE', 'RESPONSIBLE_ID', 'CATEGORY_ID', 'STAGE_ID',
+        ]));
+    }
+
+    private static function route(array $row): ?array
+    {
+        if (empty($row['SYNC_ROUTES'])) {
+            return null;
+        }
+        return Json::decode($row['SYNC_ROUTES'])[self::PROVIDER_CODE] ?? null;
+    }
 
     public static function reservationChanged(int $reservationId): void
     {
@@ -39,21 +59,33 @@ class CrmSyncService
         }
         try {
             $task = CrmSyncRepositoryTable::getList([
-                'select' => ['ID', 'STATUS', 'REQUESTED_VERSION'],
+                'select' => ['ID', 'STATUS', 'REQUESTED_VERSION', 'MODE', 'PORTAL_ID', 'FIELD_MAP', 'SOURCE_REVISION'],
                 'filter' => ['=RESERVATION_ID' => $reservationId, '=PROVIDER' => self::PROVIDER_CODE],
                 'limit' => 1,
             ])->fetch();
+            $reservation = ReservationRepositoryTable::getById($reservationId)->fetch();
+            if (!$reservation) {
+                return null;
+            }
+            $route = self::route($reservation);
+            $revision = (int)($route['revision'] ?? 0);
+            if ($revision && $task && (int)$task['SOURCE_REVISION'] >= $revision) {
+                return null;
+            }
+            if (!$task && $route) {
+                if ($route['PORTAL_ID'] !== $settings['PORTAL_ID']) {
+                    return null;
+                }
+                $settings = $route + $settings;
+            }
             if ($task) {
                 $fields = [
+                    'SOURCE_REVISION' => $revision,
                     'REQUESTED_VERSION' => (int)$task['REQUESTED_VERSION'] + 1,
                     'ATTEMPTS' => 0,
                     'ERROR_CODE' => null,
                     'NEXT_ATTEMPT_AT' => new BitrixDateTime(),
-                    'FIELD_MAP' => Json::encode([
-                        'ENTITY' => $settings['MODE'] === CrmSettings::MODE_LEAD ? 'lead' : 'deal',
-                        'FIELDS' => $settings['MODE'] === CrmSettings::MODE_LEAD
-                            ? $settings['LEAD_FIELD_MAP'] : $settings['FIELD_MAP'],
-                    ]),
+                    'FIELD_MAP' => self::fieldMap($settings, $task),
                 ];
                 if ($task['STATUS'] !== CrmSyncRepositoryTable::STATUS_SENDING) {
                     $fields['STATUS'] = CrmSyncRepositoryTable::STATUS_PENDING;
@@ -70,14 +102,11 @@ class CrmSyncService
                 'RESPONSIBLE_ID' => $settings['RESPONSIBLE_ID'],
                 'CATEGORY_ID' => $settings['CATEGORY_ID'],
                 'STAGE_ID' => $settings['STAGE_ID'],
-                'FIELD_MAP' => Json::encode([
-                    'ENTITY' => $settings['MODE'] === CrmSettings::MODE_LEAD ? 'lead' : 'deal',
-                    'FIELDS' => $settings['MODE'] === CrmSettings::MODE_LEAD
-                        ? $settings['LEAD_FIELD_MAP'] : $settings['FIELD_MAP'],
-                ]),
+                'FIELD_MAP' => self::fieldMap($settings),
                 'STATUS' => CrmSyncRepositoryTable::STATUS_PENDING,
                 'ATTEMPTS' => 0,
                 'REQUESTED_VERSION' => 1,
+                'SOURCE_REVISION' => $revision,
                 'SENT_VERSION' => 0,
                 'NEXT_ATTEMPT_AT' => new BitrixDateTime(),
             ]);
@@ -88,6 +117,17 @@ class CrmSyncService
         } finally {
             $connection->unlock($lockName);
         }
+    }
+
+    private static function fieldMap(array $settings, ?array $task = null): string
+    {
+        $lead = ($task['MODE'] ?? $settings['MODE']) === CrmSettings::MODE_LEAD;
+        $key = $lead ? 'LEAD_FIELD_MAP' : 'FIELD_MAP';
+        if ($task && ($task['PORTAL_ID'] !== $settings['PORTAL_ID']
+            || !in_array($key, $settings['MAPPED_KEYS'] ?? [], true))) {
+            return (string)$task['FIELD_MAP'];
+        }
+        return Json::encode(['ENTITY' => $lead ? 'lead' : 'deal', 'FIELDS' => $settings[$key]]);
     }
 
     private static function lockName(int $reservationId): string
@@ -110,11 +150,60 @@ class CrmSyncService
         });
     }
 
+    private static function recoverMissing(): void
+    {
+        $cursor = (int)Option::get('restaurant.booking', 'crm_recovery_cursor', '0');
+        $rows = ReservationRepositoryTable::getList([
+            'select' => ['ID', 'SYNC_ROUTES'],
+            'filter' => ['>ID' => $cursor, '>SYNC_REVISION' => 0],
+            'order' => ['ID' => 'ASC'],
+            'limit' => 100,
+        ]);
+        $missing = [];
+        $last = 0;
+        while ($row = $rows->fetch()) {
+            $last = (int)$row['ID'];
+            $route = self::route($row);
+            if ($route) {
+                $missing[$last] = (int)$route['revision'];
+            }
+        }
+        if ($missing) {
+            $tasks = CrmSyncRepositoryTable::getList([
+                'select' => ['RESERVATION_ID', 'SOURCE_REVISION'],
+                'filter' => ['=PROVIDER' => self::PROVIDER_CODE, '@RESERVATION_ID' => array_keys($missing)],
+            ]);
+            while ($task = $tasks->fetch()) {
+                $id = (int)$task['RESERVATION_ID'];
+                if ((int)$task['SOURCE_REVISION'] >= ($missing[$id] ?? 0)) {
+                    unset($missing[$id]);
+                }
+            }
+            foreach (array_keys($missing) as $id) {
+                try {
+                    self::enqueue($id);
+                } catch (\Throwable $error) {
+                    IntegrationJournal::record($id, self::PROVIDER_CODE, 'recover', $missing[$id], 1, 'CRM_RECOVERY_ERROR');
+                    \AddMessage2Log('CRM_RECOVERY_ERROR reservation #' . $id, 'restaurant.booking');
+                }
+            }
+        }
+        if ($last !== $cursor) {
+            Option::set('restaurant.booking', 'crm_recovery_cursor', (string)$last);
+        }
+    }
+
     public static function runAgent(): string
     {
+        IntegrationJournal::purge();
         $agent = '\\Restaurant\\Booking\\CrmSyncService::runAgent();';
         if (CrmSettings::get()['ENABLED'] !== 'Y') {
             return $agent;
+        }
+        try {
+            self::recoverMissing();
+        } catch (\Throwable $error) {
+            \AddMessage2Log('CRM_RECOVERY_ERROR', 'restaurant.booking');
         }
         $now = new BitrixDateTime();
         $stale = BitrixDateTime::createFromTimestamp(time() - 600);
@@ -220,12 +309,23 @@ class CrmSyncService
                 return;
             }
             $settings = CrmSettings::get();
-            if ($task['PORTAL_ID'] !== $settings['PORTAL_ID']) {
+            $webhook = CrmSettings::webhook();
+            if (empty($task['PORTAL_ID']) || $task['PORTAL_ID'] !== $settings['PORTAL_ID']
+                || $task['PORTAL_ID'] !== CrmSettings::portalId($webhook)) {
+                self::recordAttempt($task, 'CRM_PORTAL_CHANGED');
                 self::update($id, ['STATUS' => CrmSyncRepositoryTable::STATUS_ERROR, 'ERROR_CODE' => 'CRM_PORTAL_CHANGED']);
                 return;
             }
-            $webhook = CrmSettings::webhook();
+            if (!in_array($task['MODE'], [CrmSettings::MODE_CONTACT_DEAL, CrmSettings::MODE_DEAL, CrmSettings::MODE_LEAD], true)
+                || (!empty($task['LEAD_ID']) && $task['MODE'] !== CrmSettings::MODE_LEAD)
+                || (!empty($task['DEAL_ID']) && $task['MODE'] === CrmSettings::MODE_LEAD)) {
+                self::recordAttempt($task, 'CRM_INVALID_MODE');
+                self::update($id, ['STATUS' => CrmSyncRepositoryTable::STATUS_ERROR, 'ERROR_CODE' => 'CRM_INVALID_MODE']);
+                return;
+            }
+            $task['FIELD_MAP'] = self::fieldMap($settings, $task);
             self::update($id, [
+                'FIELD_MAP' => $task['FIELD_MAP'],
                 'STATUS' => CrmSyncRepositoryTable::STATUS_SENDING,
                 'CLAIMED_AT' => new BitrixDateTime(),
                 'ATTEMPTS' => (int)$task['ATTEMPTS'] + 1,
@@ -240,6 +340,7 @@ class CrmSyncService
         } catch (\Throwable $caught) {
             $error = $caught;
         }
+        self::recordAttempt($task, $error ? $error->getMessage() : null);
 
         if (!$connection->lock($lockName, 5)) {
             throw new \RuntimeException('CRM_QUEUE_LOCK_ERROR');
@@ -272,17 +373,26 @@ class CrmSyncService
                 return;
             }
             $attempts = (int)$current['ATTEMPTS'];
-            $code = preg_replace('/[^A-Z0-9_]/', '', strtoupper($error->getMessage()));
+            $code = IntegrationJournal::errorCode($error->getMessage());
             $terminal = $attempts >= self::MAX_ATTEMPTS || $code === 'CRM_AMBIGUOUS_RESULT';
             self::update($id, [
                 'STATUS' => $terminal ? CrmSyncRepositoryTable::STATUS_ERROR : CrmSyncRepositoryTable::STATUS_PENDING,
-                'ERROR_CODE' => substr($code ?: 'CRM_UNKNOWN_ERROR', 0, 100),
+                'ERROR_CODE' => $code,
                 'NEXT_ATTEMPT_AT' => $terminal ? null : BitrixDateTime::createFromTimestamp(time() + 60 * (2 ** $attempts)),
                 'CLAIMED_AT' => null,
             ]);
         } finally {
             $connection->unlock($lockName);
         }
+    }
+
+    private static function recordAttempt(array $task, ?string $error): void
+    {
+        $operation = !empty($task['LEAD_ID']) || !empty($task['DEAL_ID']) ? 'update' : 'create';
+        IntegrationJournal::record(
+            (int)$task['RESERVATION_ID'], self::PROVIDER_CODE, $operation,
+            (int)$task['REQUESTED_VERSION'], (int)$task['ATTEMPTS'] + 1, $error
+        );
     }
 
     private static function send(array $task, CrmClient $client): void

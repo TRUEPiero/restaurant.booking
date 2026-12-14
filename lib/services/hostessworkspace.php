@@ -127,7 +127,7 @@ final class HostessWorkspaceService
     {
         $closed = [];
         $tableRows = TableRepositoryTable::getList([
-            'select' => ['ID', 'NAME', 'CAPACITY', 'CODE', 'HALL_ID'],
+            'select' => ['ID', 'NAME', 'CAPACITY', 'CODE', 'HALL_ID', 'JOIN_IDS'],
             'filter' => ['@HALL_ID' => $hallIds, '=ACTIVE' => 'Y'],
             'order' => ['NAME' => 'ASC'],
         ]);
@@ -155,6 +155,7 @@ final class HostessWorkspaceService
                 'hallName' => (string)($hall['HALL_NAMES'][(int)$row['HALL_ID']] ?? ''),
                 'name' => (string)$row['NAME'],
                 'capacity' => (int)$row['CAPACITY'],
+                'joinIds' => json_decode($row['JOIN_IDS'] ?? '[]', true) ?: [],
                 'code' => (string)$row['CODE'],
                 'state' => isset($busyUntil[$id]) ? 'busy' : (isset($closed[$id]) ? 'closed' : 'free'),
                 'busyUntil' => $busyUntil[$id] ?? null,

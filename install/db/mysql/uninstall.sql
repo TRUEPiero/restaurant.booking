@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS booking_integration_log;
 DROP TABLE IF EXISTS booking_reservation_table;
 DROP TABLE IF EXISTS booking_reservation;
 DROP TABLE IF EXISTS booking_table;

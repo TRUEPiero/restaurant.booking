@@ -26,6 +26,7 @@ final class PublicBookingError
         BookingFailure::TABLE_OCCUPIED => 'RB_AJAX_CONFLICT',
         BookingFailure::TABLE_CLOSED => 'RB_AJAX_TABLE_CLOSED',
         BookingFailure::OUTSIDE_WORKING_HOURS => 'RB_AJAX_WORKING_HOURS',
+        BookingFailure::CAPACITY_MISMATCH => 'RB_AJAX_CAPACITY',
         BookingFailure::WAITLIST_CAPACITY_MISMATCH => 'RB_AJAX_TABLE_UNAVAILABLE',
         BookingFailure::WAITLIST_TABLE_FREE => 'RB_AJAX_WAITLIST_FREE',
         BookingFailure::CONTACT_TOO_LONG => 'RB_AJAX_COMMENT_LONG',

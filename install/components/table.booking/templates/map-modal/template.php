@@ -38,7 +38,7 @@ require __DIR__ . '/../../view.php';
                         <div class="booking-map-card__actions">
                             <button v-if="!isBusy(focused) && !isClosed(focused)" type="button" class="booking-submit"
                                 :disabled="loadingAvailability || !isSelected(focused)" @click="openTableForm('booking')">{{ t.BOOK_TABLE }}</button>
-                            <button v-if="isBusy(focused) && isWaitlistEligible(focused)" type="button" class="booking-waitlist-button"
+                            <button v-if="isWaitlistEligible(focused)" type="button" class="booking-waitlist-button"
                                 @click="openTableForm('waitlist')">{{ t.WAITLIST_ACTION }}</button>
                         </div>
                         <div class="booking-map-card__schedule">
@@ -82,6 +82,7 @@ require __DIR__ . '/../../view.php';
                         @validate="validateField" @clear="clearFieldError"></rb-contact-fields>
                     <rb-comment-field v-model="comment" :messages="t" :rows="2" :submitting="submitting"></rb-comment-field>
                     <div class="booking-map-modal__actions">
+                        <small v-if="capacityWarning && bookingAction === 'booking'" role="alert">{{ t.WAITLIST_CAPACITY }}</small>
                         <button v-if="bookingAction === 'booking'" type="submit" class="booking-submit" :disabled="submitting || loadingAvailability || !isSelected(focused)">
                             {{ submitting ? t.SUBMITTING : t.SUBMIT }}
                         </button>

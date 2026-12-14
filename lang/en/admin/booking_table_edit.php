@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_JOIN_TABLES'] = 'Adjacent tables in one group with this table';
 $MESS['RB_ACCESS_DENIED'] = 'Access denied';
 $MESS['RB_MAIN'] = 'General';
 $MESS['RB_TABLE_DETAILS'] = 'Table details';

@@ -32,6 +32,7 @@ class TableBookingComponent extends CBitrixComponent {
             $this->arResult['HALLS'] = HallGroupService::groups($this->arResult['HALLS']);
         }
         $this->arResult['BOOKING_SETTINGS'] = [
+            'CAPACITY_MODE' => $settings['CAPACITY_MODE'],
             'ALL_DAY' => $settings['ALL_DAY'],
             'OPEN_TIME' => $settings['OPEN_TIME'],
             'CLOSE_TIME' => $settings['CLOSE_TIME'],

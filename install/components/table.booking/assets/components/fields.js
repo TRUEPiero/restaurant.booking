@@ -162,11 +162,11 @@
                             <small>{{ t('CLOSED_PERIOD') }}</small>
                             <span v-for="(interval, index) in focused.closedPeriods" :key="index">{{ interval }}</span>
                         </div>
-                        <div v-if="focused.busy" class="booking-table-dialog__period">
+                        <div v-if="focused.busy || focused.waitlist" class="booking-table-dialog__period">
                             <small>{{ t('BUSY_PERIOD') }}</small>
                             <span v-for="(interval, index) in focused.busyPeriods" :key="index">{{ interval }}</span>
                         </div>
-                        <div v-if="focused.busy && !focused.closed" class="booking-table-dialog__waitlist">
+                        <div v-if="focused.waitlist" class="booking-table-dialog__waitlist">
                             <button type="button" class="booking-waitlist-button" :disabled="submitting" @click="$emit('waitlist', focused.table)">{{ t('WAITLIST_ACTION') }}</button>
                             <small>{{ t('WAITLIST_HINT') }}</small>
                         </div>

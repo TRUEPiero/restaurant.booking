@@ -12,6 +12,11 @@ Loc::loadMessages(__FILE__);
 class HallService {
     public static function save(int $hallId, array $fields, string $mapJson, array $backgroundFile = []): int
     {
+        return PlacementService::locked(static fn() => self::saveLocked($hallId, $fields, $mapJson, $backgroundFile));
+    }
+
+    private static function saveLocked(int $hallId, array $fields, string $mapJson, array $backgroundFile): int
+    {
         $map = HallMap::decode($mapJson);
         $tables = HallMap::tables($map);
         $transitions = HallMap::transitions($map);
@@ -43,7 +48,7 @@ class HallService {
         $tableIdsByCode = [];
         if ($hallId > 0) {
             $rows = TableRepositoryTable::getList([
-                'select' => ['ID', 'CODE'],
+                'select' => ['ID', 'CODE', 'ACTIVE', 'NAME', 'CAPACITY'],
                 'filter' => ['=HALL_ID' => $hallId],
                 'order' => ['ID' => 'ASC'],
             ]);
@@ -79,6 +84,15 @@ class HallService {
                 // Карты старого формата могли быть обрезаны прежним полем varchar(255).
             }
         }
+        $disabled = array_diff(self::oldTableIds($oldMap), array_keys($seenIds));
+        foreach ($tables as $table) {
+            if ($table['ID'] && $table['ACTIVE'] === 'N') {
+                $disabled[] = $table['ID'];
+            }
+        }
+        $disabled = array_filter($disabled, static fn($id) => ($existingTables[$id]['ACTIVE'] ?? 'N') === 'Y');
+        $hideHall = $existingHall && $existingHall['ACTIVE'] === 'Y' && ($fields['ACTIVE'] ?? 'N') !== 'Y';
+        PlacementService::confirm($hideHall ? $hallId : 0, array_values($disabled), $fields['CONFIRM'] ?? '');
         $oldBackgroundId = (int)($oldMap['attrs']['background']['imageId'] ?? 0);
         $background = $map['attrs']['background'] ?? ['kind' => 'color', 'color' => '#ffffff', 'imageId' => 0];
         $newBackgroundId = 0;
@@ -108,12 +122,11 @@ class HallService {
                 throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_HALL_NAME_REQUIRED'));
             }
 
-            $result = $hallId > 0
-                ? HallRepositoryTable::update($hallId, $hallFields)
-                : HallRepositoryTable::add($hallFields);
-            self::requireSuccess($result);
             if ($hallId === 0) {
+                $result = HallRepositoryTable::add($hallFields);
+                self::requireSuccess($result);
                 $hallId = (int)$result->getId();
+                $hallFields = [];
             }
 
             $map['children'] = $map['children'] ?? [];
@@ -136,8 +149,11 @@ class HallService {
                         'ACTIVE' => $table['ACTIVE'],
                     ];
                     if ($table['ID'] > 0) {
-                        self::requireSuccess(TableRepositoryTable::update($table['ID'], $tableFields));
                         $tableId = $table['ID'];
+                        $changes = array_diff_assoc($tableFields, $existingTables[$tableId]);
+                        if ($changes) {
+                            self::requireSuccess(TableRepositoryTable::update($tableId, $changes));
+                        }
                     } else {
                         $tableFields['HALL_ID'] = $hallId;
                         $tableFields['CODE'] = $uuid;
@@ -156,12 +172,16 @@ class HallService {
             unset($layer);
 
             foreach (self::oldTableIds($oldMap) as $oldTableId) {
-                if (isset($existingTables[$oldTableId]) && !isset($seenIds[$oldTableId])) {
+                if (($existingTables[$oldTableId]['ACTIVE'] ?? 'N') === 'Y' && !isset($seenIds[$oldTableId])) {
                     self::requireSuccess(TableRepositoryTable::update($oldTableId, ['ACTIVE' => 'N']));
                 }
             }
 
-            self::requireSuccess(HallRepositoryTable::update($hallId, ['MAP' => Json::encode($map)]));
+            $hallFields['MAP'] = Json::encode($map);
+            $changes = array_diff_assoc($hallFields, $existingHall ?: []);
+            if ($changes) {
+                self::requireSuccess(HallRepositoryTable::update($hallId, $changes));
+            }
             $connection->commitTransaction();
         } catch (\Throwable $exception) {
             $connection->rollbackTransaction();

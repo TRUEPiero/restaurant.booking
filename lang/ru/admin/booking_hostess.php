@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_HOSTESS_CAPACITY_WARNING'] = 'Мест за выбранными столами меньше, чем гостей.';
 $MESS['RB_HOSTESS_MAP_LABEL_EXIT'] = 'ВЫХОД';
 $MESS['RB_HOSTESS_MAP_LABEL_BAR'] = 'БАР';
 $MESS['RB_HOSTESS_MAP_LABEL_HOST'] = 'ХОСТЕС';

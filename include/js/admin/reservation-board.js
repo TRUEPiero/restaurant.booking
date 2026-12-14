@@ -118,6 +118,13 @@ BookingWorkspace.mount('booking-board', (root, config) => {
 
     const TableAssignment = {
         props: ['detail', 'halls', 'saving'],
+        computed: {
+            capacityWarning() {
+                return config.capacityMode !== 'off' && this.selectedTables.length > 0
+                    && this.available.filter(table => this.selectedTables.includes(table.id))
+                        .reduce((sum, table) => sum + table.capacity, 0) < this.detail.guests;
+            }
+        },
         data() {
             return {
                 assignHall: this.detail.hallId ? String(this.detail.hallId) : '',
@@ -162,6 +169,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                     <input :disabled="saving" v-model="selectedTables" type="checkbox" :value="table.id">
                     <span>{{ table.name }} · {{ table.capacity }}</span>
                 </label>
+                <p v-if="capacityWarning" role="alert">{{ t('CAPACITY_WARNING') }}</p>
                 <button class="rb-button rb-primary" :disabled="saving || !selectedTables.length" @click="assignTables">{{ t('SAVE') }}</button>
             </div>`
     };
@@ -189,7 +197,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                 this.saving = true;
                 this.error = '';
                 try {
-                    this.detail = await request(action, {id: this.id, ...params}, true);
+                    this.detail = await request(action, {id: this.id, ...params, includeJournal: 'Y'}, true);
                     this.$emit('saved', action);
                 } catch (error) {
                     this.error = error.message;
@@ -234,6 +242,17 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                             <button v-if="detail.crm.status === 'error'" class="rb-button" :disabled="saving" @click="retryCrm">{{ t('CRM_RETRY') }}</button>
                         </dd>
                     </dl>
+                    <details v-if="detail.journal && detail.journal.length">
+                        <summary>{{ t('LOG') }}</summary>
+                        <p v-for="entry in detail.journal" :key="entry.ID">
+                            {{ entry.CREATED_AT }} · {{ t('LOG_' + entry.PROVIDER.toUpperCase()) }}
+                            · {{ t('LOG_' + entry.OPERATION.toUpperCase()) }}
+                            <span v-if="Number(entry.REVISION)"> · {{ t('LOG_VERSION') }} {{ entry.REVISION }}</span>
+                            · {{ t('LOG_ATTEMPT') }} {{ entry.ATTEMPT }}
+                            · {{ t('LOG_' + entry.OUTCOME.toUpperCase()) }}
+                            <span v-if="entry.ERROR_CODE"> · {{ entry.ERROR_CODE }}</span>
+                        </p>
+                    </details>
                     <div class="rb-actions">
                         <button v-for="status in detail.transitions" :key="status" class="rb-button" :disabled="saving" @click="changeStatus(status)">{{ statuses[status] }}</button>
                     </div>

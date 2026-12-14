@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_JOIN_TABLES'] = 'Соседние столы для одной группы с этим столом';
 $MESS['RB_ACCESS_DENIED'] = 'Доступ запрещён';
 $MESS['RB_MAIN'] = 'Основное';
 $MESS['RB_TABLE_DETAILS'] = 'Основные параметры стола';

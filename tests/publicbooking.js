@@ -48,7 +48,10 @@ async function runBookingChecks(waitlist = false) {
     if (calls.length !== before + 2) throw Error('time change');
     const settings = vm.bookingSettings;
     vm.bookingSettings = {...settings, ALL_DAY: 'N', OPEN_TIME: '18:00', CLOSE_TIME: '02:00'};
-    if (!vm.timeOptions.includes('23:50') || vm.timeOptions.includes('00:10')) throw Error('night');
+    if (!vm.timeOptions.includes('23:50') || !vm.timeOptions.includes('01:30')
+        || vm.timeOptions.includes('01:40') || vm.isIntervalAllowed(vm.bookingDate, '00:10', 120)) {
+        throw Error('night');
+    }
     vm.bookingSettings = settings;
 
     const index = waitlist ? 2 : 0;

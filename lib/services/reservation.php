@@ -97,10 +97,13 @@ class ReservationService
      */
     private static function validateTables(
         int $hallId,
-        array $tableIds
+        array $tableIds,
+        int $guests,
+        bool $strict = false,
+        int $groupOwner = 0
     ): void {
         $result = TableRepositoryTable::getList([
-            'select' => ['ID'],
+            'select' => ['ID', 'CAPACITY', 'JOIN_IDS'],
             'filter' => [
                 '@ID' => $tableIds,
                 '=HALL_ID' => $hallId,
@@ -109,15 +112,30 @@ class ReservationService
         ]);
 
         $availableIds = [];
+        $capacity = 0;
+        $group = [];
 
         while ($row = $result->fetch()) {
             $availableIds[] = (int)$row['ID'];
+            $capacity += (int)$row['CAPACITY'];
+            if ($groupOwner === (int)$row['ID']) {
+                $group = json_decode($row['JOIN_IDS'] ?? '[]', true) ?: [];
+                $group[] = $groupOwner;
+            }
         }
 
-        if (array_diff($tableIds, $availableIds)) {
+        sort($group, SORT_NUMERIC);
+        sort($tableIds, SORT_NUMERIC);
+        if (array_diff($tableIds, $availableIds) || ($groupOwner && ($tableIds !== $group || count($group) < 2))) {
             throw new BookingValidationException(
                 BookingFailure::TABLE_UNAVAILABLE,
                 Loc::getMessage('RB_RESERVATION_ERROR_TABLE_UNAVAILABLE')
+            );
+        }
+        if ($guests > $capacity && ($strict || BookingSettings::get()['CAPACITY_MODE'] === BookingSettings::CAPACITY_STRICT)) {
+            throw new BookingConflictException(
+                BookingFailure::CAPACITY_MISMATCH,
+                Loc::getMessage('RB_RESERVATION_ERROR_CAPACITY_MISMATCH')
             );
         }
     }
@@ -136,24 +154,9 @@ class ReservationService
         $guestCount,
         $comment
     ): int {
-        $userId = (int)$userId;
-        $hallId = (int)$hallId;
-        $ids = ReservationValidator::normalizeTableIds($tableIds);
-        if ($hallId < 0 || ($ids && $hallId === 0)) {
-            throw new BookingValidationException(
-                BookingFailure::HALL_REQUIRED,
-                Loc::getMessage('RB_RESERVATION_ERROR_HALL_REQUIRED')
-            );
-        }
-
-        $start = self::parseStart($startValue);
-        $duration = $ids
-            ? ReservationValidator::validateDuration($durationMinutes)
-            : self::DEFAULT_DURATION_MINUTES;
-        $visit = ReservationInterval::fromDuration($start, $duration);
-        [$name, $phone, $guestCount] = ReservationValidator::validateContact($name, $phone, $guestCount);
-        return self::save($userId, $hallId, $ids, $visit, $name, $phone, $guestCount,
-            $comment, ReservationRepositoryTable::SOURCE_PUBLIC, ReservationRepositoryTable::STATUS_NEW);
+        return self::save(ReservationInput::fromPublic(compact(
+            'userId', 'hallId', 'tableIds', 'startValue', 'durationMinutes', 'name', 'phone', 'guestCount', 'comment'
+        )));
     }
 
     public static function createManual(
@@ -165,42 +168,12 @@ class ReservationService
         $name,
         $phone,
         $guestCount,
-        $comment
+        $comment,
+        int $groupOwner = 0
     ): int {
-        if (!in_array($source, [ReservationRepositoryTable::SOURCE_PHONE, ReservationRepositoryTable::SOURCE_WALK_IN], true)) {
-            throw new BookingValidationException(
-                BookingFailure::MANUAL_TYPE_REQUIRED,
-                Loc::getMessage('RB_RESERVATION_ERROR_MANUAL_TYPE_REQUIRED')
-            );
-        }
-        $hallId = (int)$hallId;
-        $ids = ReservationValidator::normalizeTableIds($tableIds);
-        if ($hallId < 0 || ($ids && $hallId === 0)) {
-            throw new BookingValidationException(
-                BookingFailure::HALL_REQUIRED,
-                Loc::getMessage('RB_RESERVATION_ERROR_HALL_REQUIRED')
-            );
-        }
-        if ($source === ReservationRepositoryTable::SOURCE_WALK_IN && !$ids) {
-            throw new BookingValidationException(
-                BookingFailure::SEATING_TABLE_REQUIRED,
-                Loc::getMessage('RB_RESERVATION_ERROR_SEATING_TABLE_REQUIRED')
-            );
-        }
-
-        if ($source === ReservationRepositoryTable::SOURCE_WALK_IN) {
-            $now = new \DateTimeImmutable();
-            $start = $now->setTime((int)$now->format('H'), (int)$now->format('i'));
-        } else {
-            $start = self::parseStart($startValue);
-        }
-        $duration = $ids ? ReservationValidator::validateDuration($durationMinutes) : self::DEFAULT_DURATION_MINUTES;
-        $visit = ReservationInterval::fromDuration($start, $duration);
-        [$name, $phone, $guestCount] = ReservationValidator::validateManualContact($name, $phone, $guestCount);
-
-        return self::save(0, $hallId, $ids, $visit, $name, $phone, $guestCount, $comment,
-            $source, $source === ReservationRepositoryTable::SOURCE_WALK_IN
-                ? ReservationRepositoryTable::STATUS_ARRIVED : ReservationRepositoryTable::STATUS_NEW);
+        return self::save(ReservationInput::fromManager(compact(
+            'hallId', 'tableIds', 'startValue', 'durationMinutes', 'name', 'phone', 'guestCount', 'comment', 'groupOwner'
+        ), $source));
     }
 
     public static function createFromWaitlist(int $waitlistId, int $hallId, int $tableId): int
@@ -218,45 +191,20 @@ class ReservationService
                 Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_PROCESSED')
             );
         }
-        $visit = ReservationAvailabilityService::fromDates($request['REQUESTED_AT'], $request['END_AT']);
-        return self::save(0, $hallId, [$tableId], $visit,
-            (string)$request['CONTACT_NAME'], (string)$request['CONTACT_PHONE'],
-            (int)$request['GUEST_COUNT'], (string)$request['COMMENT_TEXT'],
-            ReservationRepositoryTable::SOURCE_WAITLIST, ReservationRepositoryTable::STATUS_NEW, $waitlistId);
+        return self::save(ReservationInput::fromWaitlist($request, $hallId, $tableId));
     }
 
-    private static function save(
-        int $userId,
-        int $hallId,
-        array $ids,
-        ReservationInterval $visit,
-        string $name,
-        string $phone,
-        int $guestCount,
-        $comment,
-        string $source,
-        int $status,
-        int $waitlistId = 0
-    ): int {
+    private static function save(ReservationInput $input): int
+    {
+        $hallId = $input->hallId;
+        $ids = $input->tableIds;
+        $visit = $input->visit;
         $start = $visit->getStart();
         $end = $visit->getEnd();
-        $comment = ReservationValidator::comment($comment);
+        $waitlistId = $input->waitlistId;
 
         $connection = Application::getConnection();
-        $lockName = $ids ? 'restaurant_booking_hall_' . $hallId : null;
-        if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
-            throw new BookingConflictException(
-                BookingFailure::BOOKING_BUSY,
-                Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY')
-            );
-        }
-        if ($lockName && !$connection->lock($lockName, self::LOCK_TIMEOUT)) {
-            $connection->unlock(AvailabilityService::LOCK_NAME);
-            throw new BookingConflictException(
-                BookingFailure::BOOKING_BUSY,
-                Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY')
-            );
-        }
+        $locks = AvailabilityLocks::acquire($hallId, 0, $waitlistId);
 
         try {
             $connection->startTransaction();
@@ -283,13 +231,13 @@ class ReservationService
                         );
                     }
                 }
-                if ($source !== ReservationRepositoryTable::SOURCE_WALK_IN && $start->getTimestamp() <= time()) {
+                if ($input->source !== ReservationRepositoryTable::SOURCE_WALK_IN && $start->getTimestamp() <= time()) {
                     throw new BookingValidationException(
                         BookingFailure::START_IN_PAST,
                         Loc::getMessage('RB_RESERVATION_ERROR_START_FUTURE')
                     );
                 }
-                if ($source !== ReservationRepositoryTable::SOURCE_PUBLIC) {
+                if ($input->source !== ReservationRepositoryTable::SOURCE_PUBLIC) {
                     if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
                         throw new BookingValidationException(
                             BookingFailure::OUTSIDE_WORKING_HOURS,
@@ -303,32 +251,23 @@ class ReservationService
                     self::validateHall($hallId);
                 }
                 if ($ids) {
-                    self::validateTables($hallId, $ids);
-                    if ($waitlistId > 0) {
-                        $table = TableRepositoryTable::getById($ids[0])->fetch();
-                        if (!$table || (int)$table['CAPACITY'] < $guestCount) {
-                            throw new BookingConflictException(
-                                BookingFailure::CAPACITY_MISMATCH,
-                                Loc::getMessage('RB_RESERVATION_ERROR_CAPACITY_MISMATCH')
-                            );
-                        }
-                    }
+                    self::validateTables($hallId, $ids, $input->guestCount, $waitlistId > 0, $input->groupOwner);
                     self::assertTablesAvailable($visit, $hallId, $ids);
                 }
 
                 $result = ReservationRepositoryTable::add([
-                    'USER_ID' => $userId > 0 ? $userId : null,
+                    'USER_ID' => $input->userId > 0 ? $input->userId : null,
                     'HALL_ID' => $hallId > 0 ? $hallId : null,
-                    'CONTACT_NAME' => $name,
-                    'CONTACT_PHONE' => $phone,
-                    'SOURCE' => $source,
-                    'GUEST_COUNT' => $guestCount,
+                    'CONTACT_NAME' => $input->name,
+                    'CONTACT_PHONE' => $input->phone,
+                    'SOURCE' => $input->source,
+                    'GUEST_COUNT' => $input->guestCount,
                     'START_AT' => self::toBitrixDateTime($start),
                     'END_AT' => self::toBitrixDateTime($end),
-                    'STATUS' => $status,
-                    'COMMENT_TEXT' => $comment,
+                    'STATUS' => $input->initialStatus(),
+                    'COMMENT_TEXT' => $input->comment,
                     'CREATED_AT' => new BitrixDateTime(),
-                ]);
+                ] + ReservationSyncService::deliveryFields());
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
                 }
@@ -350,10 +289,7 @@ class ReservationService
                 throw $error;
             }
         } finally {
-            if ($lockName) {
-                $connection->unlock($lockName);
-            }
-            $connection->unlock(AvailabilityService::LOCK_NAME);
+            $locks->release();
         }
 
         ReservationSyncService::reservationChanged($reservationId);
@@ -414,26 +350,13 @@ class ReservationService
         }
 
         $connection = Application::getConnection();
-        $lockName = 'restaurant_booking_hall_' . $hallId;
-        if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
-            throw new BookingConflictException(
-                BookingFailure::BOOKING_BUSY,
-                Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY')
-            );
-        }
-        if ($hallId > 0 && !$connection->lock($lockName, self::LOCK_TIMEOUT)) {
-            $connection->unlock(AvailabilityService::LOCK_NAME);
-            throw new BookingConflictException(
-                BookingFailure::BOOKING_BUSY,
-                Loc::getMessage('RB_RESERVATION_ERROR_BOOKING_BUSY')
-            );
-        }
+        $locks = AvailabilityLocks::acquire($hallId, $reservationId);
 
         try {
             $connection->startTransaction();
             try {
                 $reservation = ReservationRepositoryTable::getList([
-                    'select' => ['ID', 'STATUS', 'START_AT', 'END_AT'],
+                    'select' => ['ID', 'STATUS', 'START_AT', 'END_AT', 'GUEST_COUNT', 'SYNC_REVISION', 'SYNC_ROUTES'],
                     'filter' => ['=ID' => $reservationId],
                     'limit' => 1,
                 ])->fetch();
@@ -464,7 +387,7 @@ class ReservationService
                     self::validateHall($hallId);
                 }
                 if ($ids) {
-                    self::validateTables($hallId, $ids);
+                    self::validateTables($hallId, $ids, (int)$reservation['GUEST_COUNT']);
                 }
                 [$start, $end] = $interval ?? [
                     (new \DateTimeImmutable())->setTimestamp($reservation['START_AT']->getTimestamp()),
@@ -485,6 +408,7 @@ class ReservationService
                     $fields['START_AT'] = self::toBitrixDateTime($start);
                     $fields['END_AT'] = self::toBitrixDateTime($end);
                 }
+                $fields += ReservationSyncService::deliveryFields($reservation);
                 $result = ReservationRepositoryTable::update($reservationId, $fields);
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
@@ -505,10 +429,7 @@ class ReservationService
                 throw $error;
             }
         } finally {
-            if ($hallId > 0) {
-                $connection->unlock($lockName);
-            }
-            $connection->unlock(AvailabilityService::LOCK_NAME);
+            $locks->release();
         }
         ReservationSyncService::reservationChanged($reservationId);
     }
@@ -525,8 +446,9 @@ class ReservationService
 
     public static function changeStatus(int $reservationId, int $status): void
     {
-        $connection = Application::getConnection();
-        if (!$connection->lock(AvailabilityService::LOCK_NAME, self::LOCK_TIMEOUT)) {
+        try {
+            $locks = AvailabilityLocks::acquire(null, $reservationId);
+        } catch (BookingConflictException $error) {
             throw new BookingConflictException(
                 BookingFailure::RESERVATION_BUSY,
                 Loc::getMessage('RB_RESERVATION_ERROR_RESERVATION_BUSY')
@@ -534,7 +456,7 @@ class ReservationService
         }
         try {
             $reservation = ReservationRepositoryTable::getList([
-                'select' => ['ID', 'STATUS'],
+                'select' => ['ID', 'STATUS', 'SYNC_REVISION', 'SYNC_ROUTES'],
                 'filter' => ['=ID' => $reservationId],
                 'limit' => 1,
             ])->fetch();
@@ -550,12 +472,13 @@ class ReservationService
                     Loc::getMessage('RB_RESERVATION_ERROR_STATUS_TRANSITION_INVALID')
                 );
             }
-            $result = ReservationRepositoryTable::update($reservationId, ['STATUS' => $status]);
+            $fields = ['STATUS' => $status] + ReservationSyncService::deliveryFields($reservation);
+            $result = ReservationRepositoryTable::update($reservationId, $fields);
             if (!$result->isSuccess()) {
                 throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
             }
         } finally {
-            $connection->unlock(AvailabilityService::LOCK_NAME);
+            $locks->release();
         }
         ReservationSyncService::reservationChanged($reservationId);
     }

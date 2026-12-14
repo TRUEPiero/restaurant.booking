@@ -1,4 +1,8 @@
 <?php
+$MESS['RB_CAPACITY_MODE'] = 'Недостаточно мест';
+$MESS['RB_CAPACITY_WARN'] = 'Предупредить';
+$MESS['RB_CAPACITY_STRICT'] = 'Запретить';
+$MESS['RB_CAPACITY_OFF'] = 'Игнорировать';
 $MESS['RB_BITRIX24'] = 'Битрикс24';
 $MESS['RB_ACCESS_DENIED'] = 'Доступ запрещён';
 $MESS['RB_SETTINGS'] = 'Настройки';

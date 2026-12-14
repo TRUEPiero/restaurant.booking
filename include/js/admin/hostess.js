@@ -21,7 +21,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
     }
 
     const guestName = item => item.name || t('NO_CONTACT');
-    const context = {t, request, detailUrl, guestName, timeOptions};
+    const context = {t, request, detailUrl, guestName, timeOptions, capacityMode: config.capacityMode};
 
     new Vue({
         el: root,
@@ -154,7 +154,8 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                 const localStart = preset ? preset.start : this.date + 'T' + this.time;
                 this.createForm = {
                     source, hallId: table ? (table.hallId || this.hallId) : 0,
-                    tableIds: table ? [table.id] : [], start: localStart,
+                    tableIds: preset?.tableIds || (table ? [table.id] : []), start: localStart,
+                    groupOwner: preset?.groupOwner || 0,
                     duration: preset ? preset.duration : 120,
                     guests: preset ? preset.guests : 2, name: '', phone: '', comment: '',
                 };

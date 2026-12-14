@@ -90,10 +90,9 @@ if ($lAdmin->EditAction() && $USER->IsAdmin()) {
             // $arData['SHOWROOM_START'] = $arData['SHOWROOM_START'] ? new DateTime($arData['SHOWROOM_START']) : NULL;
             // $arData['SHOWROOM_START'] = $arData['SHOWROOM_START'] ? new DateTime($arData['SHOWROOM_START']) : NULL;
 
-            $result = HallRepositoryTable::Update($ID, $arData);
+            $result = \Restaurant\Booking\PlacementService::change(true, $ID, $arFields);
             if (!$result->isSuccess()) {
-                AddMessage2Log(var_export($result->getErrorMessages()));
-                $lAdmin->AddGroupError($result->getErrorMessages());
+                $lAdmin->AddGroupError(implode('; ', $result->getErrorMessages()), $ID);
             }
         } else {
             $lAdmin->AddGroupError(GetMessage('RB_RECORD_NOT_FOUND', ['#ID#' => $ID]));
@@ -128,7 +127,7 @@ if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
             case "delete":
                 @set_time_limit(0);
 
-                $result = HallRepositoryTable::delete($ID);
+                $result = \Restaurant\Booking\PlacementService::change(true, $ID, null);
 
                 if (!$result->isSuccess()) {
                     $lAdmin->AddGroupError(

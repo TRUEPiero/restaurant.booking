@@ -37,7 +37,14 @@ class CrmSettings
         } catch (\Throwable $error) {
             return self::defaults();
         }
-        return is_array($values) ? array_merge(self::defaults(), $values) : self::defaults();
+        if (!is_array($values)) {
+            return self::defaults();
+        }
+        // Отсутствие карты в старой установке отличается от явной очистки полей.
+        $values['MAPPED_KEYS'] = $values['MAPPED_KEYS'] ?? array_values(array_intersect(
+            ['FIELD_MAP', 'LEAD_FIELD_MAP'], array_keys($values)
+        ));
+        return array_merge(self::defaults(), $values);
     }
 
     public static function webhook(): string
@@ -114,16 +121,27 @@ class CrmSettings
                 $mode === self::MODE_LEAD ? 'lead' : 'deal'
             );
         }
+        $portalId = $webhook === '' ? '' : self::portalId($webhook);
+        $previous = self::get();
+        $samePortal = $portalId === $previous['PORTAL_ID'];
+        $mappedKeys = $samePortal ? ($previous['MAPPED_KEYS'] ?? []) : [];
+        $activeKey = $mode === self::MODE_LEAD ? 'LEAD_FIELD_MAP' : 'FIELD_MAP';
+        $defaults = self::defaults();
         $settings = [
             'ENABLED' => $enabled,
             'MODE' => $mode,
             'RESPONSIBLE_ID' => $responsible,
             'CATEGORY_ID' => $mode === self::MODE_LEAD ? 0 : $category,
             'STAGE_ID' => $stage,
-            'FIELD_MAP' => $fieldMap,
-            'LEAD_FIELD_MAP' => $leadFieldMap,
-            'PORTAL_ID' => $webhook === '' ? '' : self::portalId($webhook),
+            'FIELD_MAP' => $samePortal ? $previous['FIELD_MAP'] : $defaults['FIELD_MAP'],
+            'LEAD_FIELD_MAP' => $samePortal ? $previous['LEAD_FIELD_MAP'] : $defaults['LEAD_FIELD_MAP'],
+            'PORTAL_ID' => $portalId,
         ];
+        if (isset($values[$activeKey])) {
+            $settings[$activeKey] = $mode === self::MODE_LEAD ? $leadFieldMap : $fieldMap;
+            $mappedKeys[] = $activeKey;
+        }
+        $settings['MAPPED_KEYS'] = array_values(array_unique($mappedKeys));
         if ($replacementWebhook !== '') {
             Option::set(self::MODULE_ID, self::WEBHOOK_OPTION, $webhook);
         }

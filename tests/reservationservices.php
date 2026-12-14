@@ -27,6 +27,16 @@ assert(ReservationService::MAX_TABLES === 50);
 assert(ReservationValidator::validateManualContact('', '', '2') === ['', '', 2]);
 assert(ReservationValidator::comment('  text  ') === 'text');
 assert(ReservationValidator::normalizeTableIds(['3', '1']) === [1, 3]);
+$values = [
+    'userId' => 17, 'hallId' => 1, 'tableIds' => ['3', '1'], 'name' => 'A', 'phone' => '12345678901',
+    'guestCount' => '2', 'startValue' => '2090-05-01T19:00', 'durationMinutes' => 60,
+    'source' => 'walk_in', 'comment' => ' text ',
+];
+$input = Restaurant\Booking\ReservationInput::fromPublic($values);
+assert($input->source === Reservation::SOURCE_PUBLIC && $input->initialStatus() === Reservation::STATUS_NEW);
+assert($input->tableIds === [1, 3] && $input->comment === 'text' && $input->visit->getDurationMinutes() === 60);
+$manual = Restaurant\Booking\ReservationInput::fromManager(['phone' => '', 'tableIds' => []] + $values, 'phone');
+assert($manual->userId === 0 && $manual->phone === '' && $manual->visit->getDurationMinutes() === 120);
 
 $transitions = [
     Reservation::STATUS_NEW => [Reservation::STATUS_APPROVED, Reservation::STATUS_CANCELED,

@@ -62,6 +62,23 @@ window.bookingHostessTables = function (context) {
         },
         beforeDestroy() { this.invalidate(); },
         computed: {
+            joinedOptions() {
+                if (this.timelineChecking) return [];
+                const available = new Set(this.timelineAvailableIds);
+                const byId = new Map(this.tables.map(table => [table.id, table]));
+                const groups = new Map();
+                for (const owner of this.tables) {
+                    if (!owner.joinIds?.length) continue;
+                    const ids = [owner.id, ...owner.joinIds].sort((a, b) => a - b);
+                    const tables = ids.map(id => byId.get(id));
+                    if (tables.some(table => !table || table.hallId !== owner.hallId || !available.has(table.id))) continue;
+                    const capacity = tables.reduce((sum, table) => sum + table.capacity, 0);
+                    if (capacity >= this.timelineSearch.guests) {
+                        groups.set(ids.join(','), {owner, ids, capacity, label: tables.map(table => table.name).join(' + ')});
+                    }
+                }
+                return [...groups.values()];
+            },
             timelineRows() {
                 return this.tables.map(table => ({
                     table,
@@ -162,9 +179,10 @@ window.bookingHostessTables = function (context) {
                     if (version === this.version) this.timelineChecking = false;
                 }
             },
-            openTimelineBooking(table) {
-                if (!this.timelineFits(table)) return;
+            openTimelineBooking(table, group = null) {
+                if (!group && !this.timelineFits(table)) return;
                 this.$emit('create', 'phone', table, {
+                    groupOwner: group?.owner.id || 0, tableIds: group?.ids,
                     start: this.timelineSearchStart(), guests: this.timelineSearch.guests,
                     duration: this.timelineSearch.duration,
                 });
@@ -182,6 +200,12 @@ window.bookingHostessTables = function (context) {
                     <span v-if="timelineChecking" class="rb-hostess-timeline-hint">{{ t('LOADING') }}</span>
                     <span v-else-if="timelineError" class="rb-hostess-timeline-hint">{{ timelineError }}</span>
                     <span v-else class="rb-hostess-timeline-hint">{{ t('TIMELINE_MATCH') }}: {{ timelineRows.filter(row => timelineFits(row.table)).length }}</span>
+                </div>
+                <div v-if="joinedOptions.length" class="rb-actions">
+                    <button v-for="group in joinedOptions" :key="group.owner.id" type="button" class="rb-button"
+                        @click="openTimelineBooking(group.owner, group)">
+                        {{ group.label }} · {{ t('SEATS') }}: {{ group.capacity }}
+                    </button>
                 </div>
                 <div class="rb-hostess-timeline-legend">
                     <span class="rb-hostess-timeline-key rb-hostess-timeline-key-free">{{ t('FREE') }}</span>

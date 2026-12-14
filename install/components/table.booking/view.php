@@ -25,7 +25,9 @@ $asset = static function (string $file) use ($componentPath): string {
     return $componentPath . '/assets/' . $file . '?v=' . filemtime(__DIR__ . '/assets/' . $file);
 };
 \CJSCore::RegisterExt('restaurant_booking_form', [
-    'js' => [$asset('components/fields.js'), $asset('booking.js')],
+    'js' => array_map($asset, [
+        'components/fields.js', 'availability.js', 'requests.js', 'dialog.js', 'submission.js', 'booking.js',
+    ]),
     'rel' => ['restaurant_booking_pickers', 'restaurant_booking_map_background'],
 ]);
 \CJSCore::Init(['restaurant_booking_form']);

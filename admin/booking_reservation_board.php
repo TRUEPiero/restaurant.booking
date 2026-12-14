@@ -15,17 +15,19 @@ if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
 }
 $APPLICATION->SetTitle(GetMessage('RB_BOARD_TITLE'));
 $messages = [];
-foreach (['SEARCH', 'FROM', 'TO', 'HALL', 'STATUS', 'UNASSIGNED', 'ALL', 'WITHOUT_HALL',
+foreach (['CAPACITY_WARNING', 'SEARCH', 'FROM', 'TO', 'HALL', 'STATUS', 'UNASSIGNED', 'ALL', 'WITHOUT_HALL',
     'RESET', 'FOUND', 'VISIT', 'GUEST', 'PHONE', 'TABLES', 'NO_TABLE', 'NO_RESULTS',
     'DETAIL', 'COMMENT', 'USER', 'CREATED', 'CLOSE', 'ASSIGN', 'ASSIGN_HALL', 'NO_AVAILABLE',
     'SAVE', 'OCCUPANCY', 'BUSY', 'CLOSED', 'FREE', 'TOTAL', 'WITHOUT_PLACE', 'LOADING', 'ERROR',
     'PREVIOUS', 'NEXT', 'SORT', 'START_SORT', 'CREATED_SORT', 'APPLY', 'AT', 'DASHBOARD',
     'SUCCESS', 'NO_COMMENT', 'GUEST_USER', 'CHOOSE_TABLE', 'ACTIVE_STATUSES', 'GUEST_STATUSES',
+    'LOG', 'LOG_CREATE', 'LOG_UPDATE', 'LOG_QUEUE', 'LOG_RECOVER', 'LOG_SUCCESS', 'LOG_ERROR', 'LOG_ATTEMPT', 'LOG_VERSION', 'LOG_BITRIX24',
     'CRM', 'CRM_NOT_REQUIRED', 'CRM_PENDING', 'CRM_SENDING', 'CRM_SENT', 'CRM_ERROR', 'CRM_RETRY',
     'SOURCE', 'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'NO_CONTACT', 'NO_PHONE'] as $key) {
     $messages[$key] = GetMessage('RB_' . $key);
 }
 $config = [
+    'capacityMode' => \Restaurant\Booking\BookingSettings::get()['CAPACITY_MODE'],
     'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
     'sessid' => bitrix_sessid(),
     'messages' => $messages,

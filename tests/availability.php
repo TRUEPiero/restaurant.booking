@@ -24,6 +24,8 @@ if ((int)ini_get('zend.assertions') !== 1) {
     throw new LogicException('php -d zend.assertions=1 -d assert.exception=1 tests/availability.php');
 }
 require __DIR__ . '/availabilityfixtures.php';
+require __DIR__ . '/../lib/services/placement.php';
+function bitrix_sessid(): string { return 'fixture'; }
 date_default_timezone_set('Asia/Yekaterinburg');
 
 $start = new DateTimeImmutable('2090-05-01 19:03');
@@ -57,6 +59,22 @@ $booking = [
     'START_AT' => $start, 'END_AT' => $end, 'CREATED_AT' => $start, 'COMMENT_TEXT' => '',
     'ASSIGNMENT.TABLE_ID' => 1,
 ];
+$validate = new ReflectionMethod(ReservationService::class, 'validateTables');
+$validate->invoke(null, 1, [1], 6);
+try {
+    $validate->invoke(null, 1, [1], 6, true);
+    assert(false);
+} catch (DomainException $error) {
+    assert($error->reason() === 'CAPACITY_MISMATCH');
+}
+Fixture::$records[DiningTable::class][0]['JOIN_IDS'] = '[2]';
+$validate->invoke(null, 1, [2, 1], 6, true, 1);
+try {
+    $validate->invoke(null, 1, [1, 3], 6, true, 1);
+    assert(false);
+} catch (InvalidArgumentException $error) {
+    assert($error->reason() === 'TABLE_UNAVAILABLE');
+}
 Fixture::$records[Reservation::class] = [$booking, ['ID' => 8, 'ASSIGNMENT.TABLE_ID' => null] + $booking];
 foreach ([1, 2] as $id) {
     Fixture::$records[Link::class][] = [
@@ -67,8 +85,30 @@ foreach ([1, 2] as $id) {
 }
 Fixture::$records[ClosureTable::class] = [['TABLE_ID' => 3, 'START_AT' => $start, 'END_AT' => $end]];
 
+foreach ([[1, []], [0, [1, 2]]] as [$hall, $ids]) {
+    try {
+        Restaurant\Booking\PlacementService::confirm($hall, $ids, '');
+        assert(false);
+    } catch (DomainException $error) {
+        assert($error->getMessage() === 'RB_PLACEMENT_WARNING');
+    }
+    $token = Restaurant\Booking\PlacementService::confirmation();
+    Restaurant\Booking\PlacementService::confirm($hall, $ids, $token);
+    $source = $hall ? Reservation::class : Link::class;
+    $field = $hall ? 'ID' : 'RESERVATION_ID';
+    Fixture::$records[$source][] = [$field => 99] + Fixture::$records[$source][0];
+    try {
+        Restaurant\Booking\PlacementService::confirm($hall, $ids, $token);
+        assert(false);
+    } catch (DomainException $error) {
+        assert(Restaurant\Booking\PlacementService::confirmation() !== $token);
+    }
+    array_pop(Fixture::$records[$source]);
+}
+
 assert(ReservationService::busyTableIds(1, $end) === []);
 assert(ReservationService::busyTableIds(1, $start->modify('-30 minutes'), 30) === []);
+assert(ReservationService::busyTableIds(1, $start->modify('-30 minutes'), 120) === [1, 2]);
 assert(ReservationService::busyTableIds(1, $start->modify('+1 minute'), 30) === [1, 2]);
 assert(ReservationService::busyTableIntervals(1, $start)[1] === [
     ['start_at' => '2090-05-01T19:03', 'end_at' => '2090-05-01T21:03'],
@@ -173,5 +213,42 @@ try {
 } finally {
     Application::$connection = null;
     unlink($file);
+}
+\Bitrix\Main\Config\Option::$parallel = true;
+$db = Application::$connection = new class {
+    public array $keys = [];
+    public string $blocked = '';
+    public function lock($key, $timeout): bool
+    {
+        if ($key === $this->blocked) {
+            return false;
+        }
+        assert(!in_array($key, $this->keys, true));
+        $this->keys[] = $key;
+        return true;
+    }
+
+    public function unlock($key): void
+    {
+        assert(in_array($key, $this->keys, true));
+        $this->keys = array_values(array_diff($this->keys, [$key]));
+    }
+};
+Fixture::$records[\Restaurant\Booking\Repo\HallRepositoryTable::class] = [['ID' => 3], ['ID' => 1]];
+Fixture::$records[\Restaurant\Booking\Repo\ReservationRepositoryTable::class] = [['ID' => 9, 'HALL_ID' => 3]];
+$keys = ['restaurant_booking_hall_1', 'restaurant_booking_hall_3'];
+$locks = \Restaurant\Booking\AvailabilityLocks::acquire(1, 9);
+assert($db->keys === [...$keys, 'restaurant_booking_reservation_9']);
+assert($locks->elapsedMs() >= 0);
+$locks->release();
+$locks = \Restaurant\Booking\AvailabilityLocks::catalog();
+assert($db->keys === [\Restaurant\Booking\AvailabilityService::LOCK_NAME, 'restaurant_booking_hall_0', ...$keys]);
+$locks->release();
+$db->blocked = 'restaurant_booking_waitlist_7';
+try {
+    \Restaurant\Booking\AvailabilityLocks::acquire(1, 0, 7);
+    assert(false);
+} catch (\Restaurant\Booking\BookingConflictException $error) {
+    assert($db->keys === []);
 }
 echo "OK\n";

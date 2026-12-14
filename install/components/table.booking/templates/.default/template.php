@@ -50,11 +50,11 @@ require __DIR__ . '/../../view.php';
                             <small>{{ t.CLOSED_PERIOD }}</small>
                             <span v-for="(interval, index) in tableClosedIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
                         </div>
-                        <div v-if="isBusy(focused)" class="booking-table-dialog__period">
+                    <div v-if="isBusy(focused) || isWaitlistEligible(focused)" class="booking-table-dialog__period">
                             <small>{{ t.BUSY_PERIOD }}</small>
                             <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
                         </div>
-                        <div v-if="isBusy(focused) && !isClosed(focused)" class="booking-table-dialog__waitlist">
+                    <div v-if="isWaitlistEligible(focused)" class="booking-table-dialog__waitlist">
                             <button type="button" class="booking-waitlist-button" :disabled="submitting" @click="submitWaitlist(focused)">{{ t.WAITLIST_ACTION }}</button>
                             <small>{{ t.WAITLIST_HINT }}</small>
                         </div>
@@ -70,6 +70,7 @@ require __DIR__ . '/../../view.php';
             <rb-comment-field v-model="comment" :messages="t" :rows="3" :submitting="submitting"></rb-comment-field>
         </section>
         <div class="booking-actions">
+            <small v-if="capacityWarning" role="alert">{{ t.WAITLIST_CAPACITY }}</small>
             <button type="submit" class="booking-submit" :disabled="submitting">{{ submitting ? t.SUBMITTING : t.SUBMIT }}</button>
             <span v-if="submitHint" class="booking-help">{{ submitHint }}</span>
         </div>

@@ -2,7 +2,6 @@
 
 namespace Restaurant\Booking;
 
-use Bitrix\Main\Application;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Restaurant\Booking\Repo\TableRepositoryTable;
@@ -18,6 +17,17 @@ class WaitlistService
     }
 
     public static function create($startValue, $guestCount, $name, $phone, $comment,
+        int $hallId = 0, int $tableId = 0): int
+    {
+        $locks = AvailabilityLocks::acquire($hallId);
+        try {
+            return self::createLocked($startValue, $guestCount, $name, $phone, $comment, $hallId, $tableId);
+        } finally {
+            $locks->release();
+        }
+    }
+
+    private static function createLocked($startValue, $guestCount, $name, $phone, $comment,
         int $hallId = 0, int $tableId = 0): int
     {
         $start = ReservationService::parseStart($startValue);
@@ -83,6 +93,17 @@ class WaitlistService
     public static function createPublic(int $hallId, int $tableId, $startValue,
         $guestCount, $name, $phone, $comment): int
     {
+        $locks = AvailabilityLocks::acquire($hallId);
+        try {
+            return self::createPublicLocked($hallId, $tableId, $startValue, $guestCount, $name, $phone, $comment);
+        } finally {
+            $locks->release();
+        }
+    }
+
+    private static function createPublicLocked(int $hallId, int $tableId, $startValue,
+        $guestCount, $name, $phone, $comment): int
+    {
         if (!is_string($name) || !is_string($phone) || trim($name) === '' || trim($phone) === '') {
             throw new BookingValidationException(
                 BookingFailure::CONTACT_REQUIRED,
@@ -121,7 +142,7 @@ class WaitlistService
                 Loc::getMessage('RB_WAIT_TABLE_CLOSED')
             );
         }
-        return self::create($startValue, $guestCount, $name, $phone, $comment, $hallId, $tableId);
+        return self::createLocked($startValue, $guestCount, $name, $phone, $comment, $hallId, $tableId);
     }
 
     public static function close(int $id): void
@@ -132,8 +153,9 @@ class WaitlistService
                 Loc::getMessage('RB_WAIT_REQUEST_NOT_FOUND')
             );
         }
-        $connection = Application::getConnection();
-        if (!$connection->lock(AvailabilityService::LOCK_NAME, ReservationService::LOCK_TIMEOUT)) {
+        try {
+            $locks = AvailabilityLocks::acquire(null, 0, $id);
+        } catch (BookingConflictException $error) {
             throw new BookingConflictException(
                 BookingFailure::REQUEST_BUSY,
                 Loc::getMessage('RB_WAIT_REQUEST_BUSY')
@@ -152,7 +174,7 @@ class WaitlistService
                 throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
             }
         } finally {
-            $connection->unlock(AvailabilityService::LOCK_NAME);
+            $locks->release();
         }
     }
 
@@ -172,8 +194,9 @@ class WaitlistService
                 Loc::getMessage('RB_WAIT_WORKING_HOURS')
             );
         }
-        $connection = Application::getConnection();
-        if (!$connection->lock(AvailabilityService::LOCK_NAME, ReservationService::LOCK_TIMEOUT)) {
+        try {
+            $locks = AvailabilityLocks::acquire(null, 0, $id);
+        } catch (BookingConflictException $error) {
             throw new BookingConflictException(
                 BookingFailure::REQUEST_BUSY,
                 Loc::getMessage('RB_WAIT_REQUEST_BUSY')
@@ -195,7 +218,7 @@ class WaitlistService
                 throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
             }
         } finally {
-            $connection->unlock(AvailabilityService::LOCK_NAME);
+            $locks->release();
         }
     }
 

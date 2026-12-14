@@ -1,4 +1,8 @@
 <?php
+$MESS['RB_CAPACITY_MODE'] = 'Insufficient seating';
+$MESS['RB_CAPACITY_WARN'] = 'Warn';
+$MESS['RB_CAPACITY_STRICT'] = 'Block';
+$MESS['RB_CAPACITY_OFF'] = 'Ignore';
 $MESS['RB_BITRIX24'] = 'Bitrix24';
 $MESS['RB_ACCESS_DENIED'] = 'Access denied';
 $MESS['RB_SETTINGS'] = 'Settings';

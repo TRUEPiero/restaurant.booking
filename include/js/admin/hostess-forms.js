@@ -129,6 +129,12 @@ window.bookingHostessForms = function (context) {
             };
         },
         computed: {
+            capacityWarning() {
+                const form = this.createForm;
+                return context.capacityMode !== 'off' && this.createReady && form.tableIds.length > 0
+                    && this.createChoices.filter(table => form.tableIds.includes(table.id))
+                        .reduce((sum, table) => sum + table.capacity, 0) < form.guests;
+            },
             isCreateTimeValid() {
                 return !this.createForm || this.createForm.source !== 'phone'
                     || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(this.createTime);
@@ -205,6 +211,10 @@ window.bookingHostessForms = function (context) {
                     if (this.createForm !== form || version !== this.version) return;
                     this.createChoices = tables;
                     const available = new Set(tables.map(table => table.id));
+                    if (form.groupOwner && this.initial.tableIds.some(id => !available.has(id))) {
+                        this.createError = this.t('SELECT_AVAILABLE_TABLE');
+                        return;
+                    }
                     form.tableIds = form.tableIds.filter(id => available.has(id));
                     if (this.createRequestedTableId && available.has(this.createRequestedTableId)
                         && !form.tableIds.includes(this.createRequestedTableId)) {
@@ -226,6 +236,11 @@ window.bookingHostessForms = function (context) {
                 }
                 if (form.source === 'walk_in' && !form.tableIds.length) {
                     this.createError = this.t('SELECT_TABLE');
+                    return;
+                }
+                if (form.groupOwner && (form.tableIds.length !== this.initial.tableIds.length
+                    || this.initial.tableIds.some(id => !form.tableIds.includes(id)))) {
+                    this.createError = this.t('SELECT_AVAILABLE_TABLE');
                     return;
                 }
                 if (this.createRequiresTable && !form.tableIds.length) {
@@ -255,6 +270,7 @@ window.bookingHostessForms = function (context) {
                     <h2 id="rb-hostess-create-title">{{ t(createForm.source === 'walk_in' ? 'WALK_IN' : 'NEW_BOOKING') }}</h2>
                     <button type="button" class="rb-button" @click="closeCreate">{{ t('CANCEL') }}</button>
                 </div>
+                <p v-if="capacityWarning" role="alert">{{ t('CAPACITY_WARNING') }}</p>
                 <p v-if="createError" class="rb-alert rb-error" role="alert">{{ createError }}</p>
                 <p v-if="createForm.source === 'walk_in'" class="rb-hostess-form-note">{{ t('WALK_IN_NOW') }}</p>
                 <form @submit.prevent="submitCreate">

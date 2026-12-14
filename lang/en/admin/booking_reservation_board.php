@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_CAPACITY_WARNING'] = 'The selected tables have fewer seats than guests.';
 $MESS['RB_CRM'] = 'Bitrix24';
 $MESS['RB_CRM_NOT_REQUIRED'] = 'Not required';
 $MESS['RB_CRM_PENDING'] = 'Pending';
@@ -6,6 +7,16 @@ $MESS['RB_CRM_SENDING'] = 'Sending';
 $MESS['RB_CRM_SENT'] = 'Sent';
 $MESS['RB_CRM_ERROR'] = 'Sync error';
 $MESS['RB_CRM_RETRY'] = 'Retry sync';
+$MESS['RB_LOG'] = 'Integration history';
+$MESS['RB_LOG_CREATE'] = 'Create';
+$MESS['RB_LOG_UPDATE'] = 'Update';
+$MESS['RB_LOG_QUEUE'] = 'Enqueue';
+$MESS['RB_LOG_RECOVER'] = 'Recovery';
+$MESS['RB_LOG_SUCCESS'] = 'Success';
+$MESS['RB_LOG_ERROR'] = 'Error';
+$MESS['RB_LOG_ATTEMPT'] = 'Attempt';
+$MESS['RB_LOG_VERSION'] = 'Version';
+$MESS['RB_LOG_BITRIX24'] = 'Bitrix24';
 $MESS['RB_ACCESS_DENIED'] = 'Access denied';
 $MESS['RB_BOARD_TITLE'] = 'Reservations';
 $MESS['RB_SEARCH'] = 'Search by ID, name or phone';

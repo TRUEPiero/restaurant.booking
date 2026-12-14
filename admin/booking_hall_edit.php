@@ -29,6 +29,10 @@ require_once $_SERVER['DOCUMENT_ROOT']
     'js' => [
         '/local/js/restaurant.booking/admin/map-background.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-background.js'),
         '/local/js/restaurant.booking/map-labels.js?v=' . filemtime(__DIR__ . '/../include/js/map-labels.js'),
+        '/local/js/restaurant.booking/admin/editor/scene.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/scene.js'),
+        '/local/js/restaurant.booking/admin/editor/selection.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/selection.js'),
+        '/local/js/restaurant.booking/admin/editor/room.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/room.js'),
+        '/local/js/restaurant.booking/admin/editor/commands.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/commands.js'),
         '/local/js/restaurant.booking/admin/map-editor.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-editor.js'),
     ],
     'css' => '/local/css/restaurant.booking/admin/map-editor.css',
@@ -80,7 +84,7 @@ if (
     && $ID > 0
     && check_bitrix_sessid()
 ) {
-    $result = HallRepositoryTable::delete($ID);
+    $result = \Restaurant\Booking\PlacementService::change(true, $ID, null);
 
     if ($result->isSuccess()) {
         LocalRedirect(
@@ -114,6 +118,7 @@ if (
         if (!check_bitrix_sessid()) {
             throw new \DomainException(GetMessage('RB_SESSION_EXPIRED'));
         }
+        $arFields['CONFIRM'] = (string)($_POST['placement_confirmation'] ?? '');
         $ID = HallService::save($ID, $arFields, $arFields['MAP'], $_FILES['BACKGROUND_IMAGE'] ?? []);
 
         if (!empty($_POST['apply'])) {
@@ -261,6 +266,11 @@ if ($message) {
 >
 
     <?= bitrix_sessid_post() ?>
+    <?php if ($confirmation = \Restaurant\Booking\PlacementService::confirmation()): ?>
+        <label><input type="checkbox" name="placement_confirmation" value="<?= htmlspecialcharsbx($confirmation) ?>">
+            <?= htmlspecialcharsbx(\Bitrix\Main\Localization\Loc::getMessage('RB_PLACEMENT_CONFIRM')) ?>
+        </label>
+    <?php endif ?>
 
     <input type="hidden" name="ID" value="<?= $ID ?>">
     <input type="hidden" name="lang" value="<?= LANGUAGE_ID ?>">

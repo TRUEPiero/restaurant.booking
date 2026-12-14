@@ -9,7 +9,11 @@ use Restaurant\Booking\Repo\CrmSyncRepositoryTable as Queue;
 use Restaurant\Booking\Repo\ReservationRepositoryTable as Reservations;
 use Restaurant\Booking\ReservationSyncService;
 
+use Restaurant\Booking\IntegrationJournal as Journal;
+use Restaurant\Booking\Repo\IntegrationLogTable as History;
+
 require __DIR__ . '/integrationfixtures.php';
+require dirname(__DIR__) . '/lib/integrations/journal.php';
 define('LANGUAGE_ID', ($argv[1] ?? '') === 'en' ? 'en' : 'ru');
 require dirname(__DIR__) . '/lib/integrations/bitrix24/settings.php';
 require dirname(__DIR__) . '/lib/integrations/bitrix24/fieldmapper.php';
@@ -22,7 +26,7 @@ function prepareVisit(string $mode, bool $phone = true): void
     CrmClient::$fail = '';
     $fields = ['HALL' => 'UF_H', 'TABLES' => 'UF_T', 'STATUS' => 'UF_S', 'COMMENT' => 'UF_C', 'GUEST_COUNT' => 'UF_G'];
     Option::$settings = [
-        'ENABLED' => 'Y', 'MODE' => $mode, 'PORTAL_ID' => 'test', 'RESPONSIBLE_ID' => 5,
+        'ENABLED' => 'Y', 'MODE' => $mode, 'PORTAL_ID' => CrmSettings::portalId(CrmSettings::webhook()), 'RESPONSIBLE_ID' => 5,
         'CATEGORY_ID' => 2, 'STAGE_ID' => 'NEW', 'FIELD_MAP' => $fields, 'LEAD_FIELD_MAP' => $fields,
     ];
     Reservations::$row = [
@@ -69,6 +73,52 @@ foreach ([CrmSettings::MODE_CONTACT_DEAL, CrmSettings::MODE_DEAL, CrmSettings::M
 }
 
 echo LANGUAGE_ID . ' ' . hash('sha256', json_encode($requests)) . PHP_EOL;
+prepareVisit(CrmSettings::MODE_DEAL);
+Reservations::$row = ReservationSyncService::deliveryFields() + Reservations::$row;
+Bitrix\Main\Application::$locked = true;
+ReservationSyncService::reservationChanged(7);
+assert(!Queue::$task);
+Bitrix\Main\Application::$locked = false;
+$logs = [];
+Option::$settings['MODE'] = CrmSettings::MODE_LEAD;
+Sync::runAgent();
+assert(Queue::$task['DEAL_ID'] === 42 && Queue::$task['SOURCE_REVISION'] === 1);
+assert(Sync::enqueue(7) === null);
+Reservations::$row = ReservationSyncService::deliveryFields(Reservations::$row) + Reservations::$row;
+Sync::runAgent();
+Sync::runAgent();
+assert(Queue::$task['SOURCE_REVISION'] === 2);
+assert(end(CrmClient::$calls)[0] === 'crm.deal.update');
+Option::$settings['ENABLED'] = 'N';
+assert(ReservationSyncService::deliveryFields(Reservations::$row) === []);
+Option::$cursor = 0;
+prepareVisit(CrmSettings::MODE_DEAL);
+CrmSettings::save(['MODE' => CrmSettings::MODE_LEAD, 'FIELD_MAP' => [], 'LEAD_FIELD_MAP' => ['STATUS' => 'UF_LEAD']]);
+assert(CrmSettings::get()['FIELD_MAP']['STATUS'] === 'UF_S');
+CrmSettings::save(['MODE' => CrmSettings::MODE_DEAL, 'FIELD_MAP' => []]);
+assert(CrmSettings::get()['FIELD_MAP']['STATUS'] === '');
+assert(CrmSettings::get()['LEAD_FIELD_MAP']['STATUS'] === 'UF_LEAD');
+
+foreach ([CrmSettings::MODE_LEAD, CrmSettings::MODE_DEAL] as $initial) {
+    prepareVisit($initial);
+    $lead = $initial === CrmSettings::MODE_LEAD;
+    $type = $lead ? 'lead' : 'deal';
+    $key = $lead ? 'LEAD_FIELD_MAP' : 'FIELD_MAP';
+    Sync::enqueue(7);
+    Option::$settings['MODE'] = $lead ? CrmSettings::MODE_DEAL : CrmSettings::MODE_LEAD;
+    Option::$settings[$key] = ['STATUS' => 'UF_ORIGINAL'];
+    Sync::runAgent();
+    assert(end(CrmClient::$calls)[0] === "crm.$type.add");
+    assert(end(CrmClient::$calls)[1]['fields']['UF_ORIGINAL'] === 'S1');
+    unset(Option::$settings[$key]);
+    dispatchVisit();
+    assert(end(CrmClient::$calls)[0] === "crm.$type.update");
+    assert(end(CrmClient::$calls)[1]['fields']['UF_ORIGINAL'] === 'S1');
+    Option::$settings[$key] = [];
+    dispatchVisit();
+    assert(!isset(end(CrmClient::$calls)[1]['fields']['UF_ORIGINAL']));
+    assert(array_count_values(array_column(CrmClient::$calls, 0))["crm.$type.add"] === 1);
+}
 prepareVisit(CrmSettings::MODE_CONTACT_DEAL);
 Option::$settings['ENABLED'] = 'N';
 ReservationSyncService::reservationChanged(7);
@@ -92,7 +142,7 @@ $sent = count(CrmClient::$calls);
 Option::$settings['PORTAL_ID'] = 'another';
 dispatchVisit();
 assert(Queue::$task['ERROR_CODE'] === 'CRM_PORTAL_CHANGED' && count(CrmClient::$calls) === $sent);
-Option::$settings['PORTAL_ID'] = 'test';
+Option::$settings['PORTAL_ID'] = CrmSettings::portalId(CrmSettings::webhook());
 Sync::retry(7);
 Bitrix\Main\Application::$locked = true;
 Sync::process(1);
@@ -128,4 +178,22 @@ $notify->invoke(null, 7, [
 ]);
 assert($received === [7, 7]);
 assert($logs === ['CRM_QUEUE_ERROR first reservation #7']);
+assert(!Journal::forReservation(8));
+assert(in_array('update', array_column(Journal::forReservation(7), 'OPERATION'), true));
+History::$rows = [];
+Journal::record(7, 'bitrix24', 'update', 2, 1, 'secret phone token');
+Journal::record(7, 'bitrix24', 'update', 2, 2, null);
+$entries = Journal::forReservation(7);
+assert(array_column($entries, 'OUTCOME') === ['error', 'success']);
+assert(!str_contains(json_encode($entries), 'secret'));
+History::$rows[1]['CREATED_AT'] = new DateTime('@' . (time() - 90 * 86400));
+assert(count(Journal::forReservation(7)) === 1);
+Option::$settings['ENABLED'] = 'N';
+Sync::runAgent();
+assert(array_keys(History::$rows) === [2]);
+History::$fail = true;
+prepareVisit(CrmSettings::MODE_DEAL);
+dispatchVisit();
+assert(Queue::$task['STATUS'] === Queue::STATUS_SENT);
+assert(end($logs) === 'JOURNAL_WRITE_FAILED');
 echo "OK\n";

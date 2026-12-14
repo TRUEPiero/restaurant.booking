@@ -10,6 +10,9 @@ Loc::loadMessages(__FILE__);
 
 class BookingSettings
 {
+    public const CAPACITY_WARN = 'warn';
+    public const CAPACITY_STRICT = 'strict';
+    public const CAPACITY_OFF = 'off';
     private const MODULE_ID = 'restaurant.booking';
     private const OPTION_NAME = 'booking_settings';
     private const TIME_STEP_MINUTES = 10;
@@ -129,6 +132,8 @@ class BookingSettings
             'TIME_STEP' => self::TIME_STEP_MINUTES,
             'NOTIFY_MANAGER' => $notifyManager,
             'COMBINE_HALLS' => $combineHalls,
+            'CAPACITY_MODE' => in_array($values['CAPACITY_MODE'] ?? null, [self::CAPACITY_STRICT, self::CAPACITY_OFF], true)
+                ? $values['CAPACITY_MODE'] : self::CAPACITY_WARN,
             'MANAGER_EMAILS' => implode(', ', $emails),
             'CLOSED_WEEKDAYS' => array_values($closedWeekdays),
             'DATE_EXCEPTIONS' => array_values($dateExceptions),
@@ -232,6 +237,7 @@ class BookingSettings
             'TIME_STEP' => self::TIME_STEP_MINUTES,
             'NOTIFY_MANAGER' => 'N',
             'COMBINE_HALLS' => 'N',
+            'CAPACITY_MODE' => self::CAPACITY_WARN,
             'MANAGER_EMAILS' => '',
             'CLOSED_WEEKDAYS' => [],
             'DATE_EXCEPTIONS' => [],

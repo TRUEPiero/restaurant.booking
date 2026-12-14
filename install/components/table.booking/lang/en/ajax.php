@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_AJAX_CAPACITY'] = 'The selected tables have fewer seats than guests.';
 $MESS = [
     'RB_AJAX_INVALID_REQUEST' => 'Invalid request. Refresh the page and try again.',
     'RB_AJAX_MODULE_MISSING' => 'The booking service is temporarily unavailable.',

@@ -14,7 +14,7 @@ if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D
 }
 
 $messages = [];
-foreach (['TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIGNED', 'GUESTS',
+foreach (['CAPACITY_WARNING', 'TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIGNED', 'GUESTS',
     'FREE', 'BUSY', 'BUSY_UNTIL', 'CLOSED', 'ZOOM_IN', 'ZOOM_OUT', 'RESET_VIEW', 'TABLE_VISITS', 'SEATS', 'NO_MAP', 'NO_VISITS', 'NO_TABLES', 'LOADING', 'ERROR',
     'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'CLOSE', 'SAVED', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
     'NEW_BOOKING', 'WALK_IN', 'CREATE', 'NAME', 'PHONE', 'COMMENT', 'DURATION', 'MINUTES', 'AVAILABLE_TABLES', 'SELECT_TABLE', 'SELECT_AVAILABLE_TABLE', 'NO_CONTACT', 'CREATED',
@@ -33,6 +33,7 @@ $now = new \DateTimeImmutable('now', $siteTimeZone !== ''
     ? new \DateTimeZone($siteTimeZone) : null);
 
 $config = [
+    'capacityMode' => \Restaurant\Booking\BookingSettings::get()['CAPACITY_MODE'],
     'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
     'sessid' => bitrix_sessid(),
     'now' => $now->format('Y-m-d\TH:i'),

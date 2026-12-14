@@ -15,7 +15,10 @@ if (PHP_SAPI !== 'cli') {
 class Application
 {
     public static $connection;
-    public static function getConnection() { return self::$connection; }
+    public static function getConnection() { return self::$connection ?? new class {
+        public function lock($key, $timeout): bool { return true; }
+        public function unlock($key): void {}
+    }; }
 }
 
 // Каждый процесс открывает собственный дескриптор общего файла тестовых связей.
@@ -95,7 +98,8 @@ namespace Bitrix\Main\Config;
 
 class Option
 {
-    public static function get($module, $key, $default) { return $default; }
+    public static bool $parallel = false;
+    public static function get($module, $key, $default) { return $key === 'parallel_hall_locks' && self::$parallel ? 'Y' : $default; }
 }
 
 namespace Bitrix\Main\Type;
@@ -184,6 +188,7 @@ namespace Restaurant\Booking;
 
 class ReservationSyncService
 {
+    public static function deliveryFields(array $reservation = []): array { return []; }
     public static $calls = [];
     public static function reservationChanged($id) { self::$calls[] = $id; }
 }
@@ -209,6 +214,6 @@ require_once __DIR__ . '/../lib/settings.php';
 foreach (['hall', 'table', 'reservation', 'reservationtable', 'tableclosure', 'waitlist'] as $repository) {
     require_once __DIR__ . '/../lib/repositories/' . $repository . '.php';
 }
-foreach (['reservationinterval', 'reservationavailability', 'bookingstatistics', 'hostessworkspace', 'reservationread', 'reservationstatus', 'reservationvalidator', 'reservation', 'availability', 'adminreservationread', 'waitlist'] as $service) {
+foreach (['availabilitylocks', 'reservationinterval', 'reservationavailability', 'bookingstatistics', 'hostessworkspace', 'reservationread', 'reservationstatus', 'reservationvalidator', 'reservationinput', 'reservation', 'availability', 'adminreservationread', 'waitlist'] as $service) {
     require_once __DIR__ . '/../lib/services/' . $service . '.php';
 }

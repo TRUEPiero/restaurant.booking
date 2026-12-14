@@ -1,7 +1,6 @@
 <?php
 
 use Bitrix\Main\Loader;
-use Bitrix\Main\Application;
 use Restaurant\Booking\AvailabilityService;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
@@ -52,7 +51,7 @@ if (
     && $ID > 0
     && check_bitrix_sessid()
 ) {
-    $result = TableRepositoryTable::delete($ID);
+    $result = \Restaurant\Booking\PlacementService::change(false, $ID, null);
 
     if ($result->isSuccess()) {
         LocalRedirect(
@@ -79,8 +78,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
             throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
         if (isset($_POST['closure_delete_id'])) {
-            $connection = Application::getConnection();
-            if (!$connection->lock(AvailabilityService::LOCK_NAME, 5)) {
+            try {
+                $locks = \Restaurant\Booking\AvailabilityLocks::catalog();
+            } catch (\Restaurant\Booking\BookingConflictException $error) {
                 throw new \RuntimeException(GetMessage('RB_AVAILABILITY_CHANGED'));
             }
             try {
@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
                 LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
                     . '&closure_deleted=Y&' . $tabControl->ActiveTabParam());
             } finally {
-                $connection->unlock(AvailabilityService::LOCK_NAME);
+                $locks->release();
             }
         } else {
             $closureInput = [
@@ -134,17 +134,17 @@ if (
         'CODE' => trim($_POST['CODE'] ?? ''),
         'NAME' => trim($_POST['NAME'] ?? ''),
         'HALL_ID' => trim($_POST['HALL_ID'] ?? ''),
-        'MAP' => $_POST['MAP'] ?? '',
+        'JOIN_IDS' => (array)($_POST['JOIN_IDS'] ?? []),
         'ACTIVE' => ($_POST['ACTIVE'] ?? 'N') === 'Y' ? 'Y' : 'N',
     ];
 
     try {
         if ($ID > 0) {
             // Обновление
-            $result = TableRepositoryTable::update($ID, $arFields);
+            $result = \Restaurant\Booking\PlacementService::change(false, $ID, $arFields, (string)($_POST['placement_confirmation'] ?? ''));
         } else {
             // Добавление
-            $result = TableRepositoryTable::add($arFields);
+            $result = \Restaurant\Booking\PlacementService::change(false, $ID, $arFields);
         }
 
         if ($result->isSuccess()) {
@@ -312,6 +312,11 @@ if ($closureWarningIds) {
 >
 
     <?= bitrix_sessid_post() ?>
+    <?php if ($confirmation = \Restaurant\Booking\PlacementService::confirmation()): ?>
+        <label><input type="checkbox" name="placement_confirmation" value="<?= htmlspecialcharsbx($confirmation) ?>">
+            <?= htmlspecialcharsbx(\Bitrix\Main\Localization\Loc::getMessage('RB_PLACEMENT_CONFIRM')) ?>
+        </label>
+    <?php endif ?>
 
     <input type="hidden" name="ID" value="<?= $ID ?>">
     <input type="hidden" name="lang" value="<?= LANGUAGE_ID ?>">
@@ -372,17 +377,35 @@ if ($closureWarningIds) {
     <tr>
         <td><?= GetMessage('RB_HALL') ?>:</td>
         <td>
-        <?
+        <?php
         $arr = array(
             "reference" => $filter_hall_names,
             "reference_id" => $filter_hall_ids
         );
-        echo SelectBoxFromArray("HALL_ID", $arr, $str_TARIFF_ID);
+        echo SelectBoxFromArray("HALL_ID", $arr, (int)($data['HALL_ID'] ?? 0));
         ?>
         </td>
     </tr>
 
     <?php if ($ID > 0): ?>
+        <tr>
+            <td><?= htmlspecialcharsbx(GetMessage('RB_JOIN_TABLES')) ?>:</td>
+            <td>
+                <?php
+                $joined = is_array($data['JOIN_IDS'] ?? null) ? array_map('intval', $data['JOIN_IDS'])
+                    : (json_decode($data['JOIN_IDS'] ?? '[]', true) ?: []);
+                $partners = TableRepositoryTable::getList([
+                    'select' => ['ID', 'NAME'],
+                    'filter' => ['=HALL_ID' => (int)$data['HALL_ID'], '!=ID' => $ID],
+                    'order' => ['ID' => 'ASC'],
+                ]);
+                while ($partner = $partners->fetch()): ?>
+                    <label><input type="checkbox" name="JOIN_IDS[]" value="<?= (int)$partner['ID'] ?>"
+                        <?= in_array((int)$partner['ID'], $joined, true) ? 'checked' : '' ?>>
+                        <?= htmlspecialcharsbx($partner['NAME']) ?> (#<?= (int)$partner['ID'] ?>)</label><br>
+                <?php endwhile ?>
+            </td>
+        </tr>
         <?php $tabControl->BeginNextTab(); ?>
         <tr><td colspan="2"><h3 class="booking-closure-heading"><?= GetMessage('RB_ADD_CLOSURE') ?></h3></td></tr>
         <tr>

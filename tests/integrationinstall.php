@@ -21,7 +21,7 @@ namespace Bitrix\Main\Config {
     {
         public static function get($module, $key, $default)
         {
-            return ['schema_version' => '11', 'crm_agent_interval' => '15'][$key] ?? $default;
+            return ['schema_version' => '14', 'schema_checked' => '14', 'crm_agent_interval' => '15'][$key] ?? $default;
         }
     }
 }
@@ -45,6 +45,30 @@ namespace Bitrix\Main\Localization {
                 self::$keys[$lang] = array_merge(self::$keys[$lang] ?? [], array_keys($MESS));
             }
         }
+    }
+}
+
+namespace Bitrix\Main\Type {
+    class DateTime extends \DateTime
+    {
+        public static function createFromTimestamp(int|float $timestamp): static
+        {
+            return new static('@' . $timestamp);
+        }
+    }
+}
+
+namespace Bitrix\Main\Entity {
+    class DataManager
+    {
+        public static function getList(array $query)
+        {
+            assert(static::getTableName() === 'booking_integration_log');
+            assert(isset($query['filter']['<=CREATED_AT']));
+            return new static();
+        }
+
+        public function fetch() { return false; }
     }
 }
 

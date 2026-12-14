@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_CAPACITY_WARNING'] = 'Мест за выбранными столами меньше, чем гостей.';
 $MESS['RB_CRM'] = 'Битрикс24';
 $MESS['RB_CRM_NOT_REQUIRED'] = 'Не требуется';
 $MESS['RB_CRM_PENDING'] = 'Ожидает отправки';
@@ -6,6 +7,16 @@ $MESS['RB_CRM_SENDING'] = 'Отправляется';
 $MESS['RB_CRM_SENT'] = 'Передана';
 $MESS['RB_CRM_ERROR'] = 'Ошибка передачи';
 $MESS['RB_CRM_RETRY'] = 'Повторить отправку';
+$MESS['RB_LOG'] = 'Журнал интеграций';
+$MESS['RB_LOG_CREATE'] = 'Создание';
+$MESS['RB_LOG_UPDATE'] = 'Обновление';
+$MESS['RB_LOG_QUEUE'] = 'Постановка в очередь';
+$MESS['RB_LOG_RECOVER'] = 'Восстановление';
+$MESS['RB_LOG_SUCCESS'] = 'Успешно';
+$MESS['RB_LOG_ERROR'] = 'Ошибка';
+$MESS['RB_LOG_ATTEMPT'] = 'Попытка';
+$MESS['RB_LOG_VERSION'] = 'Версия';
+$MESS['RB_LOG_BITRIX24'] = 'Битрикс24';
 $MESS['RB_ACCESS_DENIED'] = 'Доступ запрещён';
 $MESS['RB_BOARD_TITLE'] = 'Брони';
 $MESS['RB_SEARCH'] = 'Поиск по ID, имени или телефону';

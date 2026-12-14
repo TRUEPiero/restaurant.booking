@@ -64,7 +64,8 @@ try {
                 $request->getPost('name'),
                 $request->getPost('phone'),
                 $request->getPost('guests'),
-                $request->getPost('comment')
+                $request->getPost('comment'),
+                (int)$request->getPost('groupOwner')
             );
             $data = ReadService::detail($reservationId);
         } elseif ($action === 'crm_retry') {
@@ -85,6 +86,9 @@ try {
         }
         if (!in_array($action, ['manual_create', 'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
             $data = ReadService::detail($request->getPost('id'));
+            if ($request->getPost('includeJournal') === 'Y') {
+                $data['journal'] = \Restaurant\Booking\IntegrationJournal::forReservation((int)$data['id']);
+            }
         }
     } else {
         if ($method !== 'GET') {
@@ -97,6 +101,7 @@ try {
                 break;
             case 'detail':
                 $data = ReadService::detail($request->getQuery('id'));
+                $data['journal'] = \Restaurant\Booking\IntegrationJournal::forReservation((int)$data['id']);
                 break;
             case 'occupancy':
                 $data = ReadService::occupancy((string)$request->getQuery('at'));
