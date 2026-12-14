@@ -27,23 +27,8 @@ class AvailabilityService
         if (!$tableIds) {
             return [];
         }
-        $rows = TableClosureRepositoryTable::getList([
-            'select' => ['ID', 'TABLE_ID', 'START_AT', 'END_AT'],
-            'filter' => [
-                '@TABLE_ID' => $tableIds,
-                '<START_AT' => self::date($end),
-                '>END_AT' => self::date($start),
-            ],
-            'order' => ['START_AT' => 'ASC'],
-        ]);
-        $result = [];
-        while ($row = $rows->fetch()) {
-            $result[(int)$row['TABLE_ID']][] = [
-                'start_at' => $row['START_AT']->format('Y-m-d\TH:i'),
-                'end_at' => $row['END_AT']->format('Y-m-d\TH:i'),
-            ];
-        }
-        return $result;
+        $availability = new ReservationAvailabilityService(new ReservationInterval($start, $end));
+        return ReservationAvailabilityService::formatIntervals($availability->getClosedIntervals($tableIds));
     }
 
     public static function affectedReservations(\DateTimeImmutable $start, \DateTimeImmutable $end, ?int $tableId = null): array
@@ -100,7 +85,10 @@ class AvailabilityService
     public static function addClosure(int $tableId, \DateTimeImmutable $start, \DateTimeImmutable $end, string $reason): int
     {
         if ($tableId < 1 || $end <= $start || $end <= new \DateTimeImmutable() || mb_strlen($reason) > 1000) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_AVAIL_CHECK_CLOSURE'));
+            throw new BookingValidationException(
+                BookingFailure::CLOSURE_REQUIRED,
+                Loc::getMessage('RB_AVAIL_CHECK_CLOSURE')
+            );
         }
         $result = TableClosureRepositoryTable::add([
             'TABLE_ID' => $tableId, 'START_AT' => self::date($start),
@@ -121,10 +109,16 @@ class AvailabilityService
         if (!$start || !$end || $start->format('Y-m-d\TH:i') !== $startValue
             || $end->format('Y-m-d\TH:i') !== $endValue || $end <= $start
             || $end <= new \DateTimeImmutable() || mb_strlen($reason) > 1000) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_AVAIL_INVALID_CLOSURE'));
+            throw new BookingValidationException(
+                BookingFailure::INVALID_CLOSURE,
+                Loc::getMessage('RB_AVAIL_INVALID_CLOSURE')
+            );
         }
         if ($tableId < 1 || !TableRepositoryTable::getById($tableId)->fetch()) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_AVAIL_TABLE_NOT_FOUND'));
+            throw new BookingValidationException(
+                BookingFailure::TABLE_NOT_FOUND,
+                Loc::getMessage('RB_AVAIL_TABLE_NOT_FOUND')
+            );
         }
 
         $connection = Application::getConnection();

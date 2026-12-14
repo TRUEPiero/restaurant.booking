@@ -5,6 +5,24 @@ use Restaurant\Booking\AvailabilityService;
 
 class TableRepositoryTable extends Entity\DataManager
 {
+    public static function getGroupedByHallIds(array $hallIds): array
+    {
+        if (!$hallIds) {
+            return [];
+        }
+
+        $rows = self::getList([
+            'filter' => ['@HALL_ID' => array_values(array_unique($hallIds))],
+            'order' => ['ID' => 'ASC'],
+        ]);
+        $tables = [];
+        while ($row = $rows->fetch()) {
+            $tables[(int)$row['HALL_ID']][] = $row;
+        }
+
+        return $tables;
+    }
+
     public static function getFilePath()
 	{
 		return __FILE__;

@@ -5,9 +5,6 @@ namespace Restaurant\Booking;
 use Bitrix\Main\Application;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
-use Restaurant\Booking\Repo\ReservationRepositoryTable;
-use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
-use Restaurant\Booking\Repo\TableClosureRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
 use Restaurant\Booking\Repo\WaitlistRepositoryTable;
 
@@ -26,27 +23,42 @@ class WaitlistService
         $start = ReservationService::parseStart($startValue);
         $end = $start->modify('+' . ReservationService::DEFAULT_DURATION_MINUTES . ' minutes');
         if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_WORKING_HOURS'));
+            throw new BookingValidationException(
+                BookingFailure::OUTSIDE_WORKING_HOURS,
+                Loc::getMessage('RB_WAIT_WORKING_HOURS')
+            );
         }
         if (!is_scalar($guestCount) || !ctype_digit((string)$guestCount)
             || (int)$guestCount < 1 || (int)$guestCount > 1000) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_GUEST_COUNT_REQUIRED'));
+            throw new BookingValidationException(
+                BookingFailure::GUESTS_REQUIRED,
+                Loc::getMessage('RB_WAIT_GUEST_COUNT_REQUIRED')
+            );
         }
         if (!is_string($name) || !is_string($phone) || !is_string($comment)) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_CHECK_CONTACT'));
+            throw new BookingValidationException(
+                BookingFailure::CHECK_CONTACT,
+                Loc::getMessage('RB_WAIT_CHECK_CONTACT')
+            );
         }
         $name = trim($name);
         $phone = trim($phone);
         $comment = trim($comment);
         if (mb_strlen($name) > 255 || mb_strlen($phone) > 50
             || mb_strlen($comment) > ReservationService::MAX_COMMENT_LENGTH) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_CONTACT_TOO_LONG'));
+            throw new BookingValidationException(
+                BookingFailure::CONTACT_TOO_LONG,
+                Loc::getMessage('RB_WAIT_CONTACT_TOO_LONG')
+            );
         }
         if ($phone !== '') {
             $digits = preg_replace('/\D+/', '', $phone);
             if (!preg_match('/^\+?[0-9()\s-]+$/', $phone)
                 || strlen($digits) < 10 || strlen($digits) > 15) {
-                throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_PHONE_INVALID'));
+                throw new BookingValidationException(
+                    BookingFailure::INVALID_PHONE,
+                    Loc::getMessage('RB_WAIT_PHONE_INVALID')
+                );
             }
         }
 
@@ -72,10 +84,16 @@ class WaitlistService
         $guestCount, $name, $phone, $comment): int
     {
         if (!is_string($name) || !is_string($phone) || trim($name) === '' || trim($phone) === '') {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_CONTACT_REQUIRED'));
+            throw new BookingValidationException(
+                BookingFailure::CONTACT_REQUIRED,
+                Loc::getMessage('RB_WAIT_CONTACT_REQUIRED')
+            );
         }
         if (mb_strlen(trim($name)) > 255) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_NAME_INVALID'));
+            throw new BookingValidationException(
+                BookingFailure::NAME_INVALID,
+                Loc::getMessage('RB_WAIT_NAME_INVALID')
+            );
         }
         $table = TableRepositoryTable::getList([
             'select' => ['ID', 'CAPACITY'],
@@ -83,15 +101,25 @@ class WaitlistService
             'limit' => 1,
         ])->fetch();
         if (!$table || (int)$table['CAPACITY'] < (int)$guestCount) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_CAPACITY_MISMATCH'));
+            throw new BookingValidationException(
+                BookingFailure::WAITLIST_CAPACITY_MISMATCH,
+                Loc::getMessage('RB_WAIT_CAPACITY_MISMATCH')
+            );
         }
         $start = ReservationService::parseStart($startValue);
-        if (!in_array($tableId, ReservationService::busyTableIds($hallId, $start), true)) {
-            throw new \DomainException(Loc::getMessage('RB_WAIT_TABLE_FREE'));
+        $visit = ReservationInterval::fromDuration($start, ReservationService::DEFAULT_DURATION_MINUTES);
+        $availability = new ReservationAvailabilityService($visit);
+        if (!in_array($tableId, $availability->getBusyTableIds($hallId), true)) {
+            throw new BookingConflictException(
+                BookingFailure::WAITLIST_TABLE_FREE,
+                Loc::getMessage('RB_WAIT_TABLE_FREE')
+            );
         }
-        if (AvailabilityService::closures([$tableId], $start,
-            $start->modify('+' . ReservationService::DEFAULT_DURATION_MINUTES . ' minutes'))) {
-            throw new \DomainException(Loc::getMessage('RB_WAIT_TABLE_CLOSED'));
+        if ($availability->getClosedIntervals([$tableId])) {
+            throw new BookingConflictException(
+                BookingFailure::TABLE_CLOSED,
+                Loc::getMessage('RB_WAIT_TABLE_CLOSED')
+            );
         }
         return self::create($startValue, $guestCount, $name, $phone, $comment, $hallId, $tableId);
     }
@@ -99,16 +127,25 @@ class WaitlistService
     public static function close(int $id): void
     {
         if ($id < 1) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_REQUEST_NOT_FOUND'));
+            throw new BookingValidationException(
+                BookingFailure::REQUEST_NOT_FOUND,
+                Loc::getMessage('RB_WAIT_REQUEST_NOT_FOUND')
+            );
         }
         $connection = Application::getConnection();
         if (!$connection->lock(AvailabilityService::LOCK_NAME, ReservationService::LOCK_TIMEOUT)) {
-            throw new \DomainException(Loc::getMessage('RB_WAIT_REQUEST_BUSY'));
+            throw new BookingConflictException(
+                BookingFailure::REQUEST_BUSY,
+                Loc::getMessage('RB_WAIT_REQUEST_BUSY')
+            );
         }
         try {
             $row = WaitlistRepositoryTable::getById($id)->fetch();
             if (!$row || $row['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
-                throw new \DomainException(Loc::getMessage('RB_WAIT_REQUEST_PROCESSED'));
+                throw new BookingConflictException(
+                    BookingFailure::REQUEST_PROCESSED,
+                    Loc::getMessage('RB_WAIT_REQUEST_PROCESSED')
+                );
             }
             $result = WaitlistRepositoryTable::update($id, ['STATUS' => WaitlistRepositoryTable::STATUS_CLOSED]);
             if (!$result->isSuccess()) {
@@ -122,21 +159,33 @@ class WaitlistService
     public static function reschedule(int $id, $startValue): void
     {
         if ($id < 1) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_REQUEST_NOT_FOUND'));
+            throw new BookingValidationException(
+                BookingFailure::REQUEST_NOT_FOUND,
+                Loc::getMessage('RB_WAIT_REQUEST_NOT_FOUND')
+            );
         }
         $start = ReservationService::parseStart($startValue);
         $end = $start->modify('+' . ReservationService::DEFAULT_DURATION_MINUTES . ' minutes');
         if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_WAIT_WORKING_HOURS'));
+            throw new BookingValidationException(
+                BookingFailure::OUTSIDE_WORKING_HOURS,
+                Loc::getMessage('RB_WAIT_WORKING_HOURS')
+            );
         }
         $connection = Application::getConnection();
         if (!$connection->lock(AvailabilityService::LOCK_NAME, ReservationService::LOCK_TIMEOUT)) {
-            throw new \DomainException(Loc::getMessage('RB_WAIT_REQUEST_BUSY'));
+            throw new BookingConflictException(
+                BookingFailure::REQUEST_BUSY,
+                Loc::getMessage('RB_WAIT_REQUEST_BUSY')
+            );
         }
         try {
             $row = WaitlistRepositoryTable::getById($id)->fetch();
             if (!$row || $row['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
-                throw new \DomainException(Loc::getMessage('RB_WAIT_REQUEST_PROCESSED'));
+                throw new BookingConflictException(
+                    BookingFailure::REQUEST_PROCESSED,
+                    Loc::getMessage('RB_WAIT_REQUEST_PROCESSED')
+                );
             }
             $result = WaitlistRepositoryTable::update($id, [
                 'REQUESTED_AT' => self::bitrixDate($start),
@@ -230,35 +279,15 @@ class WaitlistService
             }
         }
         $tableIds = array_map(static function ($table) { return (int)$table['ID']; }, $tables);
-        $busy = ReservationTableRepositoryTable::getList([
-            'select' => ['TABLE_ID', 'BOOKING_START' => 'RESERVATION.START_AT',
-                'BOOKING_END' => 'RESERVATION.END_AT'],
-            'filter' => [
-                '@TABLE_ID' => $tableIds,
-                '@RESERVATION.STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
-                '<RESERVATION.START_AT' => $end,
-                '>RESERVATION.END_AT' => $start,
-            ],
-        ])->fetchAll();
-        $closures = TableClosureRepositoryTable::getList([
-            'select' => ['TABLE_ID', 'START_AT', 'END_AT'],
-            'filter' => ['@TABLE_ID' => $tableIds, '<START_AT' => $end, '>END_AT' => $start],
-        ])->fetchAll();
-        $blocked = [];
-        foreach (array_merge($busy, $closures) as $interval) {
-            $blocked[(int)$interval['TABLE_ID']][] = [
-                $interval['BOOKING_START'] ?? $interval['START_AT'],
-                $interval['BOOKING_END'] ?? $interval['END_AT'],
-            ];
-        }
+        $range = ReservationAvailabilityService::fromDates($start, $end);
+        $blocked = (new ReservationAvailabilityService($range))->blockedIntervals($tableIds);
 
         $suggestions = [];
         $now = new \DateTimeImmutable();
         $settings = BookingSettings::get();
         foreach ($requests as $request) {
-            $requestStart = (new \DateTimeImmutable())->setTimestamp($request['REQUESTED_AT']->getTimestamp());
-            $requestEnd = (new \DateTimeImmutable())->setTimestamp($request['END_AT']->getTimestamp());
-            if ($requestStart <= $now || !BookingSettings::isOpenInterval($requestStart, $requestEnd, $settings)) {
+            $visit = ReservationAvailabilityService::fromDates($request['REQUESTED_AT'], $request['END_AT']);
+            if ($visit->getStart() <= $now || !BookingSettings::isOpenInterval($visit->getStart(), $visit->getEnd(), $settings)) {
                 continue;
             }
             foreach ($tables as $table) {
@@ -269,10 +298,8 @@ class WaitlistService
                     continue;
                 }
                 $tableId = (int)$table['ID'];
-                foreach ($blocked[$tableId] ?? [] as [$blockStart, $blockEnd]) {
-                    if ($blockStart < $request['END_AT'] && $blockEnd > $request['REQUESTED_AT']) {
-                        continue 2;
-                    }
+                if (ReservationAvailabilityService::intersectsAny($visit, $blocked[$tableId] ?? [])) {
+                    continue;
                 }
                 $suggestions[$tableId][] = (int)$request['ID'];
             }

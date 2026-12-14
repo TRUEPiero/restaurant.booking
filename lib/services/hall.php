@@ -221,12 +221,13 @@ class HallService {
         }
     }
 
-    public static function getWithTables() {
-        $result = [];
-        $res = HallRepositoryTable::getList(array('order' => array('ID' => 'ASC')));
+    public static function getWithTables()
+    {
+        $halls = HallRepositoryTable::getList(['order' => ['ID' => 'ASC']])->fetchAll();
+        $tables = TableRepositoryTable::getGroupedByHallIds(array_column($halls, 'ID'));
 
-        while($arItem = $res->fetch()) {
-            $arItem['TABLES'] = array();
+        foreach ($halls as $index => $arItem) {
+            $halls[$index]['TABLES'] = $tables[(int)$arItem['ID']] ?? [];
             $background = [];
             if (!empty($arItem['MAP'])) {
                 try {
@@ -236,18 +237,10 @@ class HallService {
                 }
             }
             $imageId = (int)($background['imageId'] ?? 0);
-            $arItem['BACKGROUND_URL'] = $imageId > 0 ? (string)\CFile::GetPath($imageId) : '';
-            $tables = TableRepositoryTable::getList(array(
-                'filter' => array('=HALL_ID' => (int)$arItem['ID']),
-                'order' => array('ID' => 'ASC'),
-            ));
-            while ($table = $tables->fetch()) {
-                $arItem['TABLES'][] = $table;
-            }
-            $result[] = $arItem;
+            $halls[$index]['BACKGROUND_URL'] = $imageId > 0 ? (string)\CFile::GetPath($imageId) : '';
         }
 
-        return $result;
+        return $halls;
     }
 }
 ?>

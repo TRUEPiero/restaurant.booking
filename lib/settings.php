@@ -140,14 +140,20 @@ class BookingSettings
         $settings = $settings === null ? self::get() : self::validate($settings);
         if ((int)$start->format('s') !== 0
             || (int)$start->format('i') % self::TIME_STEP_MINUTES !== 0) {
-            throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_TIME_STEP', ['#MINUTES#' => self::TIME_STEP_MINUTES]));
+            throw new BookingValidationException(
+                BookingFailure::INVALID_TIME_STEP,
+                Loc::getMessage('RB_BOOKING_SETTINGS_TIME_STEP', ['#MINUTES#' => self::TIME_STEP_MINUTES])
+            );
         }
 
         if (self::isOpenInterval($start, $end, $settings)) {
             return;
         }
 
-        throw new \InvalidArgumentException(Loc::getMessage('RB_BOOKING_SETTINGS_WORKING_HOURS'));
+        throw new BookingValidationException(
+            BookingFailure::OUTSIDE_WORKING_HOURS,
+            Loc::getMessage('RB_BOOKING_SETTINGS_WORKING_HOURS')
+        );
     }
 
     public static function isOpenInterval(\DateTimeImmutable $start, \DateTimeImmutable $end, array $settings): bool

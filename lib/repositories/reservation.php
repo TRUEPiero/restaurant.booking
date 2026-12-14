@@ -18,6 +18,22 @@ class ReservationRepositoryTable extends Entity\DataManager
     const SOURCE_WAITLIST = 'waitlist';
     const OCCUPYING_STATUSES = [self::STATUS_NEW, self::STATUS_APPROVED, self::STATUS_ARRIVED];
 
+    public static function countMatching(array $filter, array $runtime): int
+    {
+        if (!$runtime) {
+            return (int)self::getCount($filter);
+        }
+
+        $runtime[] = new Entity\ExpressionField('TOTAL', 'COUNT(DISTINCT %s)', ['ID']);
+        $row = self::getList([
+            'select' => ['TOTAL'],
+            'filter' => $filter,
+            'runtime' => $runtime,
+        ])->fetch();
+
+        return (int)$row['TOTAL'];
+    }
+
     public static function getTableName()
     {
         return 'booking_reservation';

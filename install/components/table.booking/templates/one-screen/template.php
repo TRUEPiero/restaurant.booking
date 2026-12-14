@@ -2,72 +2,16 @@
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
 }
-\CJSCore::RegisterExt('restaurant_booking_vue', ['js' => '/local/js/restaurant.booking/vue.min.js']);
-\CJSCore::RegisterExt('restaurant_booking_pickers', [
-    'js' => [
-        '/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js',
-        '/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/date-time-picker.js'),
-    ],
-    'rel' => ['restaurant_booking_vue'],
-]);
-\CJSCore::RegisterExt('restaurant_booking_konva', ['js' => '/local/js/restaurant.booking/konva.min.js']);
-\CJSCore::RegisterExt('restaurant_booking_map_background', [
-    'js' => [
-        '/local/js/restaurant.booking/admin/map-themes.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-themes.js'),
-        '/local/js/restaurant.booking/admin/map-background.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-background.js'),
-        '/local/js/restaurant.booking/map-labels.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/map-labels.js'),
-    ],
-    'rel' => ['restaurant_booking_konva'],
-]);
-\CJSCore::RegisterExt('restaurant_booking_form', [
-    'js' => $this->getComponent()->getPath() . '/templates/.default/script.js?v='
-        . filemtime($_SERVER['DOCUMENT_ROOT'] . $this->getComponent()->getPath() . '/templates/.default/script.js'),
-    'rel' => ['restaurant_booking_pickers', 'restaurant_booking_map_background'],
-]);
-\CJSCore::Init(['restaurant_booking_form']);
-$APPLICATION->SetAdditionalCSS($this->getComponent()->getPath() . '/templates/.default/style.css');
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/css/restaurant.booking/date-time-picker.css'));
 
-$messageKeys = [
-    'TITLE', 'INTRO', 'CONTACTS', 'NAME', 'PHONE', 'GUESTS', 'DATE', 'TIME', 'SELECT_DATE',
-    'SELECT_TIME', 'PREVIOUS_MONTH', 'NEXT_MONTH', 'SCHEDULE', 'ALL_DAY', 'NEXT_DAY',
-    'TIME_STEP', 'NO_TABLE_DURATION', 'CHECKING', 'PLACE', 'HALL', 'NO_HALL', 'DURATION',
-    'ZOOM_IN', 'ZOOM_OUT', 'CENTER', 'CAPACITY', 'SELECTED_COUNT', 'COMMENT',
-    'COMMENT_HINT', 'SUBMIT', 'SUBMITTING', 'CLOSE', 'TABLES_LIST', 'TABLE_FREE',
-    'TABLE_BUSY', 'TABLE_CLOSED', 'TABLE_SELECTED', 'TABLE_UNKNOWN', 'TABLE_CHECKING', 'CHOOSE_DATETIME',
-    'MAP_MISSING', 'MAP_ERROR', 'REQUEST_ERROR', 'NAME_ERROR', 'PHONE_ERROR',
-    'GUESTS_ERROR', 'DATE_ERROR', 'TIME_ERROR', 'AVAILABILITY_ERROR', 'SUCCESS_TABLE',
-    'SUCCESS_REQUEST', 'HOUR', 'MINUTE', 'NO_SLOTS', 'BOOKING_SUMMARY',
-    'SEAT_ONE', 'SEAT_FEW', 'SEAT_MANY', 'VIEW_MAP', 'VIEW_LIST', 'BUSY_PERIOD', 'BUSY_UNTIL', 'CLOSED_PERIOD',
-    'WAITLIST_ACTION', 'WAITLIST_HINT', 'WAITLIST_SUCCESS', 'WAITLIST_CAPACITY', 'HALL_SELECTION_CHANGED',
-    'GO_TO_PLACE', 'GO_TO_FORM', 'NO_PLACE_SELECTED', 'SELECTED_TABLES', 'LOADING',
-    'MAP_LABEL_EXIT', 'MAP_LABEL_BAR', 'MAP_LABEL_HOST',
+$templateOptions = [
+    'defaultHallId' => (int)($arResult['HALLS'][0]['ID'] ?? 0),
 ];
-$messages = [];
-foreach ($messageKeys as $key) {
-    $messages[$key] = (string)GetMessage('RB_' . $key);
-}
-$data = [
-    'halls' => $arResult['HALLS'],
-    'defaultHallId' => !empty($arResult['HALLS']) ? (int)$arResult['HALLS'][0]['ID'] : 0,
-    'userName' => $arResult['USER_NAME'],
-    'userPhone' => $arResult['USER_PHONE'],
-    'bookingSettings' => $arResult['BOOKING_SETTINGS'],
-    'endpoint' => $this->getComponent()->getPath() . '/ajax.php',
-    'sessid' => bitrix_sessid(),
-    'messages' => $messages,
-    'locale' => LANGUAGE_ID,
-    'serverUtcOffsetMinutes' => (int)(date('Z') / 60),
-];
-$config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT));
+$templateKeys = ['GO_TO_PLACE', 'GO_TO_FORM', 'NO_PLACE_SELECTED', 'SELECTED_TABLES', 'LOADING'];
+require __DIR__ . '/../../view.php';
 ?>
 <section id="restaurant-booking" class="restaurant-booking restaurant-booking--one-screen" data-config="<?= $config ?>">
     <header class="booking-header"><h2><?= htmlspecialcharsbx(GetMessage('RB_TITLE')) ?></h2><p><?= htmlspecialcharsbx(GetMessage('RB_INTRO')) ?></p></header>
-    <div v-if="notice.text" class="booking-notice" :class="'booking-notice--' + notice.type" :role="notice.type === 'error' ? 'alert' : 'status'">
-        <span class="booking-notice__icon" aria-hidden="true">{{ notice.type === 'error' ? '!' : '✓' }}</span>
-        <span>{{ notice.text }}</span>
-        <button type="button" class="booking-notice__close" :aria-label="t.CLOSE" @click="notice.text = ''">×</button>
-    </div>
+    <rb-notification v-if="notice.text" :messages="t" :notice="notice" @close="notice.text = ''"></rb-notification>
     <form v-if="!success" class="booking-form booking-form--one-screen" novalidate @submit.prevent="submit">
         <div v-if="halls.length" class="booking-mobile-nav" role="group" :aria-label="t.PLACE">
             <button type="button" :aria-pressed="mobilePanel === 'form'" @click="showMobilePanel('form')">{{ t.BOOKING_SUMMARY }}</button>
@@ -76,54 +20,21 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
         <div class="booking-layout">
             <div class="booking-panel booking-panel--form" :class="{'is-mobile-hidden': mobilePanel !== 'form'}">
         <section class="booking-section"><h3>{{ t.BOOKING_SUMMARY }}</h3>
-            <div class="booking-grid booking-grid--two">
-                <div class="booking-field" :class="{'is-invalid': fieldErrors.date}">
-                    <label id="booking-date-label">{{ t.DATE }}</label>
-                    <rb-date-picker v-model="bookingDate" :disabled="submitting" :min-date="serverToday()"
-                        :is-date-available="hasAvailableTime" :placeholder="t.SELECT_DATE" @change="selectDate"></rb-date-picker>
-                    <small v-if="fieldErrors.date" id="booking-date-error" class="booking-field__error">{{ fieldErrors.date }}</small>
-                </div>
-                <div class="booking-field" :class="{'is-invalid': fieldErrors.time}">
-                    <label id="booking-time-label">{{ t.TIME }}</label>
-                    <rb-time-picker ref="bookingTimePicker" v-model="bookingTime" :options="timeOptions"
-                        :disabled="submitting || !bookingDate" :placeholder="t.SELECT_TIME" :empty-text="t.NO_SLOTS"
-                        read-only @change="selectTime"></rb-time-picker>
-                    <small v-if="fieldErrors.time" id="booking-time-error" class="booking-field__error">{{ fieldErrors.time }}</small>
-                </div>
-            </div>
+            <rb-visit-fields ref="visitFields" class="booking-grid booking-grid--two" :messages="t"
+                :date="bookingDate" :time="bookingTime" :min-date="serverToday()" :submitting="submitting"
+                :has-available-time="hasAvailableTime" :time-options="timeOptions" :field-errors="fieldErrors"
+                @update-date="bookingDate = $event" @update-time="bookingTime = $event"
+                @select-date="selectDate" @select-time="selectTime"></rb-visit-fields>
             <p class="booking-help">{{ workingHoursText }} {{ t.TIME_STEP.replace('%s', timeStep) }}</p>
         </section>
         <section id="booking-contacts" class="booking-section"><h3>{{ t.CONTACTS }}</h3>
-            <div class="booking-grid booking-grid--three">
-                <div class="booking-field" :class="{'is-invalid': fieldErrors.name}">
-                    <label for="booking-name">{{ t.NAME }}</label>
-                    <input id="booking-name" v-model.trim="userName" type="text" autocomplete="name" maxlength="255"
-                        :disabled="submitting" :aria-invalid="Boolean(fieldErrors.name)" aria-describedby="booking-name-error"
-                        @blur="validateField('name')" @input="clearFieldError('name')">
-                    <small v-if="fieldErrors.name" id="booking-name-error" class="booking-field__error">{{ fieldErrors.name }}</small>
-                </div>
-                <div class="booking-field" :class="{'is-invalid': fieldErrors.phone}">
-                    <label for="booking-phone">{{ t.PHONE }}</label>
-                    <input id="booking-phone" v-model.trim="userPhone" type="tel" autocomplete="tel" inputmode="tel"
-                        :disabled="submitting" :aria-invalid="Boolean(fieldErrors.phone)" aria-describedby="booking-phone-error"
-                        @blur="validateField('phone')" @input="clearFieldError('phone')">
-                    <small v-if="fieldErrors.phone" id="booking-phone-error" class="booking-field__error">{{ fieldErrors.phone }}</small>
-                </div>
-                <div class="booking-field" :class="{'is-invalid': fieldErrors.guests}">
-                    <label for="booking-guests">{{ t.GUESTS }}</label>
-                    <input id="booking-guests" v-model.number="guestsCount" type="number" min="1" max="1000"
-                        :disabled="submitting" :aria-invalid="Boolean(fieldErrors.guests)" aria-describedby="booking-guests-error"
-                        @blur="validateField('guests')" @input="clearFieldError('guests')">
-                    <small v-if="fieldErrors.guests" id="booking-guests-error" class="booking-field__error">{{ fieldErrors.guests }}</small>
-                </div>
-            </div>
+            <rb-contact-fields class="booking-grid booking-grid--three" :messages="t"
+                :name="userName" :phone="userPhone" :guests="guestsCount" :field-errors="fieldErrors" :submitting="submitting"
+                @update-name="userName = $event" @update-phone="userPhone = $event" @update-guests="guestsCount = $event"
+                @validate="validateField" @clear="clearFieldError"></rb-contact-fields>
         </section>
         <section class="booking-section">
-            <div class="booking-field">
-                <label for="booking-comment">{{ t.COMMENT }}</label>
-                <textarea id="booking-comment" v-model="comment" :disabled="submitting" maxlength="2000" rows="3"
-                    :placeholder="t.COMMENT_HINT"></textarea>
-            </div>
+            <rb-comment-field v-model="comment" :messages="t" :rows="3" :submitting="submitting"></rb-comment-field>
         </section>
         <div class="booking-selection" role="status">
             <strong>{{ t.SELECTED_TABLES }}</strong>
@@ -137,40 +48,22 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
         <section v-if="halls.length" id="booking-place" class="booking-place">
             <div class="booking-place__heading"><h3>{{ t.PLACE }}</h3><span class="booking-place__count">{{ selected.length ? t.SELECTED_COUNT.replace('%s', selected.length) : (hall ? hall.NAME : t.NO_HALL) }}</span></div>
             <div class="booking-place__body">
-                <div class="booking-field">
-                    <label for="booking-hall">{{ t.HALL }}</label>
-                    <select id="booking-hall" v-model.number="hallId" :disabled="submitting" @change="changeHall">
-                        <option :value="0">{{ t.NO_HALL }}</option>
-                        <option v-for="hall in halls" :key="hall.ID" :value="Number(hall.ID)">{{ hall.NAME }}</option>
-                    </select>
-                </div>
-                <div v-if="hallId" class="booking-duration">
-                    <span class="booking-duration__label">{{ t.DURATION }}</span>
-                    <div class="booking-duration__options" role="group" :aria-label="t.DURATION">
-                        <button v-for="minutes in durationOptions" :key="minutes" type="button"
-                            :aria-pressed="durationMinutes === minutes" :disabled="submitting"
-                            @click="changeDuration(minutes)">{{ durationLabel(minutes) }}</button>
-                    </div>
-                </div>
+                <rb-hall-selector allow-empty v-model="hallId" :halls="halls"
+                    :messages="t" :submitting="submitting" @change="changeHall"></rb-hall-selector>
+                <rb-duration-picker v-if="hallId" :messages="t" :duration-minutes="durationMinutes"
+                    :duration-options="durationOptions" :duration-label="durationLabel" :submitting="submitting"
+                    @select="changeDuration"></rb-duration-picker>
                 <p v-if="!selected.length" class="booking-help">{{ t.NO_TABLE_DURATION }}</p>
                 <p v-if="loadingAvailability" class="booking-help" role="status">{{ t.CHECKING }}</p>
                 <div v-if="hallId" class="booking-view-switch" role="group" :aria-label="t.PLACE">
                     <button type="button" :aria-pressed="placeView === 'map'" @click="selectPlaceView('map')">{{ t.VIEW_MAP }}</button>
                     <button type="button" :aria-pressed="placeView === 'list'" @click="selectPlaceView('list')">{{ t.VIEW_LIST }}</button>
                 </div>
-                <div v-if="hallId" v-show="placeView === 'map'" class="booking-map-wrapper">
-                    <div ref="mapContainer" class="booking-map"></div>
-                    <span v-for="badge in busyLabels" :key="badge.id" class="booking-map-busy-label"
-                        :style="{left: badge.left, top: badge.top}">{{ badge.text }}</span>
-                    <div class="booking-map-controls">
-                        <button type="button" :aria-label="t.ZOOM_IN" @click="zoomBy(1.2)">+</button>
-                        <button type="button" :aria-label="t.ZOOM_OUT" @click="zoomBy(1 / 1.2)">−</button>
-                        <button type="button" :aria-label="t.CENTER" @click="centerMap">⌖</button>
-                    </div>
-                    <div v-if="focused" ref="tableDialog" class="booking-table-dialog" :style="tableDialogStyle"
-                        role="dialog" :aria-label="focused.NAME" @keydown.esc="closeTableDialog">
-                        <button type="button" class="booking-table-dialog__close" :aria-label="t.CLOSE" @click="closeTableDialog">×</button>
-                        <strong>{{ focused.NAME }}</strong>
+                <rb-hall-map v-if="hallId" v-show="placeView === 'map'"
+                    :hall="hall" :tables="mapTables" :messages="t" :modal="mapModal"
+                    :focus="focused && !bookingDialogOpen && !success ? mapKey(focused) : null"
+                    @table-click="choose" @close="closeTableDialog" @ready="mapError = ''" @map-error="mapError = $event">
+                    <template #default="{table: focused}">
                         <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
                         <span class="booking-table-dialog__status" :class="tableClass(focused)">{{ tableStatus(focused) }}</span>
                         <div v-if="isClosed(focused)" class="booking-table-dialog__period">
@@ -185,41 +78,12 @@ $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HE
                             <button type="button" class="booking-waitlist-button" :disabled="submitting" @click="submitWaitlist(focused)">{{ t.WAITLIST_ACTION }}</button>
                             <small>{{ t.WAITLIST_HINT }}</small>
                         </div>
-                    </div>
-                </div>
+                    </template>
+                </rb-hall-map>
                 <p v-if="mapError && placeView === 'map'" class="booking-map-error" role="alert">{{ mapError }}</p>
-                <div v-if="hallId && placeView === 'list'" class="booking-table-list-wrapper">
-                    <div class="booking-table-list" role="group" :aria-label="t.TABLES_LIST">
-                        <button v-for="table in activeTables" :key="table.ID" type="button" :class="tableClass(table)"
-                            :aria-pressed="isSelected(table)" :disabled="submitting" @click="choose(table)">
-                            {{ table.NAME }} · {{ table.CAPACITY }} {{ seatLabel(table.CAPACITY) }} · {{ tableStatus(table) }}
-                            <span v-if="isClosed(table)" class="booking-table-list__period">
-                                <span v-for="(interval, index) in tableClosedIntervals(table)" :key="index">{{ formatBusyInterval(interval) }}</span>
-                            </span>
-                            <span v-if="isBusy(table)" class="booking-table-list__period">
-                                <span v-for="(interval, index) in tableBusyIntervals(table)" :key="index">{{ formatBusyInterval(interval) }}</span>
-                            </span>
-                        </button>
-                    </div>
-                    <div v-if="focused" class="booking-list-info" role="status">
-                        <button type="button" class="booking-table-dialog__close" :aria-label="t.CLOSE" @click="closeTableDialog">×</button>
-                        <strong>{{ focused.NAME }}</strong>
-                        <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
-                        <span>{{ tableStatus(focused) }}</span>
-                        <div v-if="isClosed(focused)" class="booking-table-dialog__period">
-                            <small>{{ t.CLOSED_PERIOD }}</small>
-                            <span v-for="(interval, index) in tableClosedIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
-                        </div>
-                        <div v-if="isBusy(focused)" class="booking-table-dialog__period">
-                            <small>{{ t.BUSY_PERIOD }}</small>
-                            <span v-for="(interval, index) in tableBusyIntervals(focused)" :key="index">{{ formatBusyInterval(interval) }}</span>
-                        </div>
-                        <div v-if="isBusy(focused) && !isClosed(focused)" class="booking-table-dialog__waitlist">
-                            <button type="button" class="booking-waitlist-button" :disabled="submitting" @click="submitWaitlist(focused)">{{ t.WAITLIST_ACTION }}</button>
-                            <small>{{ t.WAITLIST_HINT }}</small>
-                        </div>
-                    </div>
-                </div>
+                <rb-table-list v-if="hallId && placeView === 'list'" :messages="t" :submitting="submitting"
+                    :rows="tableRows" :focused="focusedRow" @choose="choose" @close="closeTableDialog"
+                    @waitlist="submitWaitlist"></rb-table-list>
             </div>
         </section>
                 <button type="button" class="booking-jump booking-jump--back" @click="showMobilePanel('form')">{{ t.GO_TO_FORM }}</button>

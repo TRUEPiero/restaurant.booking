@@ -16,8 +16,15 @@ Loc::loadMessages(__FILE__);
 class CrmSyncService
 {
     private const MAX_ATTEMPTS = 5;
-    private const ORIGINATOR = 'restaurant.booking';
     public const PROVIDER_CODE = CrmSyncRepositoryTable::PROVIDER_BITRIX24;
+
+    public static function reservationChanged(int $reservationId): void
+    {
+        $taskId = self::enqueue($reservationId);
+        if ($taskId !== null) {
+            self::dispatchAfterResponse($taskId, $reservationId);
+        }
+    }
 
     public static function enqueue(int $reservationId): ?int
     {
@@ -286,17 +293,13 @@ class CrmSyncService
         }
         $details = self::reservationDetails($reservation);
         $type = $task['MODE'] === CrmSettings::MODE_LEAD ? 'lead' : 'deal';
-        $updateFields = ['COMMENTS' => self::dealComment($reservation, $details)]
-            + self::mappedFields($reservation, $task, $details, true);
+        $mapper = new Bitrix24FieldMapper($reservation, $task, $details);
+        $updateFields = $mapper->updateFields();
         if ((int)$task[strtoupper($type) . '_ID'] > 0) {
             self::syncEntity($task, $client, $type, [], $updateFields);
             return;
         }
-        $origin = ['ORIGINATOR_ID' => self::ORIGINATOR, 'ORIGIN_ID' => (string)$reservation['ID']];
-        $common = [
-            'TITLE' => Loc::getMessage('RB_CRM_SYNC_RESERVATION_TITLE', ['#ID#' => $reservation['ID']]),
-            'ASSIGNED_BY_ID' => (int)$task['RESPONSIBLE_ID'],
-        ] + $origin;
+        $contactId = null;
         if ($task['MODE'] === CrmSettings::MODE_CONTACT_DEAL
             && trim((string)$reservation['CONTACT_PHONE']) !== '') {
             $contactId = (int)$task['CONTACT_ID'];
@@ -304,33 +307,8 @@ class CrmSyncService
                 $contactId = self::contact($client, $reservation);
                 self::update((int)$task['ID'], ['CONTACT_ID' => $contactId]);
             }
-            $common['CONTACT_ID'] = $contactId;
         }
-        if ($task['MODE'] === CrmSettings::MODE_LEAD) {
-            $fields = $common + [
-                'STATUS_ID' => (string)$task['STAGE_ID'],
-                'COMMENTS' => self::dealComment($reservation, $details),
-            ];
-            if (trim((string)$reservation['CONTACT_NAME']) !== '') {
-                $fields['NAME'] = (string)$reservation['CONTACT_NAME'];
-            }
-            if (trim((string)$reservation['CONTACT_PHONE']) !== '') {
-                $fields['PHONE'] = [['VALUE' => (string)$reservation['CONTACT_PHONE'], 'VALUE_TYPE' => 'WORK']];
-            }
-            $fields += self::mappedFields($reservation, $task, $details);
-            self::syncEntity($task, $client, 'lead', $fields, $updateFields);
-            return;
-        }
-        if ($task['MODE'] !== CrmSettings::MODE_CONTACT_DEAL && $task['MODE'] !== CrmSettings::MODE_DEAL) {
-            throw new \RuntimeException('CRM_MODE_ERROR');
-        }
-        $fields = $common + [
-            'CATEGORY_ID' => (int)$task['CATEGORY_ID'],
-            'STAGE_ID' => (string)$task['STAGE_ID'],
-            'COMMENTS' => self::dealComment($reservation, $details),
-        ];
-        $fields += self::mappedFields($reservation, $task, $details);
-        self::syncEntity($task, $client, 'deal', $fields, $updateFields);
+        self::syncEntity($task, $client, $type, $mapper->createFields($contactId), $updateFields);
     }
 
     private static function reservationDetails(array $reservation): array
@@ -349,70 +327,6 @@ class CrmSyncService
             $names[] = (string)$table['TABLE_NAME'];
         }
         return ['HALL' => $hallName, 'TABLES' => implode(', ', $names)];
-    }
-
-    private static function dealComment(array $reservation, array $details): string
-    {
-        $statuses = ReservationService::getStatuses();
-        $lines = [
-            Loc::getMessage('RB_CRM_SYNC_VISIT') . $reservation['START_AT']->format('d.m.Y H:i')
-                . ' — ' . $reservation['END_AT']->format('d.m.Y H:i'),
-            Loc::getMessage('RB_CRM_SYNC_GUESTS') . (int)$reservation['GUEST_COUNT'],
-            Loc::getMessage('RB_CRM_SYNC_STATUS') . ($statuses[(int)$reservation['STATUS']] ?? (string)$reservation['STATUS']),
-            Loc::getMessage('RB_CRM_SYNC_PLACE') . ($details['HALL'] !== '' ? $details['HALL'] : Loc::getMessage('RB_CRM_SYNC_UNASSIGNED')),
-        ];
-        if ($details['TABLES'] !== '') {
-            $lines[] = Loc::getMessage('RB_CRM_SYNC_TABLES') . $details['TABLES'];
-        }
-        if (trim((string)$reservation['CONTACT_NAME']) !== '') {
-            $lines[] = Loc::getMessage('RB_CRM_SYNC_GUEST') . $reservation['CONTACT_NAME'];
-        }
-        if (trim((string)$reservation['CONTACT_PHONE']) !== '') {
-            $lines[] = Loc::getMessage('RB_CRM_SYNC_PHONE') . $reservation['CONTACT_PHONE'];
-        }
-        if (trim((string)$reservation['COMMENT_TEXT']) !== '') {
-            $lines[] = Loc::getMessage('RB_CRM_SYNC_COMMENT') . $reservation['COMMENT_TEXT'];
-        }
-        return implode("\n", $lines);
-    }
-
-    private static function mappedFields(array $reservation, array $task, array $details, bool $clearMissing = false): array
-    {
-        try {
-            $mapping = Json::decode((string)($task['FIELD_MAP'] ?? ''));
-        } catch (\Throwable $error) {
-            return [];
-        }
-        if (!is_array($mapping)) {
-            return [];
-        }
-        $entity = $task['MODE'] === CrmSettings::MODE_LEAD ? 'lead' : 'deal';
-        if (isset($mapping['ENTITY'])) {
-            if ($mapping['ENTITY'] !== $entity || !is_array($mapping['FIELDS'] ?? null)) {
-                return [];
-            }
-            $mapping = $mapping['FIELDS'];
-        } elseif ($entity === 'lead') {
-            // Старые задачи лида содержали сопоставление полей сделки.
-            return [];
-        }
-        $values = [
-            'VISIT_AT' => $reservation['START_AT']->format('c'),
-            'VISIT_END_AT' => $reservation['END_AT']->format('c'),
-            'GUEST_COUNT' => (int)$reservation['GUEST_COUNT'],
-            'COMMENT' => (string)$reservation['COMMENT_TEXT'],
-            'HALL' => $details['HALL'],
-            'TABLES' => $details['TABLES'],
-            'STATUS' => ReservationService::getStatuses()[(int)$reservation['STATUS']] ?? (string)$reservation['STATUS'],
-        ];
-        $fields = [];
-        foreach (CrmSettings::FIELD_TYPES as $property => $types) {
-            $code = $mapping[$property] ?? '';
-            if ($code !== '' && isset($values[$property]) && ($clearMissing || $values[$property] !== '')) {
-                $fields[$code] = $values[$property];
-            }
-        }
-        return $fields;
     }
 
     private static function contact(CrmClient $client, array $reservation): int
@@ -442,7 +356,7 @@ class CrmSyncService
         $id = (int)$task[$column];
         if ($id <= 0) {
             $found = $client->call('crm.' . $type . '.list', [
-                'filter' => ['=ORIGINATOR_ID' => self::ORIGINATOR, '=ORIGIN_ID' => (string)$task['RESERVATION_ID']],
+                'filter' => ['=ORIGINATOR_ID' => Bitrix24FieldMapper::ORIGINATOR, '=ORIGIN_ID' => (string)$task['RESERVATION_ID']],
                 'select' => ['ID'],
             ])['result'];
             if (!is_array($found) || count($found) > 1) {

@@ -3,6 +3,7 @@
 use Bitrix\Main\Loader;
 use Bitrix\Main\Web\Json;
 use Restaurant\Booking\AdminReservationReadService as ReadService;
+use Restaurant\Booking\BookingFailure;
 use Restaurant\Booking\ReservationService;
 use Restaurant\Booking\CrmSyncService;
 use Restaurant\Booking\WaitlistService;
@@ -128,6 +129,9 @@ try {
         }
     }
     echo Json::encode(['ok' => true, 'data' => $data]);
+} catch (BookingFailure $error) {
+    http_response_code(400);
+    echo Json::encode(['ok' => false, 'error' => $error->getMessage() ?: GetMessage('RB_REQUEST_FAILED')]);
 } catch (\InvalidArgumentException | \DomainException $error) {
     http_response_code(400);
     echo Json::encode(['ok' => false, 'error' => $error->getMessage()]);
