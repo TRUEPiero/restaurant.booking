@@ -1,4 +1,19 @@
 <?php
+$MESS['RB_PROFILE'] = 'Фото и характеристики';
+$MESS['RB_PROFILE_SAVED'] = 'Профиль сохранён';
+$MESS['RB_PROFILE_ERROR'] = 'Не удалось сохранить профиль. Обновите форму, проверьте зону и формат фото (PNG, JPEG, WebP до 5 МБ).';
+$MESS['RB_ASSIGNED'] = 'У стола';
+$MESS['RB_GLOBAL'] = 'Включено для всех залов';
+$MESS['RB_ADD_FEATURE'] = 'Добавить и назначить';
+$MESS['RB_ZONE'] = 'Зона';
+$MESS['RB_NEW_ZONE'] = 'Создать и назначить зону';
+$MESS['RB_PHOTO_TABLE'] = 'Фото стола';
+$MESS['RB_PHOTO_ZONE'] = 'Фото выбранной зоны';
+$MESS['RB_SORT_PHOTO'] = 'Порядок';
+$MESS['RB_REMOVE_PHOTO'] = 'Удалить';
+$MESS['RB_SAVE_PROFILE'] = 'Сохранить профиль';
+$MESS['RB_DELETE_FEATURE'] = 'Удалить характеристику';
+$MESS['RB_DELETE_FEATURE_NOTICE'] = 'При сохранении отмеченные характеристики удалятся у всех столов во всех залах. Чтобы отменить удаление, нажмите на корзину ещё раз.';
 $MESS['RB_JOIN_TABLES'] = 'Соседние столы для одной группы с этим столом';
 $MESS['RB_ACCESS_DENIED'] = 'Доступ запрещён';
 $MESS['RB_MAIN'] = 'Основное';

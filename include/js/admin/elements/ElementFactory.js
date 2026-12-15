@@ -3,7 +3,7 @@ class ElementFactory {
     static colors = BookingMapThemes.getTheme(BookingMapThemes.defaultThemeId).colors;
 
     static t(key) {
-        return t(key);
+        return (window.RestaurantBookingEditorMessages || {})[key] || key;
     }
 
     static useTheme(themeId) {
@@ -66,6 +66,17 @@ class ElementFactory {
                 ...extra
             });
 
+        if (type === 'chair' && ['scandi', 'loft'].includes(this.themeId)) {
+            const loft = this.themeId === 'loft';
+            group.add(rectangle(-23, -18, 46, 42, colors.upholstery, loft ? 5 : 18));
+            group.add(rectangle(-26, -28, 52, 13, colors.tableTop, loft ? 2 : 7));
+            if (loft) {
+                for (const x of [-24, 19]) group.add(rectangle(x, -25, 5, 42, colors.dark, 2));
+            } else {
+                group.add(new Konva.Ellipse({radiusX: 16, radiusY: 13, y: 4, fill: colors.cushion}));
+            }
+            return group;
+        }
         if (this.themeId === 'warm-amber'
             && this.addWarmElement(group, type, attrs, rectangle, circle, line, text, colors)) {
             return group;

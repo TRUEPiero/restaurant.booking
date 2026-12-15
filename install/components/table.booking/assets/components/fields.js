@@ -1,4 +1,23 @@
 (function () {
+    const profile = {
+        props: {table: Object},
+        template: `
+            <div class="booking-profile">
+                <span v-for="(label, id) in table.FEATURES" :key="id">{{ label }}</span>
+                <div v-if="table.PHOTOS && table.PHOTOS.length">
+                    <a v-for="url in table.PHOTOS" :key="url" :href="url" target="_blank" rel="noopener">
+                        <img loading="lazy" :src="url" :alt="table.NAME">
+                    </a>
+                </div>
+                <strong v-if="table.ZONE">{{ table.ZONE }}</strong>
+                <div v-if="table.ZONE_PHOTOS && table.ZONE_PHOTOS.length">
+                    <a v-for="url in table.ZONE_PHOTOS" :key="url" :href="url" target="_blank" rel="noopener">
+                        <img loading="lazy" :src="url" :alt="table.ZONE">
+                    </a>
+                </div>
+            </div>`
+    };
+
     const localized = {
         props: {messages: Object},
         methods: {
@@ -136,7 +155,27 @@
             `
         },
 
+        'rb-feature-filter': {
+            mixins: [localized],
+            props: {options: Object, selected: Array, empty: Boolean, reset: Boolean, disabled: Boolean},
+            methods: {
+                toggle(id) {
+                    this.$emit('filter', this.selected.includes(id)
+                        ? this.selected.filter(key => key !== id) : [...this.selected, id]);
+                }
+            },
+            template: `
+                <div class="booking-features" v-if="Object.keys(options).length" role="group" :aria-label="t('FEATURES')">
+                    <button type="button" v-for="(label, id) in options" :key="id" :disabled="disabled"
+                        :aria-pressed="selected.includes(id)" @click="toggle(id)">{{ label }}</button>
+                    <button v-if="selected.length" type="button" :disabled="disabled" @click="$emit('filter', [])">{{ t('CLEAR_FILTER') }}</button>
+                    <small v-if="reset" role="status">{{ t('FILTER_RESET') }}</small>
+                    <small v-if="empty" role="status">{{ t('NO_MATCHES') }}</small>
+                </div>`
+        },
+        'rb-table-profile': profile,
         'rb-table-list': {
+            components: {'rb-table-profile': profile},
             mixins: [localized],
             props: {rows: Array, focused: Object, submitting: Boolean},
             template: `
@@ -156,6 +195,7 @@
                     <div v-if="focused" class="booking-list-info" role="status">
                         <button type="button" class="booking-table-dialog__close" :aria-label="t('CLOSE')" @click="$emit('close')">×</button>
                         <strong>{{ focused.table.NAME }}</strong>
+                        <rb-table-profile :table="focused.table"></rb-table-profile>
                         <span>{{ t('CAPACITY') }}: {{ focused.table.CAPACITY }} {{ focused.seats }}</span>
                         <span>{{ focused.status }}</span>
                         <div v-if="focused.closed" class="booking-table-dialog__period">

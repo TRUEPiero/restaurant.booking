@@ -1,5 +1,9 @@
 <?php
 $MESS = [
+    'RB_FEATURES' => 'Table features',
+    'RB_CLEAR_FILTER' => 'Clear filters',
+    'RB_FILTER_RESET' => 'Tables outside the filter were deselected.',
+    'RB_NO_MATCHES' => 'No tables match all selected features.',
     'RB_MAP_LABEL_EXIT' => 'EXIT',
     'RB_MAP_LABEL_BAR' => 'BAR',
     'RB_MAP_LABEL_HOST' => 'HOST',

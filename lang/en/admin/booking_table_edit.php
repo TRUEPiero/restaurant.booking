@@ -1,4 +1,19 @@
 <?php
+$MESS['RB_PROFILE'] = 'Photos and features';
+$MESS['RB_PROFILE_SAVED'] = 'Profile saved';
+$MESS['RB_PROFILE_ERROR'] = 'Unable to save. Reload the form and check the zone and image (PNG, JPEG, WebP up to 5 MB).';
+$MESS['RB_ASSIGNED'] = 'Assigned';
+$MESS['RB_GLOBAL'] = 'Enabled across halls';
+$MESS['RB_ADD_FEATURE'] = 'Add and assign';
+$MESS['RB_ZONE'] = 'Zone';
+$MESS['RB_NEW_ZONE'] = 'Create and assign zone';
+$MESS['RB_PHOTO_TABLE'] = 'Table photo';
+$MESS['RB_PHOTO_ZONE'] = 'Selected zone photo';
+$MESS['RB_SORT_PHOTO'] = 'Order';
+$MESS['RB_REMOVE_PHOTO'] = 'Delete';
+$MESS['RB_SAVE_PROFILE'] = 'Save profile';
+$MESS['RB_DELETE_FEATURE'] = 'Delete feature';
+$MESS['RB_DELETE_FEATURE_NOTICE'] = 'Saving will delete marked features from all tables in every hall. Click the bin again to undo.';
 $MESS['RB_JOIN_TABLES'] = 'Adjacent tables in one group with this table';
 $MESS['RB_ACCESS_DENIED'] = 'Access denied';
 $MESS['RB_MAIN'] = 'General';

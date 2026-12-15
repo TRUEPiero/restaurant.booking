@@ -21,7 +21,7 @@ namespace Bitrix\Main\Config {
     {
         public static function get($module, $key, $default)
         {
-            return ['schema_version' => '14', 'schema_checked' => '14', 'crm_agent_interval' => '15'][$key] ?? $default;
+            return ['schema_version' => '16', 'schema_checked' => '16', 'crm_agent_interval' => '15'][$key] ?? $default;
         }
     }
 }

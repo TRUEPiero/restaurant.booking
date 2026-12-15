@@ -30,3 +30,40 @@ for (const key of ['Delete', 'c', 'v']) {
     editor.handleKeyDown({key, ctrlKey: key !== 'Delete', preventDefault() {}});
 }
 assert.deepEqual(calls, [false, 'corner', true, 'copy', true, 'paste']);
+
+let state = 'initial';
+Object.assign(editor, {
+    snapshots: [], historyIndex: -1, serializeMap: () => state,
+    form: {querySelector: () => null}
+});
+for (state of ['initial', 'paste', 'paste', 'room']) editor.recordHistory();
+assert.equal(editor.historyLast, 2);
+editor.historyIndex = 1;
+state = 'rotation';
+editor.recordHistory();
+assert.deepEqual(editor.snapshots.map(entry => entry.map), ['initial', 'paste', 'rotation']);
+const input = new context.Element();
+input.closest = () => true;
+editor.handleKeyDown({key: 'z', code: 'KeyZ', ctrlKey: true, target: input});
+assert.equal(editor.historyIndex, 2);
+
+function item(x, group) {
+    return {
+        x, getAttr: key => key === 'groupId' ? group : null,
+        getClientRect() { return {x: this.x, y: 0, width: 10, height: 8}; },
+        move(delta) { this.x += delta.x; }
+    };
+}
+const nodes = [item(10, 'a'), item(30, 'a'), item(70)];
+Object.assign(editor, {
+    selectedNodes: nodes, selectionCount: 3, snapEnabled: true,
+    transformer: {forceUpdate() {}}, layer: {batchDraw() {}}
+});
+editor.alignSelection('LEFT');
+assert.deepEqual(nodes.map(node => node.x), [10, 30, 10]);
+editor.snapSelection();
+assert.equal(editor.boundsOf(nodes).CENTER_X, 24);
+assert.equal(nodes[1].x - nodes[0].x, 20);
+editor.selectionLocked = true;
+editor.alignSelection('RIGHT');
+assert.equal(nodes[2].x, nodes[0].x);

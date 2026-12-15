@@ -1,5 +1,9 @@
 <?php
 $MESS = [
+    'RB_FEATURES' => 'Особенности столов',
+    'RB_CLEAR_FILTER' => 'Сбросить фильтр',
+    'RB_FILTER_RESET' => 'Столы вне фильтра исключены из выбора.',
+    'RB_NO_MATCHES' => 'Нет столов со всеми выбранными признаками.',
     'RB_MAP_LABEL_EXIT' => 'ВЫХОД',
     'RB_MAP_LABEL_BAR' => 'БАР',
     'RB_MAP_LABEL_HOST' => 'ХОСТЕС',

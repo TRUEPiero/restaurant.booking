@@ -30,11 +30,26 @@ BX.ready(function () {
         data() {
             return {
                 activeUUID: null,
+                historyIndex: -1,
+                historyLast: -1,
                 hallId: Number(root.dataset.hallId || 0),
                 combineHalls: root.dataset.combineHalls === 'Y',
                 halls: JSON.parse(root.dataset.halls || '[]'),
                 selected: null,
                 selectionCount: 0,
+                selectionLocked: false,
+                grouped: false,
+                snapEnabled: false,
+                expanded: false,
+                uploading: false,
+                versions: JSON.parse(document.getElementById('rb-versions').value),
+                layoutSource: 'main',
+                createHall: !Number(root.dataset.hallId),
+                layoutName: '',
+                layoutMessage: '',
+                layoutBusy: false,
+                planConfirmed: false,
+                preview: null,
                 selectedCorner: null,
                 selectedCornerRadius: 0,
                 drawingRoom: false,
@@ -90,6 +105,9 @@ BX.ready(function () {
             this.roomPreview = null;
             this.roomAnchors = [];
             this.form = document.getElementById('post_form');
+            this.artUrls = JSON.parse(document.getElementById('rb-art-urls').value);
+            this.snapshots = [];
+            this.initialBackgroundUrl = this.backgroundUrl;
             this.createStage();
             this.loadProject();
             this.appliedThemeId = this.themeId;
@@ -99,6 +117,9 @@ BX.ready(function () {
             this.bindEvents();
             this.renderBackground();
             this.centerMap();
+            this.recordHistory();
+            this.trackEdit = () => this.$nextTick(this.recordHistory);
+            for (const event of ['change', 'click']) this.$el.addEventListener(event, this.trackEdit);
             this.resizeObserver = new ResizeObserver(() => this.resizeStage());
             this.resizeObserver.observe(root);
             this.resizeObserver.observe(document.getElementById('canvas'));
@@ -110,13 +131,23 @@ BX.ready(function () {
                 }
             };
             this.form.addEventListener('submit', this.onSubmit);
-            this.onKeyDown = event => this.handleKeyDown(event);
+            this.onKeyDown = event => {
+                if (event.key === 'Escape' && this.expanded && !document.fullscreenElement
+                    && !this.drawingRoom && !this.$el.querySelector('dialog[open]')) {
+                    this.expanded = false;
+                    return;
+                }
+                this.handleKeyDown(event);
+            };
+            document.addEventListener('fullscreenchange', this.screenChanged);
             this.onKeyUp = event => this.setRotationSnapping(event.ctrlKey);
             document.addEventListener('keydown', this.onKeyDown, true);
             document.addEventListener('keyup', this.onKeyUp);
         },
 
         beforeDestroy() {
+            document.removeEventListener('fullscreenchange', this.screenChanged);
+            for (const event of ['change', 'click']) this.$el.removeEventListener(event, this.trackEdit);
             this.clearRoomAnchors();
             this.resizeObserver.disconnect();
             window.removeEventListener('resize', this.onWindowResize);
@@ -137,6 +168,32 @@ BX.ready(function () {
             ...window.RestaurantEditorSelection,
             ...window.RestaurantEditorRoom,
             ...window.RestaurantEditorCommands,
+            ...window.RestaurantEditorLayouts,
+            screenChanged() {
+                this.expanded = document.fullscreenElement === this.$el;
+            },
+            async toggleScreen() {
+                if (document.fullscreenElement === this.$el) {
+                    await document.exitFullscreen();
+                    return;
+                }
+                this.expanded = !this.expanded;
+                if (!this.expanded || !this.$el.requestFullscreen) return;
+                try {
+                    await this.$el.requestFullscreen();
+                } catch (error) {
+                    // При запрете Fullscreen API оставляем редактор на всю область окна.
+                    this.expanded = true;
+                }
+            },
+            closeProfileOutside(event) {
+                const dialog = event.currentTarget;
+                const bounds = dialog.getBoundingClientRect();
+                if (event.clientX < bounds.left || event.clientX > bounds.right
+                    || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+                    dialog.close();
+                }
+            },
             hasReciprocalTransition(targetHallId) {
                 const hall = this.halls.find(item => item.id === Number(targetHallId));
                 if (!hall || !hall.map) {
@@ -151,6 +208,40 @@ BX.ready(function () {
                     return false;
                 }
             },
+            async uploadArt(event) {
+                const file = event.target.files[0];
+                const node = this.currentNode;
+                if (!file || this.uploading || !node) return;
+                this.uploading = true;
+                event.target.value = '';
+                try {
+                    const body = new FormData();
+                    body.set('sessid', BX.bitrix_sessid());
+                    body.set('uploadArt', 'Y');
+                    body.set('ID', this.hallId);
+                    body.set('art', file);
+                    const response = await fetch(location.pathname + location.search, {method: 'POST', body});
+                    const result = await response.json();
+                    if (!response.ok || !result.id) {
+                        this.error = result.error || t('IMAGE_INVALID');
+                        return;
+                    }
+                    this.artUrls[result.id] = result.url;
+                    if (node.getStage() === this.stage) this.setArt(node, result.id);
+                } catch (error) {
+                    this.error = t('IMAGE_INVALID');
+                } finally {
+                    this.uploading = false;
+                }
+            },
+
+            setArt(node, id) {
+                node.setAttr('artId', id || undefined);
+                window.BookingTableArt(node, this.artUrls);
+                if (this.currentNode === node) this.select(node);
+                this.recordHistory();
+            },
+
             onThemeChange() {
                 const previousTheme = BookingMapThemes.getTheme(this.appliedThemeId);
                 const nextTheme = BookingMapThemes.getTheme(this.themeId);
@@ -184,6 +275,7 @@ BX.ready(function () {
                 replacements.forEach(({oldNode, newNode, index}) => {
                     oldNode.destroy();
                     this.layer.add(newNode);
+                    if (newNode.getAttr('artId')) window.BookingTableArt(newNode, this.artUrls);
                     newNode.zIndex(index);
                 });
                 this.layer.getChildren().forEach(node => {
@@ -271,16 +363,23 @@ BX.ready(function () {
                 const index = oldNode.getZIndex();
                 oldNode.destroy();
                 this.layer.add(replacement);
+                if (replacement.getAttr('artId')) window.BookingTableArt(replacement, this.artUrls);
                 replacement.zIndex(index);
                 this.select(replacement);
             },
 
             saveProjectToForm() {
+                if (this.uploading) return false;
                 if (this.drawingRoom) {
                     this.error = this.t('ROOM_INCOMPLETE');
                     return false;
                 }
-                const map = JSON.parse(this.stage.toJSON());
+                this.form.querySelector('[name="MAP"]').value = this.serializeMap();
+                return true;
+            },
+
+            serializeMap() {
+                const map = this.stage.toObject();
                 map.attrs.x = 0;
                 map.attrs.y = 0;
                 map.attrs.scaleX = 1;
@@ -297,9 +396,12 @@ BX.ready(function () {
                         && node.attrs.name !== 'room-preview'
                         && node.attrs.name !== 'selection-marquee'
                     );
+                    layer.children.forEach(node => {
+                        if (node.attrs.objectType) node.attrs.draggable = !node.attrs.locked;
+                    });
                 });
-                this.form.querySelector('[name="MAP"]').value = JSON.stringify(map);
-                return true;
+                return JSON.stringify(map, (key, value) =>
+                    key.startsWith('fillPattern') || key === 'fillPriority' ? undefined : value);
             }
         }
     });

@@ -29,6 +29,7 @@ class HallMap
         'text', 'fontSize', 'fontFamily', 'fontStyle', 'align', 'verticalAlign',
         'padding', 'letterSpacing', 'lineCap', 'lineJoin', 'closed', 'dash', 'tension', 'background',
         'strokeEnabled',
+        'groupId', 'locked', 'artId',
         'roomVertices', 'cornerRadii', 'themeId', 'targetHallId',
     ];
 
@@ -126,6 +127,15 @@ class HallMap
             throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_ATTRIBUTES'));
         }
         foreach ($attrs as $name => $value) {
+            if (in_array($name, ['groupId', 'locked', 'artId'], true) && (
+                $depth !== 2 || empty($attrs['objectType'])
+                || ($name === 'locked' && !is_bool($value))
+                || ($name === 'groupId' && ($attrs['objectType'] === 'room' || !is_string($value)
+                    || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/D', $value)))
+                || ($name === 'artId' && ($attrs['objectType'] !== 'table' || !is_int($value) || $value < 1))
+            )) {
+                throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_ATTRIBUTES'));
+            }
             if (!in_array($name, self::ATTRS, true)) {
                 throw new \DomainException(Loc::getMessage('RB_MAP_INVALID_OBJECT_PROPERTY', ['#PROPERTY#' => $name]));
             }
@@ -171,7 +181,7 @@ class HallMap
             if ($name === 'background') {
                 self::validateBackground($value);
             }
-            if ($name === 'themeId' && !in_array($value, ['quiet-olive', 'warm-amber'], true)) {
+            if ($name === 'themeId' && !in_array($value, ['quiet-olive', 'warm-amber', 'scandi', 'loft'], true)) {
             throw new \DomainException(Loc::getMessage('RB_MAP_UNKNOWN_THEME'));
             }
             if (in_array($name, ['points', 'dash', 'roomVertices'], true)

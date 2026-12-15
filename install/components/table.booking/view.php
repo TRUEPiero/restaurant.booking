@@ -36,6 +36,7 @@ $APPLICATION->SetAdditionalCSS($asset('booking.css'));
 
 IncludeModuleLangFile(__FILE__);
 $messageKeys = [
+    'FEATURES', 'CLEAR_FILTER', 'FILTER_RESET', 'NO_MATCHES',
     'TITLE', 'INTRO', 'CONTACTS', 'NAME', 'PHONE', 'GUESTS', 'DATE', 'TIME', 'SELECT_DATE',
     'SELECT_TIME', 'PREVIOUS_MONTH', 'NEXT_MONTH', 'SCHEDULE', 'ALL_DAY', 'NEXT_DAY',
     'TIME_STEP', 'NO_TABLE_DURATION', 'CHECKING', 'PLACE', 'HALL', 'NO_HALL', 'DURATION',

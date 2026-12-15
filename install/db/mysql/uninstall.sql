@@ -1,3 +1,9 @@
+DROP TABLE IF EXISTS booking_feature;
+DROP TABLE IF EXISTS booking_table_feature;
+DROP TABLE IF EXISTS booking_zone;
+DROP TABLE IF EXISTS booking_table_profile;
+DROP TABLE IF EXISTS booking_hall_media;
+DROP TABLE IF EXISTS booking_hall_version;
 DROP TABLE IF EXISTS booking_integration_log;
 DROP TABLE IF EXISTS booking_reservation_table;
 DROP TABLE IF EXISTS booking_reservation;

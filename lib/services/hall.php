@@ -15,9 +15,49 @@ class HallService {
         return PlacementService::locked(static fn() => self::saveLocked($hallId, $fields, $mapJson, $backgroundFile));
     }
 
-    private static function saveLocked(int $hallId, array $fields, string $mapJson, array $backgroundFile): int
+    public static function layout(int $id, array $input, int $author): array
+    {
+        return PlacementService::locked(static function () use ($id, $input, $author) {
+            $layout = new HallLayouts($id, $input);
+            if ($input['layoutAction'] === 'version') {
+                return $layout->saveVersion($author);
+            }
+            $preview = $layout->preview();
+            if ($input['layoutAction'] === 'preview') {
+                return $preview;
+            }
+            if ($input['layoutAction'] !== 'apply' || !hash_equals($preview['stamp'], (string)($input['stamp'] ?? ''))
+                || ($preview['visits'] && ($input['confirmed'] ?? '') !== 'Y')) {
+                throw new \DomainException(Loc::getMessage('RB_LAYOUT_CHANGED'));
+            }
+            $fields = $layout->fields();
+            $fields['CONFIRM'] = $preview['confirmation'];
+            $target = $layout->isNew() ? 0 : $id;
+            return ['id' => self::saveLocked($target, $fields, $layout->materialize(), [], $layout)];
+        });
+    }
+
+    private static function saveLocked(int $hallId, array $fields, string $mapJson, array $backgroundFile, ?HallLayouts $layout = null): int
     {
         $map = HallMap::decode($mapJson);
+        $artIds = [];
+        foreach ($map['children'] ?? [] as $layer) {
+            foreach ($layer['children'] ?? [] as $node) {
+                if (isset($node['attrs']['artId'])) {
+                    $artIds[] = $node['attrs']['artId'];
+                }
+            }
+        }
+        if ($artIds) {
+            $owner = $layout ? $layout->sourceId() : $hallId;
+            $allowed = Repo\HallMediaTable::getList([
+                'select' => ['FILE_ID'],
+                'filter' => ['=HALL_ID' => $owner, '=KIND' => 'art', '@FILE_ID' => $artIds],
+            ])->fetchAll();
+            if (!$owner || array_diff($artIds, array_column($allowed, 'FILE_ID'))) {
+                throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_TABLE_HALL_MISMATCH'));
+            }
+        }
         $tables = HallMap::tables($map);
         $transitions = HallMap::transitions($map);
         if ($transitions) {
@@ -97,7 +137,7 @@ class HallService {
         $background = $map['attrs']['background'] ?? ['kind' => 'color', 'color' => '#ffffff', 'imageId' => 0];
         $newBackgroundId = 0;
         if (($background['kind'] ?? '') === 'image') {
-            $background['imageId'] = $oldBackgroundId;
+            $background['imageId'] = $layout ? (int)$background['imageId'] : $oldBackgroundId;
             if (!empty($backgroundFile['name'])) {
                 $newBackgroundId = self::saveBackgroundFile($backgroundFile);
                 $background['imageId'] = $newBackgroundId;
@@ -182,6 +222,9 @@ class HallService {
             if ($changes) {
                 self::requireSuccess(HallRepositoryTable::update($hallId, $changes));
             }
+            if ($layout && $layout->isCopy()) {
+                $layout->copyProfiles($hallId, $map);
+            }
             $connection->commitTransaction();
         } catch (\Throwable $exception) {
             $connection->rollbackTransaction();
@@ -192,7 +235,7 @@ class HallService {
         }
 
         if ($oldBackgroundId && $oldBackgroundId !== (int)$background['imageId']) {
-            \CFile::Delete($oldBackgroundId);
+            HallMedia::collect($oldBackgroundId);
         }
         return $hallId;
     }

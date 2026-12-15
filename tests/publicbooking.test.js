@@ -65,6 +65,20 @@ async function checkAvailability() {
     app.bookingSettings = {TIME_STEP: 10, ALL_DAY: 'N', OPEN_TIME: '18:00', CLOSE_TIME: '02:00'};
     app.bookingTime = '23:50';
     assert.equal(app.durationOptions.at(-1), 120);
+    app.halls = [{ID: 1, TABLES: [
+        {...table, HALL_ID: 1, FEATURES: {1: 'A'}},
+        {...table, ID: 2, HALL_ID: 2, FEATURES: {1: 'A', 2: 'B'}}
+    ]}];
+    app.hallId = 1;
+    app.selected = [1];
+    app.focused = table;
+    app.setFilters(['1', '2']);
+    assert.equal(app.matchingTables.length, 1);
+    assert.equal(app.matchingTables[0].ID, 2);
+    assert.equal(app.selected.length, 0);
+    assert.equal(app.focused, null);
+    app.setFilters([]);
+    assert.equal(app.matchingTables.length, 2);
 }
 
 checkAvailability().catch(error => {

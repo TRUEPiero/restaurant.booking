@@ -24,6 +24,14 @@
 :where(.restaurant-booking) .booking-header { margin-bottom: 28px; }
 :where(.restaurant-booking) .booking-header h2 { margin: 0 0 6px; font-size: clamp(25px, 3vw, 34px); line-height: 1.2; }
 :where(.restaurant-booking) .booking-header p { margin: 0; color: var(--booking-muted); }
+.restaurant-booking .booking-profile span { display: inline-block; margin: 2px; padding: 3px 7px; background: #edf5f0; border-radius: 6px; font-size: 13px; }
+.restaurant-booking .booking-profile div { display: flex; gap: 6px; overflow-x: auto; margin: 6px 0; }
+.restaurant-booking .booking-profile img { width: 84px; height: 62px; object-fit: cover; border-radius: 6px; max-width: none; }
+.restaurant-booking .booking-profile:empty { display: none; }
+.restaurant-booking .booking-features { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.restaurant-booking .booking-features button { border-radius: 20px; padding: 8px 12px; background: white; color: #1d5e49; border: 1px solid #c2d8ce; cursor: pointer; }
+.restaurant-booking .booking-features button[aria-pressed=true] { color: white; background: #197655; }
+.restaurant-booking .booking-features small { flex-basis: 100%; }
 :where(.restaurant-booking) .booking-form { display: grid; gap: 20px; }
 :where(.restaurant-booking) .booking-section, :where(.restaurant-booking) .booking-place { min-width: 0; padding: 22px; border: 1px solid var(--booking-line); border-radius: 18px; background: var(--booking-surface); }
 :where(.restaurant-booking) .booking-section h3 { margin: 0 0 18px; font-size: 19px; }

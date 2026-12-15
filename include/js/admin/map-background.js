@@ -69,6 +69,8 @@
                     }
                 };
                 image.src = imageUrl;
+                layer.batchDraw();
+                return image;
             }
             layer.batchDraw();
         },

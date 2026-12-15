@@ -16,6 +16,8 @@ function initializeRestaurantBooking() {
         data: {
             // Конфигурация
             halls: config.halls || [],
+            filters: [],
+            filterReset: false,
             endpoint: config.endpoint,
             sessid: config.sessid,
             bookingSettings: config.bookingSettings,
@@ -70,12 +72,21 @@ function initializeRestaurantBooking() {
                 });
             },
 
+            features() {
+                return Object.assign({}, ...this.activeTables.map(table => table.FEATURES || {}));
+            },
+
+            matchingTables() {
+                return this.activeTables.filter(this.matchesFeatures);
+            },
+
             mapTables() {
                 return this.activeTables.map(table => {
                     const busy = this.isBusy(table) && !this.isClosed(table);
                     return {
                         key: this.mapKey(table), id: Number(table.ID), code: table.CODE, name: table.NAME,
-                        source: table, enabled: this.canChoose(table), colors: this.getTableColors(table),
+                        filtered: !this.matchesFeatures(table),
+                        source: table, enabled: this.matchesFeatures(table) && this.canChoose(table), colors: this.getTableColors(table),
                         selected: !this.mapModal && this.isSelected(table),
                         state: busy ? 'busy' : '',
                         until: busy && this.availabilityLoaded && !this.loadingAvailability ? this.busyUntil(table) : ''
@@ -160,7 +171,7 @@ function initializeRestaurantBooking() {
             },
 
             tableRows() {
-                return this.activeTables.map(this.tableRow);
+                return this.matchingTables.map(this.tableRow);
             },
 
             focusedRow() {
@@ -200,6 +211,13 @@ function initializeRestaurantBooking() {
         },
 
 
+        watch: {
+            hallId() {
+                this.filters = [];
+                this.filterReset = false;
+            }
+        },
+
         mounted() {
             this.onKeyDown = event => {
                 if (event.key !== 'Escape') {
@@ -228,6 +246,20 @@ function initializeRestaurantBooking() {
         },
 
         methods: {
+            matchesFeatures(table) {
+                return this.filters.every(id => Object.prototype.hasOwnProperty.call(table.FEATURES || {}, id));
+            },
+
+            setFilters(ids) {
+                this.filters = ids;
+                const keep = this.selected.filter(id => this.matchingTables.some(table => Number(table.ID) === id));
+                this.filterReset = keep.length !== this.selected.length;
+                if (this.focused && !this.matchesFeatures(this.focused)) this.focused = null;
+                if (this.filterReset) {
+                    this.selected = keep;
+                    this.fitDuration();
+                }
+            },
             ...window.RestaurantBookingAvailability,
             ...window.RestaurantBookingRequests,
             ...window.RestaurantBookingDialog,

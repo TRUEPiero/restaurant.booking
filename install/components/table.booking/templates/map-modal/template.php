@@ -29,11 +29,14 @@ require __DIR__ . '/../../view.php';
     <rb-notification v-if="notice.text && notice.type === 'success'" :messages="t" :notice="notice" @close="dismissSuccessNotice"></rb-notification>
     <p v-if="!halls.length" class="booking-help">{{ t.NO_HALL }}</p>
 
+                <rb-feature-filter :messages="t" :options="features" :selected="filters" :disabled="submitting"
+                    :empty="!matchingTables.length" :reset="filterReset" @filter="setFilters"></rb-feature-filter>
                 <rb-hall-map v-if="hallId" :class="{'booking-map-wrapper--focused': focused && !bookingDialogOpen}"
                     :hall="hall" :tables="mapTables" :messages="t" :modal="mapModal"
                     :focus="focused && !bookingDialogOpen && !success ? mapKey(focused) : null"
                     @table-click="choose" @close="closeTableDialog" @ready="mapError = ''" @map-error="mapError = $event">
                     <template #default="{table: focused}">
+                        <rb-table-profile :table="focused"></rb-table-profile>
                         <p>{{ t.CAPACITY }}: {{ focused.CAPACITY }} · {{ tableStatus(focused) }}</p>
                         <div class="booking-map-card__actions">
                             <button v-if="!isBusy(focused) && !isClosed(focused)" type="button" class="booking-submit"

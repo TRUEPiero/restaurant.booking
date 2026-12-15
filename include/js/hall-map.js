@@ -195,6 +195,7 @@
                         return;
                     }
                     const shape = this.getTableShape(node);
+                    if (node.getAttr('artId')) window.BookingTableArt(node, this.stage.getAttr('artUrls'));
                     const box = node.getClientRect({relativeTo: this.stage});
                     const hit = new Konva.Rect({...box, fill: 'transparent', tableKey: table.key});
                     hits.add(hit);
@@ -210,6 +211,7 @@
                 const entry = this.nodes.get(table.key);
                 if (!entry?.shape) continue;
                 const {shape, fill, stroke, strokeWidth} = entry;
+                if ('filtered' in table) entry.node.opacity(table.filtered ? 0.22 : 1);
                 const busy = table.state === 'busy';
                 shape.fill(table.colors?.fill ?? fill);
                 shape.stroke(busy ? '#dc2626' : table.colors?.stroke ?? stroke);
@@ -323,7 +325,7 @@
                 this.$nextTick(this.placeCard);
             },
             positionOverlays() {
-                this.labels = this.tables.filter(table => table.until || table.countdown).flatMap(table => {
+                this.labels = this.tables.filter(table => !table.filtered && (table.until || table.countdown)).flatMap(table => {
                     const box = this.viewer.screenBox(table.key);
                     if (!box) return [];
                     return [{
@@ -401,7 +403,7 @@
                 if (!click || !this.viewer) return;
                 const key = this.viewer.keyAt(event);
                 const table = this.tables.find(item => item.key === key);
-                if (table) this.$emit('table-click', table.source);
+                if (table && !table.filtered) this.$emit('table-click', table.source);
                 else if (this.focus) this.$emit('close');
             }
         },

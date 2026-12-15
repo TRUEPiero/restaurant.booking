@@ -16,6 +16,10 @@ if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
 }
 
 $ID = (int)($_REQUEST['ID'] ?? 0);
+if ($ID > 0 && isset($_GET['profile'])) {
+    require __DIR__ . '/table_profile.php';
+    exit;
+}
 $message = null;
 $bVarsFromForm = false;
 $closureWarningIds = [];
@@ -36,6 +40,7 @@ if ($ID > 0) {
         'TAB' => GetMessage('RB_RESTRICTIONS'),
         'TITLE' => GetMessage('RB_TABLE_CLOSURE'),
     ];
+    $aTabs[] = ['DIV' => 'profile', 'TAB' => GetMessage('RB_PROFILE'), 'TITLE' => GetMessage('RB_PROFILE')];
 }
 
 $tabControl = new CAdminTabControl('tabControl', $aTabs);
@@ -454,6 +459,11 @@ if ($closureWarningIds) {
                     </tbody>
                 </table>
             </div>
+        </td></tr>
+        <?php $tabControl->BeginNextTab(); ?>
+        <tr><td colspan="2">
+            <iframe loading="lazy" width="100%" height="550" frameborder="0" title="<?= htmlspecialcharsbx(GetMessage('RB_PROFILE')) ?>"
+                src="booking_table_edit.php?profile=Y&amp;ID=<?= $ID ?>&amp;lang=<?= LANGUAGE_ID ?>"></iframe>
         </td></tr>
     <?php endif; ?>
 

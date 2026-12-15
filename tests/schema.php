@@ -25,6 +25,17 @@ namespace Bitrix\Main\Localization {
     }
 }
 
+namespace Restaurant\Booking\Repo {
+    class FeatureTable
+    {
+        public static array $rows = [];
+        public static function getList($params) { return new self(); }
+        public function fetchAll() { return self::$rows; }
+        public static function add($fields) { self::$rows[] = $fields; return new self(); }
+        public function isSuccess() { return true; }
+    }
+}
+
 namespace Bitrix\Main {
     use Bitrix\Main\Config\Option;
     use Restaurant\Booking\SchemaMigrator;
@@ -89,7 +100,7 @@ namespace Bitrix\Main {
         $db->queryExecute(trim($sql));
     }
     $expected = $db->fields;
-    Option::$values['schema_version'] = '14';
+    Option::$values['schema_version'] = '16';
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes && !$db->locked);
@@ -98,7 +109,14 @@ namespace Bitrix\Main {
     unset($db->fields['booking_table']['CAPACITY'], $db->fields['booking_table']['JOIN_IDS']);
     Option::$values['schema_version'] = '0';
     SchemaMigrator::upgrade();
-    assert($db->fields == $expected && Option::$values['schema_version'] === '14');
+    assert($db->fields == $expected && Option::$values['schema_version'] === '16');
+    foreach (['14', '15'] as $previous) {
+        unset($db->fields['booking_feature'], $db->fields['booking_hall_media']);
+        Option::$values['schema_version'] = Option::$values['schema_checked'] = $previous;
+        SchemaMigrator::upgrade();
+        assert($db->fields == $expected && Option::$values['schema_version'] === '16');
+    }
+    assert(count(\Restaurant\Booking\Repo\FeatureTable::$rows) === 6);
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes);
@@ -120,12 +138,13 @@ namespace Bitrix\Main {
 
     // Второй процесс прочитал старую версию до завершения первого.
     Option::$values['schema_version'] = '10';
-    $db->committedVersion = '14';
+    $db->committedVersion = '16';
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes && !$db->locked);
     Option::$values['schema_version'] = '99';
     SchemaMigrator::upgrade();
     assert(Option::$values['schema_version'] === '99');
+    assert(count(\Restaurant\Booking\Repo\FeatureTable::$rows) === 6);
     echo "OK\n";
 }

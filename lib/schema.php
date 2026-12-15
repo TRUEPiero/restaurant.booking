@@ -9,7 +9,7 @@ Loc::loadMessages(__FILE__);
 
 class SchemaMigrator
 {
-    private const VERSION = 14;
+    private const VERSION = 16;
     private const MODULE = 'restaurant.booking';
     private const LOCK = 'restaurant_booking_schema';
 
@@ -41,6 +41,10 @@ class SchemaMigrator
                 return;
             }
             for ($step = $version + 1; $step <= self::VERSION; $step++) {
+                // Шаг 15 зарезервирован за iiko. Не записываем его как выполненный на чистой установке.
+                if ($step === 15) {
+                    continue;
+                }
                 self::applyStep($connection, $step);
                 self::verifyStep($connection, $step);
                 Option::set(self::MODULE, 'schema_version', (string)$step);
@@ -111,8 +115,37 @@ class SchemaMigrator
                     $connection->queryExecute('CREATE TABLE booking_integration_log (ID int NOT NULL AUTO_INCREMENT, RESERVATION_ID int NOT NULL, CREATED_AT datetime NOT NULL, PROVIDER varchar(30) NOT NULL, OPERATION varchar(16) NOT NULL, REVISION int NOT NULL, ATTEMPT int NOT NULL, OUTCOME varchar(16) NOT NULL, ERROR_CODE varchar(64) NULL, PRIMARY KEY (ID), INDEX ix_booking_log_visit (RESERVATION_ID, CREATED_AT), INDEX ix_booking_log_date (CREATED_AT)) ENGINE=InnoDB');
                 }
                 break;
+            case 16:
+                self::addHallEditor($connection);
+                break;
             default:
                 throw new \LogicException('UNKNOWN_SCHEMA_STEP');
+        }
+    }
+
+    private static function addHallEditor($connection): void
+    {
+        $statements = file(__DIR__ . '/../install/db/mysql/install.sql', FILE_IGNORE_NEW_LINES);
+        foreach ($statements as $statement) {
+            if (preg_match('/^CREATE TABLE (booking_(?:feature|table_feature|zone|table_profile|hall_media|hall_version)) /', $statement, $match)
+                && !$connection->isTableExists($match[1])) {
+                $connection->queryExecute(rtrim($statement, ';'));
+            }
+        }
+
+        $existing = Repo\FeatureTable::getList(['select' => ['CODE']])->fetchAll();
+        $codes = ['WINDOW', 'SOFA', 'SOCKET', 'QUIET', 'PETS', 'ACCESSIBLE'];
+        foreach (array_diff($codes, array_column($existing, 'CODE')) as $code) {
+            $key = 'RB_FEATURE_' . $code;
+            $result = Repo\FeatureTable::add([
+                'CODE' => $code,
+                'NAME_RU' => Loc::getMessage($key, null, 'ru'),
+                'NAME_EN' => Loc::getMessage($key, null, 'en'),
+                'ACTIVE' => 'Y',
+            ]);
+            if (!$result->isSuccess()) {
+                throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_INCOMPLETE'));
+            }
         }
     }
 
@@ -133,6 +166,14 @@ class SchemaMigrator
             12 => ['booking_reservation' => ['SYNC_REVISION', 'SYNC_ROUTES'], 'booking_crm_sync' => ['SOURCE_REVISION']],
             13 => ['booking_table' => ['JOIN_IDS']],
             14 => ['booking_integration_log' => ['ID', 'RESERVATION_ID', 'CREATED_AT', 'PROVIDER', 'OPERATION', 'REVISION', 'ATTEMPT', 'OUTCOME', 'ERROR_CODE']],
+            16 => [
+                'booking_feature' => ['ID', 'CODE', 'NAME_RU', 'NAME_EN', 'ACTIVE'],
+                'booking_table_feature' => ['ID', 'TABLE_ID', 'FEATURE_ID'],
+                'booking_zone' => ['ID', 'HALL_ID', 'NAME'],
+                'booking_table_profile' => ['ID', 'TABLE_ID', 'ZONE_ID'],
+                'booking_hall_media' => ['ID', 'HALL_ID', 'TABLE_ID', 'ZONE_ID', 'FILE_ID', 'SORT', 'KIND', 'CREATED_AT'],
+                'booking_hall_version' => ['ID', 'HALL_ID', 'NAME', 'AUTHOR_ID', 'CREATED_AT', 'MAP'],
+            ],
         ];
         foreach ($checks as $version => $tables) {
             if ($version > $step) {

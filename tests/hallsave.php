@@ -28,7 +28,28 @@ namespace Bitrix\Main\Web {
     }
 }
 
+namespace {
+    class CFile
+    {
+        public static array $deleted = [];
+        public static function Delete($id) { self::$deleted[] = $id; }
+    }
+}
+
 namespace Restaurant\Booking\Repo {
+    class HallMediaTable
+    {
+        public static function getList($query)
+        {
+            if (isset($query['filter']['@FILE_ID'])) {
+                return new self();
+            }
+            assert($query['filter']['=HALL_ID'] === 1 && $query['filter']['=KIND'] === 'art');
+            return new self();
+        }
+        public function fetchAll() { return [['FILE_ID' => 42]]; }
+    }
+
     class HallRepositoryTable
     {
         public static $map;
@@ -77,6 +98,9 @@ namespace Restaurant\Booking {
         exit;
     }
     require dirname(__DIR__) . '/lib/services/hall.php';
+    require dirname(__DIR__) . '/lib/services/hallmedia.php';
+    HallMedia::release([42, 43, 43]);
+    assert(\CFile::$deleted === [43]);
 
     class PlacementService
     {
@@ -103,6 +127,16 @@ namespace Restaurant\Booking {
     Hall::$map = json_encode($map);
     $fields = ['NAME' => 'Room', 'ACTIVE' => 'Y'];
     $map['attrs']['background'] = ['kind' => 'grid'];
+    HallService::save(1, $fields, json_encode($map));
+    assert(Tables::$writes === 0);
+    $map['children'][0]['children'][0]['attrs'] += ['groupId' => 'set', 'locked' => true, 'artId' => 77];
+    try {
+        HallService::save(1, $fields, json_encode($map));
+        assert(false);
+    } catch (\DomainException $error) {
+        assert($error->getMessage() === 'RB_HALL_SERVICE_TABLE_HALL_MISMATCH');
+    }
+    $map['children'][0]['children'][0]['attrs']['artId'] = 42;
     HallService::save(1, $fields, json_encode($map));
     assert(Tables::$writes === 0);
     $map['children'][0]['children'][0]['attrs']['name'] = 'T2';

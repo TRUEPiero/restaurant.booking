@@ -25,6 +25,22 @@
             room: {fill: '#ebdcc7', stroke: '#765643', strokeWidth: 10, opacity: 1}
         }
     };
+    themes.scandi = {
+        colors: {
+            ...themes['quiet-olive'].colors, surface: '#fffaf1', surfaceStroke: '#917459', dark: '#554436',
+            light: '#e5ded2', muted: '#b49875', border: '#b9a489', wall: '#bc9f7d', wallStroke: '#846853',
+            cushion: '#fffcf6', upholstery: '#8fa89e', tableTop: '#f4dfbb', tableEdge: '#a58259', tableDetail: '#cca679'
+        },
+        room: {fill: '#f5f0e7', stroke: '#96795c', strokeWidth: 7, opacity: 1}
+    };
+    themes.loft = {
+        colors: {
+            ...themes['quiet-olive'].colors, surface: '#a76c47', surfaceStroke: '#333b42', dark: '#252d33',
+            light: '#c4c6c7', muted: '#646969', border: '#50585d', wall: '#64686b', wallStroke: '#292f34',
+            cushion: '#d99b69', upholstery: '#985a3d', tableTop: '#cb9162', tableEdge: '#323941', tableDetail: '#8d5c3d'
+        },
+        room: {fill: '#d8d9d7', stroke: '#41494b', strokeWidth: 9, opacity: 1}
+    };
     const backgrounds = {
         'olive-mist': ['#f4f7f1', '#dae6d8'],
         'warm-sand': ['#fbf6ed', '#e9d9c3'],

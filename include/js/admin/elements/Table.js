@@ -18,8 +18,13 @@ class Table extends BaseElement {
             capacity
         };
         const surface = this.createSurface(variant);
+        for (const key of Object.keys(attrs)) {
+            if (key.startsWith('fillPattern') || key === 'fillPriority') delete attrs[key];
+        }
         if (!Table.capacities[variant]) {
+            const style = {...surface.getAttrs()};
             surface.setAttrs(attrs);
+            surface.setAttrs({...style, name: attrs.name});
             return surface;
         }
 
@@ -61,6 +66,16 @@ class Table extends BaseElement {
 
     createSurfaceDetail(variant) {
         const colors = ElementFactory.colors;
+        if (ElementFactory.themeId === 'loft') {
+            const rails = new Konva.Group({name: 'table-detail', listening: false});
+            const box = this.createSurface(variant).getSelfRect();
+            const curved = ['round-4', 'round-6', 'oval-dressed'].includes(variant);
+            for (let x = -box.width / 2 + 16; x < box.width / 2 - 6; x += 16) {
+                const half = box.height / 2 * (curved ? Math.sqrt(1 - (2 * x / box.width) ** 2) : 1) - 5;
+                rails.add(new Konva.Line({points: [x, -half, x, half], stroke: colors.tableDetail, strokeWidth: 2}));
+            }
+            return rails;
+        }
         if (ElementFactory.themeId === 'warm-amber') {
             const detail = new Konva.Group({name: 'table-detail', listening: false});
             const common = {stroke: colors.tableDetail, strokeWidth: 2, listening: false};

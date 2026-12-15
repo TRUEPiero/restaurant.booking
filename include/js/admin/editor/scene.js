@@ -4,11 +4,11 @@
 
     window.RestaurantEditorScene = {
         resizeStage() {
-            const width = document.getElementById('canvas').clientWidth;
-            if (!width || !this.stage || this.stage.width() === width) {
+            const {clientWidth: width, clientHeight: height} = document.getElementById('canvas');
+            if (!width || !height || !this.stage || (this.stage.width() === width && this.stage.height() === height)) {
                 return;
             }
-            this.stage.width(width);
+            this.stage.size({width, height});
             this.renderBackground();
         },
 
@@ -51,6 +51,7 @@
                         const updated = ElementFactory.create(node.getAttr('objectType'), node.getAttrs());
                         node.destroy();
                         this.layer.add(updated);
+                        if (updated.getAttr('artId')) window.BookingTableArt(updated, this.artUrls);
                         updated.zIndex(index);
                     }
                 });
@@ -86,6 +87,10 @@
                 }
             });
             this.layer.add(this.transformer);
+            this.layer.getChildren().forEach(node => {
+                if (node.getAttr('locked')) node.draggable(false);
+            });
+            this.transformer.on('transformend', this.trackEdit || (() => this.$nextTick(this.recordHistory)));
             this.stage.on('mousemove', event => this.setRotationSnapping(event.evt.ctrlKey));
             this.layer.on('dragstart', event => {
                 if (this.selectedNodes.length < 2 || !this.selectedNodes.includes(event.target)) {
@@ -111,8 +116,10 @@
                 this.transformer.forceUpdate();
                 this.layer.batchDraw();
             });
-            this.layer.on('dragend', () => {
+            this.layer.on('dragend', event => {
+                if (this.selectedNodes.includes(event.target)) this.snapSelection();
                 this.groupDrag = null;
+                this.$nextTick(this.recordHistory);
             });
 
             this.stage.on('mousedown touchstart', event => {
@@ -172,7 +179,7 @@
             this.stage.on('mouseup touchend mouseleave', () => {
                 this.panPointer = null;
                 if (this.marqueeRoom) {
-                    this.marqueeRoom.draggable(true);
+                    this.marqueeRoom.draggable(!this.marqueeRoom.getAttr('locked'));
                     this.marqueeRoom = null;
                 }
                 if (this.marquee) {

@@ -59,11 +59,14 @@ require __DIR__ . '/../../view.php';
                     <button type="button" :aria-pressed="placeView === 'map'" @click="selectPlaceView('map')">{{ t.VIEW_MAP }}</button>
                     <button type="button" :aria-pressed="placeView === 'list'" @click="selectPlaceView('list')">{{ t.VIEW_LIST }}</button>
                 </div>
+                <rb-feature-filter :messages="t" :options="features" :selected="filters" :disabled="submitting"
+                    :empty="!matchingTables.length" :reset="filterReset" @filter="setFilters"></rb-feature-filter>
                 <rb-hall-map v-if="hallId" v-show="placeView === 'map'"
                     :hall="hall" :tables="mapTables" :messages="t" :modal="mapModal"
                     :focus="focused && !bookingDialogOpen && !success ? mapKey(focused) : null"
                     @table-click="choose" @close="closeTableDialog" @ready="mapError = ''" @map-error="mapError = $event">
                     <template #default="{table: focused}">
+                        <rb-table-profile :table="focused"></rb-table-profile>
                         <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
                         <span class="booking-table-dialog__status" :class="tableClass(focused)">{{ tableStatus(focused) }}</span>
                         <div v-if="isClosed(focused)" class="booking-table-dialog__period">

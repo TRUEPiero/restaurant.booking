@@ -18,6 +18,7 @@ class TableBookingComponent extends CBitrixComponent {
         $this->arResult['HALLS'] = array_values(array_filter(HallService::getWithTables(), function ($hall) {
             return $hall['ACTIVE'] === 'Y';
         }));
+        \Restaurant\Booking\TableProfile::attach($this->arResult['HALLS']);
         $settings = BookingSettings::get();
         $combineOption = $this->arParams['COMBINE_HALLS'] ?? 'INHERIT';
         if (in_array($combineOption, [false, 0, '0', '', 'N'], true)) {
@@ -31,6 +32,16 @@ class TableBookingComponent extends CBitrixComponent {
         if ($combineHalls === 'Y') {
             $this->arResult['HALLS'] = HallGroupService::groups($this->arResult['HALLS']);
         }
+        foreach ($this->arResult['HALLS'] as &$hall) {
+            if (strpos((string)$hall['MAP'], '"artId"') !== false) {
+                $map = json_decode($hall['MAP'], true);
+                if ($map) {
+                    \Restaurant\Booking\HallMedia::decorate($map);
+                    $hall['MAP'] = \Bitrix\Main\Web\Json::encode($map);
+                }
+            }
+        }
+        unset($hall);
         $this->arResult['BOOKING_SETTINGS'] = [
             'CAPACITY_MODE' => $settings['CAPACITY_MODE'],
             'ALL_DAY' => $settings['ALL_DAY'],

@@ -34,6 +34,9 @@ final class HostessWorkspaceService
         $waitlist = $this->waitlist($hallIds, $day);
 
         $map = json_decode((string)($hall['MAP'] ?? ''), true);
+        if ($map && strpos($hall['MAP'], '"artId"') !== false) {
+            HallMedia::decorate($map);
+        }
         $background = $map['attrs']['background'] ?? [];
         $imageId = (int)($background['imageId'] ?? 0);
         $zone = Option::get('main', 'default_time_zone', '') ?: date_default_timezone_get();

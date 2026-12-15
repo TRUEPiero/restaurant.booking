@@ -40,8 +40,21 @@ final class PlacementService
 
     public static function confirm(int $hallId, array $tableIds, string $token): void
     {
-        if (!$hallId && !$tableIds) {
+        $ids = self::affectedVisits($hallId, $tableIds);
+        if (!$ids) {
             return;
+        }
+        $expected = self::confirmationFor($hallId, $tableIds, $ids);
+        if (!hash_equals($expected, $token)) {
+            self::$confirmation = $expected;
+            throw new \DomainException(Loc::getMessage('RB_PLACEMENT_WARNING', ['#COUNT#' => count($ids)]));
+        }
+    }
+
+    public static function affectedVisits(int $hallId, array $tableIds): array
+    {
+        if (!$hallId && !$tableIds) {
+            return [];
         }
         sort($tableIds, SORT_NUMERIC);
         if ($hallId) {
@@ -59,14 +72,13 @@ final class PlacementService
             $ids = array_unique(array_column($rows->fetchAll(), 'RESERVATION_ID'));
         }
         sort($ids, SORT_NUMERIC);
-        if (!$ids) {
-            return;
-        }
-        $expected = hash_hmac('sha256', serialize([$hallId, $tableIds, $ids]), bitrix_sessid());
-        if (!hash_equals($expected, $token)) {
-            self::$confirmation = $expected;
-            throw new \DomainException(Loc::getMessage('RB_PLACEMENT_WARNING', ['#COUNT#' => count($ids)]));
-        }
+        return $ids;
+    }
+
+    public static function confirmationFor(int $hallId, array $tableIds, array $ids): string
+    {
+        sort($tableIds, SORT_NUMERIC);
+        return hash_hmac('sha256', serialize([$hallId, $tableIds, $ids]), bitrix_sessid());
     }
 
     public static function change(bool $hall, int $id, ?array $fields, string $token = '')

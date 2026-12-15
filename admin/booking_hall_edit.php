@@ -33,6 +33,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
         '/local/js/restaurant.booking/admin/editor/selection.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/selection.js'),
         '/local/js/restaurant.booking/admin/editor/room.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/room.js'),
         '/local/js/restaurant.booking/admin/editor/commands.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/commands.js'),
+        '/local/js/restaurant.booking/admin/editor/layouts.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/layouts.js'),
         '/local/js/restaurant.booking/admin/map-editor.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-editor.js'),
     ],
     'css' => '/local/css/restaurant.booking/admin/map-editor.css',
@@ -52,6 +53,41 @@ if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
 }
 
 $ID = (int)($_REQUEST['ID'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['layoutAction'])) {
+    $APPLICATION->RestartBuffer();
+    header('Content-Type: application/json');
+    try {
+        if (!check_bitrix_sessid()) {
+            throw new \DomainException(GetMessage('RB_SESSION_EXPIRED'));
+        }
+        $result = HallService::layout($ID, $_POST, (int)$USER->GetID());
+        unset($result['confirmation']);
+        echo \Bitrix\Main\Web\Json::encode($result);
+    } catch (\Throwable $error) {
+        http_response_code(400);
+        echo json_encode(['error' => $error instanceof \DomainException ? $error->getMessage() : GetMessage('RB_HALL_SAVE_ERROR')]);
+    }
+    exit;
+}
+
+if (isset($_POST['uploadArt']) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $APPLICATION->RestartBuffer();
+    header('Content-Type: application/json');
+    try {
+        if (!check_bitrix_sessid()) {
+            throw new \DomainException(GetMessage('RB_SESSION_EXPIRED'));
+        }
+        $fileId = \Restaurant\Booking\PlacementService::locked(static function () use ($ID) {
+            \Restaurant\Booking\HallMedia::collect();
+            return \Restaurant\Booking\HallMedia::upload($ID, $_FILES['art'] ?? [], 'art');
+        });
+        echo json_encode(['id' => $fileId, 'url' => CFile::GetPath($fileId)]);
+    } catch (\Throwable $error) {
+        http_response_code(400);
+        echo json_encode(['error' => $error instanceof \DomainException ? $error->getMessage() : GetMessage('RB_IMAGE_INVALID')]);
+    }
+    exit;
+}
 $message = null;
 $bVarsFromForm = false;
 
@@ -173,8 +209,21 @@ if ($bVarsFromForm) {
 }
 
 $mapSettings = json_decode((string)$data['MAP'], true);
+if ($mapSettings) {
+    \Restaurant\Booking\HallMedia::decorate($mapSettings);
+}
 $backgroundId = (int)($mapSettings['attrs']['background']['imageId'] ?? 0);
 $backgroundUrl = $backgroundId > 0 ? (string)\CFile::GetPath($backgroundId) : '';
+$versions = [];
+if ($ID > 0) {
+    $rows = \Restaurant\Booking\Repo\HallVersionTable::getList([
+        'select' => ['ID', 'NAME', 'CREATED_AT', 'AUTHOR_ID'],
+        'filter' => ['=HALL_ID' => $ID], 'order' => ['ID' => 'DESC'],
+    ]);
+    while ($row = $rows->fetch()) {
+        $versions[] = ['id' => $row['ID'], 'name' => $row['NAME'] . ' · ' . $row['CREATED_AT'] . ' · #' . $row['AUTHOR_ID']];
+    }
+}
 $editorMessageKeys = [
     'TABLE_VARIANT_CIRCLE', 'TABLE_VARIANT_SQUARE', 'TABLE_VARIANT_RECTANGLE', 'TABLE_VARIANT_OVAL',
     'TABLE_VARIANT_ROUND_4', 'TABLE_VARIANT_ROUND_6', 'TABLE_VARIANT_SQUARE_DRESSED',
@@ -183,6 +232,12 @@ $editorMessageKeys = [
     'MAP_INVALID', 'MAP_LAYER_MISSING', 'MAP_OPEN_ERROR', 'ROOM_EXISTS', 'ROOM_TOO_MANY_CORNERS',
     'ROOM_TOO_FEW_CORNERS', 'NEW_TABLE', 'NEW_LABEL', 'NEW_TRANSITION', 'COPY_SELECTION_ERROR',
     'COPIED_ELEMENTS', 'PASTE_EMPTY', 'PASTED_ELEMENTS', 'IMAGE_INVALID', 'ROOM_INCOMPLETE',
+    'GROUP', 'UNGROUP', 'LOCK', 'UNLOCK', 'LOCKED', 'SNAP', 'ALIGN',
+    'LEFT', 'CENTER_X', 'RIGHT', 'TOP', 'CENTER_Y', 'BOTTOM',
+    'SCANDI', 'LOFT', 'ART', 'CLEAR_ART', 'SAVE_FIRST',
+    'PROFILE', 'PROFILE_CLOSE', 'FULL_SCREEN', 'EXIT_SCREEN',
+    'LAYOUTS', 'MAIN_PLAN', 'GARDEN_PLAN', 'CLONE', 'NEW_HALL', 'PLAN_NAME', 'VERSION', 'PREVIEW', 'REPLACE', 'ADDED', 'REMOVED', 'VISITS', 'LINKS', 'CONFIRM_PLAN', 'PLAN_ERROR', 'SAVED_ONLY', 'NEW_VERSION', 'DONE_VERSION', 'EXPORT',
+    'UNDO', 'REDO',
     'UNKNOWN_OBJECT', 'CREATE_NOT_IMPLEMENTED', 'MAP_LABEL_EXIT', 'MAP_LABEL_BAR', 'MAP_LABEL_HOST',
 ];
 $editorMessages = [];
@@ -357,10 +412,13 @@ if ($message) {
                 hidden
             ><?= htmlspecialcharsbx($data['MAP']) ?></textarea>
 
-            <div id="restaurant-editor" class="hall-editor" :class="{'hall-editor--palette-collapsed': paletteCollapsed, 'hall-editor--settings-collapsed': settingsCollapsed}" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>" data-hall-id="<?= $ID ?>" data-combine-halls="<?= htmlspecialcharsbx(\Restaurant\Booking\BookingSettings::get()['COMBINE_HALLS']) ?>" data-halls="<?= htmlspecialcharsbx(json_encode(array_map(static function ($hall) { return ['id' => (int)$hall['ID'], 'name' => $hall['NAME'], 'map' => $hall['MAP'], 'active' => $hall['ACTIVE']]; }, \Restaurant\Booking\HallService::getWithTables()), JSON_UNESCAPED_UNICODE)) ?>" data-messages="<?= htmlspecialcharsbx(json_encode($editorMessages, JSON_UNESCAPED_UNICODE)) ?>">
+            <input id="rb-versions" type="hidden" value="<?= htmlspecialcharsbx(json_encode($versions)) ?>">
+            <input id="rb-art-urls" type="hidden" value="<?= htmlspecialcharsbx(json_encode($mapSettings['attrs']['artUrls'] ?? (object)[])) ?>">
+            <div id="restaurant-editor" class="hall-editor" :class="{'hall-editor--expanded': expanded, 'hall-editor--palette-collapsed': paletteCollapsed, 'hall-editor--settings-collapsed': settingsCollapsed}" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>" data-hall-id="<?= $ID ?>" data-combine-halls="<?= htmlspecialcharsbx(\Restaurant\Booking\BookingSettings::get()['COMBINE_HALLS']) ?>" data-halls="<?= htmlspecialcharsbx(json_encode(array_map(static function ($hall) { return ['id' => (int)$hall['ID'], 'name' => $hall['NAME'], 'map' => $hall['MAP'], 'active' => $hall['ACTIVE']]; }, \Restaurant\Booking\HallService::getWithTables()), JSON_UNESCAPED_UNICODE)) ?>" data-messages="<?= htmlspecialcharsbx(json_encode($editorMessages, JSON_UNESCAPED_UNICODE)) ?>">
                 <div class="hall-editor__palette">
                     <button type="button" class="hall-editor__panel-toggle" :aria-expanded="String(!paletteCollapsed)" aria-controls="hall-editor-palette-content" @click="paletteCollapsed = !paletteCollapsed" :title="paletteCollapsed ? '<?= htmlspecialcharsbx(GetMessage('RB_EXPAND_ELEMENTS')) ?>' : '<?= htmlspecialcharsbx(GetMessage('RB_COLLAPSE_ELEMENTS')) ?>'">
-                        <span v-show="!paletteCollapsed"><?= htmlspecialcharsbx(GetMessage('RB_ELEMENTS')) ?></span><span aria-hidden="true">{{ paletteCollapsed ? '›' : '‹' }}</span>
+                        <span v-show="!paletteCollapsed"><?= htmlspecialcharsbx(GetMessage('RB_ELEMENTS')) ?></span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
                     </button>
                     <div v-show="!paletteCollapsed" id="hall-editor-palette-content" class="hall-editor__panel-content">
                     <h3><?= htmlspecialcharsbx(GetMessage('RB_TABLES')) ?></h3>
@@ -387,6 +445,39 @@ if ($message) {
                     </div>
                 </div>
 
+                <div class="hall-editor__toolbar">
+                    <button type="button" class="rb-history" :title="t('UNDO') + ' (Ctrl+Z)'" :aria-label="t('UNDO')"
+                        :disabled="historyIndex < 1 || drawingRoom" @click.stop="stepHistory(-1)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>
+                    </button>
+                    <button type="button" class="rb-history" :title="t('REDO') + ' (Ctrl+Y)'" :aria-label="t('REDO')"
+                        :disabled="historyIndex >= historyLast || drawingRoom" @click.stop="stepHistory(1)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2"/></svg>
+                    </button>
+                    <button type="button" class="rb-plans" @click="$refs.layouts.showModal()">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M11 3v18m0-10h10"/></svg>
+                        {{ t('LAYOUTS') }}
+                    </button>
+                    <details ref="exportMenu" @keydown.esc="$refs.exportMenu.open = false"
+                        @focusout="if (!$event.currentTarget.contains($event.relatedTarget)) $refs.exportMenu.open = false">
+                        <summary>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                            {{ t('EXPORT') }}
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                        </summary>
+                        <div>
+                            <button type="button" v-for="format in ['PNG','PDF']" :disabled="layoutBusy"
+                                @click="$refs.exportMenu.open = false; exportMap(format)">{{ t('EXPORT') }} {{ format }}</button>
+                        </div>
+                    </details>
+                    <button type="button" class="rb-history" :aria-pressed="String(expanded)" @click.stop="toggleScreen"
+                        :title="t(expanded ? 'EXIT_SCREEN' : 'FULL_SCREEN')" :aria-label="t(expanded ? 'EXIT_SCREEN' : 'FULL_SCREEN')">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path v-if="expanded" d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/>
+                            <path v-else d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>
+                        </svg>
+                    </button>
+                </div>
                 <div class="hall-editor__canvas">
                     <div class="hall-editor__view-controls">
                         <button type="button" @click="zoomBy(1.2)" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_ZOOM_IN')) ?>">+</button>
@@ -403,12 +494,62 @@ if ($message) {
 
                 <div class="hall-editor__settings">
                     <button type="button" class="hall-editor__panel-toggle" :aria-expanded="String(!settingsCollapsed)" aria-controls="hall-editor-settings-content" @click="settingsCollapsed = !settingsCollapsed" :title="settingsCollapsed ? '<?= htmlspecialcharsbx(GetMessage('RB_EXPAND_SETTINGS')) ?>' : '<?= htmlspecialcharsbx(GetMessage('RB_COLLAPSE_SETTINGS')) ?>'">
-                        <span v-show="!settingsCollapsed"><?= htmlspecialcharsbx(GetMessage('RB_SETTINGS')) ?></span><span aria-hidden="true">{{ settingsCollapsed ? '‹' : '›' }}</span>
+                        <span v-show="!settingsCollapsed"><?= htmlspecialcharsbx(GetMessage('RB_SETTINGS')) ?></span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
                     </button>
                     <div v-show="!settingsCollapsed" id="hall-editor-settings-content" class="hall-editor__panel-content">
+                        <dialog class="rb-profile-popup rb-layouts" ref="layouts" :aria-label="t('LAYOUTS')">
+                            <header>{{ t('LAYOUTS') }}
+                                <button type="button" :aria-label="t('PROFILE_CLOSE')" @click="$refs.layouts.close()">×</button>
+                            </header>
+                            <p class="rb-plan-note">{{ t('SAVED_ONLY') }}</p>
+                            <label>{{ t('PLAN_NAME') }} <input type="text" maxlength="255" v-model="layoutName"></label>
+                            <button type="button" class="rb-version" v-if="hallId" :disabled="layoutBusy || !layoutName.trim()" @click="layoutRequest('version')">{{ t('VERSION') }}</button>
+                            <label>{{ t('LAYOUTS') }}
+                                <select v-model="layoutSource" @change="preview = null; createHall = !hallId || layoutSource === 'copy'">
+                                    <option value="main">{{ t('MAIN_PLAN') }}</option>
+                                    <option value="garden">{{ t('GARDEN_PLAN') }}</option>
+                                    <option value="copy" v-if="hallId">{{ t('CLONE') }}</option>
+                                    <optgroup v-if="versions.length" :label="t('NEW_VERSION')">
+                                        <option v-for="version in versions" :value="version.id">{{ version.name }}</option>
+                                    </optgroup>
+                                </select>
+                            </label>
+                            <label class="rb-check" v-if="hallId && ['main','garden'].includes(layoutSource)">
+                                <input type="checkbox" v-model="createHall" @change="preview = null"> {{ t('NEW_HALL') }}
+                            </label>
+                            <button type="button" class="rb-primary" :disabled="layoutBusy" @click="layoutRequest('preview')">{{ t('PREVIEW') }}</button>
+                            <p role="status" v-if="layoutMessage">{{ layoutMessage }}</p>
+                            <template v-if="preview">
+                                <img :src="preview.image" :alt="t('PREVIEW')">
+                                <p>{{ t('ADDED') }} · {{ preview.added.join(', ') || '—' }}</p>
+                                <p>{{ t('REMOVED') }} · {{ preview.removed.join(', ') || '—' }}</p>
+                                <p>{{ t('LINKS') }} · {{ preview.transitions.join(', ') || '—' }} → {{ preview.targets.join(', ') || '—' }}</p>
+                                <p v-if="preview.visits.length">{{ t('VISITS') }} · {{ preview.visits.join(', ') }}</p>
+                                <label class="rb-check" v-if="preview.visits.length">
+                                    <input type="checkbox" v-model="planConfirmed"> {{ t('CONFIRM_PLAN') }}
+                                </label>
+                                <button type="button" class="rb-primary" :disabled="layoutBusy || (preview.visits.length && !planConfirmed) || (createHall && !layoutName.trim())"
+                                    @click="layoutRequest('apply')">{{ t(createHall ? 'NEW_HALL' : 'REPLACE') }}</button>
+                            </template>
+                        </dialog>
+                        <label class="rb-check"><input type="checkbox" v-model="snapEnabled"> {{ t('SNAP') }}</label>
+                        <div class="hall-editor__tools" v-if="selectionCount">
+                            <button type="button" @click="toggleLock">{{ t(selectionLocked ? 'UNLOCK' : 'LOCK') }}</button>
+                            <button type="button" v-if="selectionCount > 1 && !selectionLocked" @click="toggleGroup">
+                                {{ t(grouped ? 'UNGROUP' : 'GROUP') }}
+                            </button>
+                            <select v-if="selectionCount > 1 && !grouped && !selectionLocked" @change="alignSelection($event.target.value); $event.target.value = ''">
+                                <option value="" disabled selected>{{ t('ALIGN') }}</option>
+                                <option v-for="axis in ['LEFT','CENTER_X','RIGHT','TOP','CENTER_Y','BOTTOM']" :value="axis">{{ t(axis) }}</option>
+                            </select>
+                            <span v-if="selectionLocked">{{ t('LOCKED') }}</span>
+                        </div>
                     <div v-show="!selectionCount" class="hall-editor__background-settings">
                         <label><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_ELEMENT_THEME')) ?>
                             <select v-model="themeId" @change="onThemeChange">
+                                <option value="scandi">{{ t('SCANDI') }}</option>
+                                <option value="loft">{{ t('LOFT') }}</option>
                                 <option value="quiet-olive"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_THEME_QUIET_OLIVE')) ?></option>
                                 <option value="warm-amber"><?= htmlspecialcharsbx(GetMessage('RB_EDITOR_THEME_WARM_AMBER')) ?></option>
                             </select>
@@ -434,16 +575,32 @@ if ($message) {
                         <label><?= htmlspecialcharsbx(GetMessage('RB_IMAGE')) ?> <input type="file" name="BACKGROUND_IMAGE" accept="image/png,image/jpeg,image/webp" @change="onBackgroundFile"></label>
                     </div>
 
-                    <div v-if="selectionCount > 1" class="hall-editor__selection-actions">
+                    <div v-if="selectionCount > 1 && !selectionLocked" class="hall-editor__selection-actions">
                         <h3><?= htmlspecialcharsbx(GetMessage('RB_SELECTED_ELEMENTS')) ?>: {{ selectionCount }}</h3>
                         <button type="button" @click="removeSelected"><?= htmlspecialcharsbx(GetMessage('RB_DELETE_SELECTED')) ?></button>
                     </div>
-                    <template v-if="selected">
+                    <template v-if="selected && !selectionLocked">
                         <h3><?= htmlspecialcharsbx(GetMessage('RB_OBJECT')) ?></h3>
+                        <template v-if="selected.tableId">
+                            <button type="button" @click="$refs.profile.showModal()">{{ t('PROFILE') }}</button>
+                            <dialog ref="profile" class="rb-profile-popup rb-table-profile" :aria-label="t('PROFILE')" @click.self="closeProfileOutside">
+                                <header>{{ t('PROFILE') }}
+                                    <button type="button" :aria-label="t('PROFILE_CLOSE')" @click="$refs.profile.close()">×</button>
+                                </header>
+                                <iframe loading="lazy" :title="t('PROFILE')" :src="'booking_table_edit.php?profile=Y&amp;lang=<?= LANGUAGE_ID ?>&amp;ID=' + selected.tableId"></iframe>
+                            </dialog>
+                        </template>
                         <p v-if="selected.tableId"><?= htmlspecialcharsbx(GetMessage('RB_TABLE')) ?> №{{ selected.tableId }}</p>
                         <label v-if="selected.objectType === 'table'"><?= htmlspecialcharsbx(GetMessage('RB_NAME')) ?>
                             <input type="text" v-model="selected.name" @input="changeProperty('name', selected.name)">
                         </label>
+                        <div v-if="selected.objectType === 'table'">
+                            <label>{{ t('ART') }}
+                                <input v-if="hallId" type="file" accept="image/png,image/jpeg,image/webp" :disabled="uploading" @change="uploadArt">
+                                <small v-else>{{ t('SAVE_FIRST') }}</small>
+                            </label>
+                            <button type="button" v-if="selected.artId" @click="setArt(currentNode, null)">{{ t('CLEAR_ART') }}</button>
+                        </div>
                         <label v-if="selected.objectType === 'table'"><?= htmlspecialcharsbx(GetMessage('RB_TABLE_VARIANT')) ?>
                             <select v-model="selected.variant" @change="changeVariant(selected.variant)">
                                 <option v-for="variant in tableVariants" :key="variant.value" :value="variant.value">{{ variant.label }}</option>
