@@ -71,6 +71,8 @@ class ReservationRepositoryTable extends Entity\DataManager
                 array('=this.HALL_ID' => 'ref.ID')
             ),
             new Entity\DatetimeField('START_AT', array('required' => true)),
+            new Entity\DatetimeField('ARRIVED_AT'),
+            new Entity\DatetimeField('COMPLETED_AT'),
             new Entity\DatetimeField('END_AT', array('required' => true)),
             new Entity\EnumField(
                 'STATUS', 

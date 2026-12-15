@@ -1,0 +1,21 @@
+.rb-reports { contain: inline-size; }
+.rb-reports .rb-heat th:first-child { position: sticky; left: 0; background: white; }
+.rb-report-tabs, .rb-reports .rb-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 16px; }
+.rb-report-tabs [aria-pressed=true], .rb-reports .rb-button[type=submit] { background: #15796d; color: white; }
+.rb-reports .rb-panel { padding: 20px; margin-bottom: 18px; min-width: 0; }
+.rb-reports .rb-picker-field { width: 190px; }
+.rb-reports select { max-width: 240px; }
+.rb-reports p { color: #536978; line-height: 1.5; }
+.rb-report-scroll { overflow-x: auto; }
+.rb-reports table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rb-reports th, .rb-reports td { padding: 10px; border-bottom: 1px solid #e1eaef; text-align: right; font-variant-numeric: tabular-nums; }
+.rb-reports th { background: #f3f7fa; color: #405969; }
+.rb-reports tr > :first-child, .rb-reports caption { text-align: left; }
+.rb-reports caption { padding: 14px 0; font-weight: bold; }
+.rb-reports .rb-heat { border-collapse: separate; border-spacing: 3px; font-size: 12px; }
+.rb-reports .rb-heat td, .rb-reports .rb-heat th { min-width: 35px; padding: 9px 4px; border: 0; border-radius: 5px; text-align: center; }
+.rb-scale { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+.rb-scale i { width: 150px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, hsl(170,55%,97%), hsl(170,55%,28%)); }
+.rb-reports .rb-hostess-map-frame { position: relative; overflow: hidden; border-radius: 10px; }
+.rb-reports .rb-hostess-map { height: clamp(320px, 52vh, 590px); overflow: hidden; background: #edf2f4; touch-action: none; }
+.rb-reports .rb-hostess-map-controls { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; gap: 6px; }

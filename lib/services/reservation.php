@@ -265,6 +265,8 @@ class ReservationService
                     'START_AT' => self::toBitrixDateTime($start),
                     'END_AT' => self::toBitrixDateTime($end),
                     'STATUS' => $input->initialStatus(),
+                    'ARRIVED_AT' => $input->initialStatus() === ReservationRepositoryTable::STATUS_ARRIVED
+                        ? new BitrixDateTime() : null,
                     'COMMENT_TEXT' => $input->comment,
                     'CREATED_AT' => new BitrixDateTime(),
                 ] + ReservationSyncService::deliveryFields());
@@ -493,7 +495,7 @@ class ReservationService
         }
         try {
             $reservation = ReservationRepositoryTable::getList([
-                'select' => ['ID', 'STATUS', 'SYNC_REVISION', 'SYNC_ROUTES'],
+                'select' => ['ID', 'STATUS', 'SYNC_REVISION', 'SYNC_ROUTES', 'ARRIVED_AT', 'COMPLETED_AT'],
                 'filter' => ['=ID' => $reservationId],
                 'limit' => 1,
             ])->fetch();
@@ -510,6 +512,12 @@ class ReservationService
                 );
             }
             $fields = ['STATUS' => $status] + ReservationSyncService::deliveryFields($reservation);
+            if ($status === ReservationRepositoryTable::STATUS_ARRIVED && empty($reservation['ARRIVED_AT'])) {
+                $fields['ARRIVED_AT'] = new BitrixDateTime();
+            }
+            if ($status === ReservationRepositoryTable::STATUS_SUCCESS && empty($reservation['COMPLETED_AT'])) {
+                $fields['COMPLETED_AT'] = new BitrixDateTime();
+            }
             $result = ReservationRepositoryTable::update($reservationId, $fields);
             if (!$result->isSuccess()) {
                 throw new \RuntimeException(implode('; ', $result->getErrorMessages()));

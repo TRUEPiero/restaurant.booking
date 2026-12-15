@@ -9,7 +9,7 @@ Loc::loadMessages(__FILE__);
 
 class SchemaMigrator
 {
-    private const VERSION = 16;
+    private const VERSION = 17;
     private const MODULE = 'restaurant.booking';
     private const LOCK = 'restaurant_booking_schema';
 
@@ -118,6 +118,17 @@ class SchemaMigrator
             case 16:
                 self::addHallEditor($connection);
                 break;
+            case 17:
+                $fields = array_change_key_case($connection->getTableFields('booking_reservation'), CASE_UPPER);
+                foreach (['ARRIVED_AT', 'COMPLETED_AT'] as $field) {
+                    if (!isset($fields[$field])) {
+                        $connection->queryExecute("ALTER TABLE booking_reservation ADD $field datetime NULL");
+                    }
+                }
+                if (!Option::get(self::MODULE, 'analytics_since', '')) {
+                    Option::set(self::MODULE, 'analytics_since', (string)time());
+                }
+                break;
             default:
                 throw new \LogicException('UNKNOWN_SCHEMA_STEP');
         }
@@ -166,6 +177,7 @@ class SchemaMigrator
             12 => ['booking_reservation' => ['SYNC_REVISION', 'SYNC_ROUTES'], 'booking_crm_sync' => ['SOURCE_REVISION']],
             13 => ['booking_table' => ['JOIN_IDS']],
             14 => ['booking_integration_log' => ['ID', 'RESERVATION_ID', 'CREATED_AT', 'PROVIDER', 'OPERATION', 'REVISION', 'ATTEMPT', 'OUTCOME', 'ERROR_CODE']],
+            17 => ['booking_reservation' => ['ARRIVED_AT', 'COMPLETED_AT']],
             16 => [
                 'booking_feature' => ['ID', 'CODE', 'NAME_RU', 'NAME_EN', 'ACTIVE'],
                 'booking_table_feature' => ['ID', 'TABLE_ID', 'FEATURE_ID'],

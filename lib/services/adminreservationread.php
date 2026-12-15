@@ -44,6 +44,11 @@ class AdminReservationReadService
         return self::hostess()->availableTables($reservationId, $hallId, $allowMove, $interval);
     }
 
+    public static function analytics(array $input, bool $withMap = true): array
+    {
+        return (new BookingAnalytics())->report($input, $withMap);
+    }
+
     public static function dashboard($days): array
     {
         return self::statistics()->dashboard($days);

@@ -1,6 +1,7 @@
 BookingWorkspace.mount('booking-dashboard', (root, config) => {
     'use strict';
 
+    config.messages = {...config.reports, ...config.messages};
     const {t, request} = BookingWorkspace.createClient(config);
     let version = 0;
 
@@ -66,9 +67,10 @@ BookingWorkspace.mount('booking-dashboard', (root, config) => {
 
     new Vue({
         el: root,
-        components: {PeriodPicker, MetricCards, DailyChart, HallOccupancy: BookingWorkspace.occupancy},
+        components: {PeriodPicker, MetricCards, DailyChart, HallOccupancy: BookingWorkspace.occupancy,
+            BookingReports: window.BookingReports(config, request)},
         mixins: [BookingWorkspace.occupancyState(request)],
-        data: {days: 7, data: null, loading: false, error: ''},
+        data: {reports: false, days: 7, data: null, loading: false, error: ''},
         methods: {
             t,
             link(params) {

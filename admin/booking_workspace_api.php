@@ -23,6 +23,21 @@ try {
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->get('action');
     $method = $request->getRequestMethod();
+    if ($action === 'analytics_export') {
+        if ($method !== 'POST' || !check_bitrix_sessid()) {
+            http_response_code(403);
+            throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
+        }
+        $report = ReadService::analytics($request->getPostList()->toArray(), false);
+        $book = new \Restaurant\Booking\AnalyticsWorkbook();
+        $binary = $book->build($report, \Restaurant\Booking\BookingAnalytics::messages());
+        $APPLICATION->RestartBuffer();
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="booking.xlsx"');
+        header('Cache-Control: private, no-store');
+        echo $binary;
+        exit;
+    }
     if (in_array($action, ['assign', 'move', 'status', 'crm_retry', 'manual_create',
         'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
@@ -126,6 +141,9 @@ try {
                     $request->getQuery('hallId'), (string)$request->getQuery('start'),
                     $request->getQuery('duration'), (string)$request->getQuery('source')
                 );
+                break;
+            case 'analytics':
+                $data = ReadService::analytics($request->getQueryList()->toArray());
                 break;
             case 'dashboard':
                 $data = ReadService::dashboard($request->getQuery('days'));

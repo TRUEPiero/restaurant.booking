@@ -3,7 +3,8 @@
 
     if (typeof Vue === 'undefined') return;
 
-    const locale = document.documentElement.lang === 'en' ? 'en-US' : 'ru-RU';
+    const locale = window.RestaurantBookingPickerMessages?.locale
+        || (document.documentElement.lang === 'en' ? 'en-US' : 'ru-RU');
     const t = key => (window.RestaurantBookingPickerMessages || {})[key] || key;
     const weekdays = t('weekdays');
     const labels = {previous: t('previous'), next: t('next'), time: t('time')};
