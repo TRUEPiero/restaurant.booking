@@ -10,6 +10,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_be
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Restaurant\Booking\BookingFailure;
+use Restaurant\Booking\Iiko\Confirmation;
 use Restaurant\Booking\BookingValidationException;
 use Restaurant\Booking\PublicBookingError;
 use Restaurant\Booking\ReservationService;
@@ -79,6 +80,15 @@ try {
             )];
             break;
 
+        case "confirmation":
+            $receipt = (string)$request->getPost('receipt');
+            $entry = $_SESSION['rb_pending'][$receipt] ?? null;
+            if (!$entry || $entry['expires'] < time()) {
+                throw new BookingValidationException(BookingFailure::INVALID_REQUEST, Loc::getMessage('RB_AJAX_INVALID_REQUEST'));
+            }
+            $result = ['confirmation' => Confirmation::status($entry['id'])];
+            break;
+
         case "create":
 
             $ids = $request->getPost('table_ids');
@@ -91,6 +101,7 @@ try {
                     Loc::getMessage('RB_AJAX_TABLES_INVALID')
                 );
             }
+            $confirmation = null;
             $result = array('reservation_id' => ReservationService::create(
                 $GLOBALS['USER']->GetID(),
                 $hallId,
@@ -100,8 +111,17 @@ try {
                 $request->getPost('name'),
                 $request->getPost('phone'),
                 $request->getPost('guest_count'),
-                $request->getPost('comment')
+                $request->getPost('comment'),
+                $confirmation
             ));
+            $result['confirmation'] = $confirmation;
+            if ($confirmation === Confirmation::POS) {
+                $receipt = bin2hex(random_bytes(16));
+                $pending = array_filter($_SESSION['rb_pending'] ?? [], static fn($item) => $item['expires'] >= time());
+                $pending[$receipt] = ['id' => $result['reservation_id'], 'expires' => time() + 1800];
+                $_SESSION['rb_pending'] = array_slice($pending, -20, null, true);
+                $result['receipt'] = $receipt;
+            }
 
             break;
 

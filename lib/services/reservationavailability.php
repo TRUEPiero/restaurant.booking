@@ -4,6 +4,9 @@ namespace Restaurant\Booking;
 
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use DateTimeImmutable;
+use Bitrix\Main\Config\Option;
+use Restaurant\Booking\Repo\IikoIntervalTable;
+use Restaurant\Booking\Repo\IikoLinkTable;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
 use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\TableClosureRepositoryTable;
@@ -47,12 +50,14 @@ final class ReservationAvailabilityService
             return [];
         }
         $at = BitrixDateTime::createFromTimestamp($moment->getTimestamp());
-        return self::tableIds([
+        $ids = self::tableIds([
             '@TABLE_ID' => $tableIds,
             '@RESERVATION.STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
             '<=RESERVATION.START_AT' => $at,
             '>RESERVATION.END_AT' => $at,
         ]);
+        $external = self::external($tableIds, $moment, $moment->modify('+1 second'));
+        return array_values(array_unique(array_merge($ids, array_keys($external))));
     }
 
     public function getBusyTableIds(int $hallId, int $excludeReservationId = 0): array
@@ -62,7 +67,8 @@ final class ReservationAvailabilityService
         if ($excludeReservationId > 0) {
             $filter['!=RESERVATION_ID'] = $excludeReservationId;
         }
-        return self::tableIds($filter);
+        $external = self::external([], $this->range->getStart(), $this->range->getEnd(), $hallId, $excludeReservationId);
+        return array_values(array_unique(array_merge(self::tableIds($filter), array_keys($external))));
     }
 
     /** @return array<int, ReservationInterval[]> */
@@ -86,7 +92,55 @@ final class ReservationAvailabilityService
         while ($row = $rows->fetch()) {
             $intervals[(int)$row['TABLE_ID']][] = self::fromDates($row['BOOKING_START'], $row['BOOKING_END']);
         }
+        $external = self::external(
+            $scope['@TABLE_ID'] ?? [], $this->range->getStart(), $this->range->getEnd(),
+            $scope['=RESERVATION.HALL_ID'] ?? 0
+        );
+        foreach ($external as $id => $items) {
+            $intervals[$id] = array_merge($intervals[$id] ?? [], $items);
+            usort($intervals[$id], static fn($a, $b) => $a->getStart() <=> $b->getStart());
+        }
         return $intervals;
+    }
+
+    public static function external(
+        array $tableIds,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        int $hallId = 0,
+        int $excludeReservationId = 0
+    ): array
+    {
+        if ((!$tableIds && !$hallId) || Option::get('restaurant.booking', 'iiko_intervals', 'N') !== 'Y') {
+            return [];
+        }
+        $scope = $hallId ? ['=TABLE.HALL_ID' => $hallId] : ['@TABLE_ID' => $tableIds];
+        if ($excludeReservationId > 0) {
+            $own = IikoLinkTable::getList([
+                'select' => ['ORGANIZATION_ID', 'EXTERNAL_ID'],
+                'filter' => ['=RESERVATION_ID' => $excludeReservationId],
+            ])->fetch();
+            if ($own && $own['EXTERNAL_ID']) {
+                $scope[] = [
+                    'LOGIC' => 'OR',
+                    '!=ORGANIZATION_ID' => $own['ORGANIZATION_ID'],
+                    '!=EXTERNAL_ID' => $own['EXTERNAL_ID'],
+                ];
+            }
+        }
+        $rows = IikoIntervalTable::getList([
+            'select' => ['TABLE_ID', 'START_AT', 'END_AT'],
+            'filter' => $scope + [
+                '<START_AT' => BitrixDateTime::createFromTimestamp($end->getTimestamp()),
+                '>END_AT' => BitrixDateTime::createFromTimestamp($start->getTimestamp()),
+            ],
+            'order' => ['START_AT' => 'ASC'],
+        ]);
+        $external = [];
+        while ($row = $rows->fetch()) {
+            $external[(int)$row['TABLE_ID']][] = self::fromDates($row['START_AT'], $row['END_AT']);
+        }
+        return $external;
     }
 
     public static function fromDates($start, $end): ReservationInterval

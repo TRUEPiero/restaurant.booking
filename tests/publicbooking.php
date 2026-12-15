@@ -117,7 +117,8 @@ foreach (['.default', 'one-screen', 'map-modal'] as $index => $template) {
         ['LOADING', 'TABLE_REQUIRED', 'MODAL_BOOKING', 'CHOOSE_TABLE', 'BOOK_TABLE', 'NO_BOOKINGS'],
     ];
     $messages = $config['messages'];
-    if (count($messages) !== [71, 76, 68][$index] || in_array('', $messages, true)
+    if (count($messages) !== [74, 79, 71][$index] || in_array('', $messages, true)
+        || array_diff(['CONFIRM_MANAGER', 'CONFIRM_PENDING', 'CONFIRM_REJECTED'], array_keys($messages))
         || array_diff($specific[$index], array_keys($messages))
         || ($config['mapModal'] ?? false) !== ($index === 2)
         || ($config['defaultHallId'] ?? 0) !== ($index ? 1 : 0)

@@ -87,6 +87,12 @@ class CrmSettings
 
     public static function save(array $values, string $replacementWebhook = ''): void
     {
+        $write = self::prepareSave($values, $replacementWebhook);
+        $write();
+    }
+
+    public static function prepareSave(array $values, string $replacementWebhook = ''): \Closure
+    {
         $webhook = $replacementWebhook !== '' ? self::validateWebhook($replacementWebhook) : self::webhook();
         $enabled = ($values['ENABLED'] ?? 'N') === 'Y' ? 'Y' : 'N';
         $mode = (string)($values['MODE'] ?? self::MODE_CONTACT_DEAL);
@@ -142,10 +148,12 @@ class CrmSettings
             $mappedKeys[] = $activeKey;
         }
         $settings['MAPPED_KEYS'] = array_values(array_unique($mappedKeys));
-        if ($replacementWebhook !== '') {
-            Option::set(self::MODULE_ID, self::WEBHOOK_OPTION, $webhook);
-        }
-        Option::set(self::MODULE_ID, self::OPTION_NAME, Json::encode($settings));
+        return static function () use ($replacementWebhook, $webhook, $settings): void {
+            if ($replacementWebhook !== '') {
+                Option::set(self::MODULE_ID, self::WEBHOOK_OPTION, $webhook);
+            }
+            Option::set(self::MODULE_ID, self::OPTION_NAME, Json::encode($settings));
+        };
     }
 
     private static function defaults(): array

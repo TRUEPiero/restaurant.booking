@@ -8,6 +8,7 @@ use Restaurant\Booking\ReservationService;
 use Restaurant\Booking\CrmSyncService;
 use Restaurant\Booking\WaitlistService;
 use Restaurant\Booking\AvailabilityService;
+use Restaurant\Booking\Iiko\Review;
 
 define('ADMIN_AJAX_MODE', true);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
@@ -23,7 +24,7 @@ try {
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
     $action = (string)$request->get('action');
     $method = $request->getRequestMethod();
-    if (in_array($action, ['assign', 'move', 'status', 'crm_retry', 'manual_create',
+    if (in_array($action, ['assign', 'move', 'status', 'crm_retry', 'iiko_review', 'manual_create',
         'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
             http_response_code(403);
@@ -68,6 +69,12 @@ try {
                 (int)$request->getPost('groupOwner')
             );
             $data = ReadService::detail($reservationId);
+        } elseif ($action === 'iiko_review') {
+            if ($APPLICATION->GetGroupRight('restaurant.booking') < 'W') {
+                http_response_code(403);
+                throw new \RuntimeException(GetMessage('RB_ACCESS_DENIED'));
+            }
+            Review::apply((int)$request->getPost('id'), (string)$request->getPost('choice'));
         } elseif ($action === 'crm_retry') {
             CrmSyncService::retry((int)$request->getPost('id'));
         } elseif ($action === 'assign' || $action === 'move') {
@@ -87,6 +94,7 @@ try {
         if (!in_array($action, ['manual_create', 'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
             $data = ReadService::detail($request->getPost('id'));
             if ($request->getPost('includeJournal') === 'Y') {
+                $data['iiko'] = Review::detail((int)$data['id'], $APPLICATION->GetGroupRight('restaurant.booking') >= 'W');
                 $data['journal'] = \Restaurant\Booking\IntegrationJournal::forReservation((int)$data['id']);
             }
         }
@@ -101,6 +109,7 @@ try {
                 break;
             case 'detail':
                 $data = ReadService::detail($request->getQuery('id'));
+                $data['iiko'] = Review::detail((int)$data['id'], $APPLICATION->GetGroupRight('restaurant.booking') >= 'W');
                 $data['journal'] = \Restaurant\Booking\IntegrationJournal::forReservation((int)$data['id']);
                 break;
             case 'occupancy':

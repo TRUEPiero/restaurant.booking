@@ -6,7 +6,7 @@ const path = require('node:path');
 const php = process.env.PHP_BINARY || 'php';
 const flags = ['-d', 'zend.assertions=1', '-d', 'assert.exception=1', '-d', 'assert.active=1'];
 const requested = process.argv.slice(2);
-const suites = ['availability', 'bookingerrors', 'integrationinstall', 'integrations', 'reservationservices', 'schema', 'hallsave', 'parallel'];
+const suites = ['availability', 'bookingerrors', 'integrationinstall', 'integrations', 'reservationservices', 'schema', 'hallsave', 'parallel', 'iiko', 'iikoclient', 'iikoqueue'];
 
 function run(command, args) {
     const result = spawnSync(command, args, {cwd: __dirname, stdio: 'inherit'});
@@ -28,6 +28,10 @@ function main() {
     }
 
     const jobs = suites.map(name => [php, [...flags, name + '.php']]);
+    // options.php объявляет глобальные функции, каждому POST нужен отдельный процесс.
+    for (let scenario = 0; scenario < 8; scenario++) {
+        jobs.push([php, [...flags, 'iikooptions.php', String(scenario)]]);
+    }
     for (const file of fs.readdirSync(__dirname).filter(name => name.endsWith('.test.js'))) {
         jobs.push([process.execPath, [file]]);
     }

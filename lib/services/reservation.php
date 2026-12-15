@@ -152,11 +152,14 @@ class ReservationService
         $name,
         $phone,
         $guestCount,
-        $comment
+        $comment,
+        ?string &$confirmation = null
     ): int {
-        return self::save(ReservationInput::fromPublic(compact(
+        $input = ReservationInput::fromPublic(compact(
             'userId', 'hallId', 'tableIds', 'startValue', 'durationMinutes', 'name', 'phone', 'guestCount', 'comment'
-        )));
+        ));
+        Iiko\Confirmation::mode($input->hallId, $input->tableIds, true);
+        return self::save($input, $confirmation);
     }
 
     public static function createManual(
@@ -194,7 +197,7 @@ class ReservationService
         return self::save(ReservationInput::fromWaitlist($request, $hallId, $tableId));
     }
 
-    private static function save(ReservationInput $input): int
+    private static function save(ReservationInput $input, ?string &$confirmation = null): int
     {
         $hallId = $input->hallId;
         $ids = $input->tableIds;
@@ -255,6 +258,8 @@ class ReservationService
                     self::assertTablesAvailable($visit, $hallId, $ids);
                 }
 
+                $confirmation = $input->source === ReservationRepositoryTable::SOURCE_PUBLIC
+                    ? Iiko\Confirmation::mode($hallId, $ids) : null;
                 $result = ReservationRepositoryTable::add([
                     'USER_ID' => $input->userId > 0 ? $input->userId : null,
                     'HALL_ID' => $hallId > 0 ? $hallId : null,
@@ -267,7 +272,10 @@ class ReservationService
                     'STATUS' => $input->initialStatus(),
                     'COMMENT_TEXT' => $input->comment,
                     'CREATED_AT' => new BitrixDateTime(),
-                ] + ReservationSyncService::deliveryFields());
+                ] + ReservationSyncService::deliveryFields([
+                    'HALL_ID' => $hallId, 'SOURCE' => $input->source, 'STATUS' => $input->initialStatus(),
+                    'CONFIRMATION' => $confirmation,
+                ]));
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
                 }
@@ -298,6 +306,20 @@ class ReservationService
     }
 
     // Вызывать под блокировками после проверки зала и принадлежности столов.
+    public static function validateImportedVisit(ReservationInput $input, int $reservationId): void
+    {
+        $visit = $input->visit;
+        if (!BookingSettings::isOpenInterval($visit->getStart(), $visit->getEnd(), BookingSettings::get())) {
+            throw new BookingValidationException(
+                BookingFailure::OUTSIDE_WORKING_HOURS,
+                Loc::getMessage('RB_RESERVATION_ERROR_WORKING_HOURS')
+            );
+        }
+        self::validateHall($input->hallId);
+        self::validateTables($input->hallId, $input->tableIds, $input->guestCount);
+        self::assertTablesAvailable($visit, $input->hallId, $input->tableIds, $reservationId);
+    }
+
     private static function assertTablesAvailable(
         ReservationInterval $visit,
         int $hallId,
@@ -356,7 +378,7 @@ class ReservationService
             $connection->startTransaction();
             try {
                 $reservation = ReservationRepositoryTable::getList([
-                    'select' => ['ID', 'STATUS', 'START_AT', 'END_AT', 'GUEST_COUNT', 'SYNC_REVISION', 'SYNC_ROUTES'],
+                    'select' => ['ID', 'STATUS', 'SOURCE', 'START_AT', 'END_AT', 'GUEST_COUNT', 'SYNC_REVISION', 'SYNC_ROUTES'],
                     'filter' => ['=ID' => $reservationId],
                     'limit' => 1,
                 ])->fetch();
@@ -408,7 +430,7 @@ class ReservationService
                     $fields['START_AT'] = self::toBitrixDateTime($start);
                     $fields['END_AT'] = self::toBitrixDateTime($end);
                 }
-                $fields += ReservationSyncService::deliveryFields($reservation);
+                $fields += ReservationSyncService::deliveryFields($fields + $reservation);
                 $result = ReservationRepositoryTable::update($reservationId, $fields);
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
@@ -444,7 +466,7 @@ class ReservationService
         return ReservationStatus::getAllowedTransitions($status);
     }
 
-    public static function changeStatus(int $reservationId, int $status): void
+    public static function changeStatus(int $reservationId, int $status, ?int $expectedRevision = null): void
     {
         try {
             $locks = AvailabilityLocks::acquire(null, $reservationId);
@@ -456,7 +478,7 @@ class ReservationService
         }
         try {
             $reservation = ReservationRepositoryTable::getList([
-                'select' => ['ID', 'STATUS', 'SYNC_REVISION', 'SYNC_ROUTES'],
+                'select' => ['ID', 'STATUS', 'SOURCE', 'HALL_ID', 'SYNC_REVISION', 'SYNC_ROUTES'],
                 'filter' => ['=ID' => $reservationId],
                 'limit' => 1,
             ])->fetch();
@@ -466,13 +488,21 @@ class ReservationService
                     Loc::getMessage('RB_RESERVATION_ERROR_RESERVATION_NOT_FOUND')
                 );
             }
+            if ($expectedRevision !== null && ((int)$reservation['SYNC_REVISION'] !== $expectedRevision
+                || (int)$reservation['STATUS'] !== ReservationRepositoryTable::STATUS_NEW)) {
+                throw new BookingConflictException(
+                    BookingFailure::RESERVATION_BUSY,
+                    Loc::getMessage('RB_RESERVATION_ERROR_RESERVATION_BUSY')
+                );
+            }
             if (!in_array($status, ReservationStatus::getAllowedTransitions((int)$reservation['STATUS']), true)) {
                 throw new BookingConflictException(
                     BookingFailure::STATUS_TRANSITION_INVALID,
                     Loc::getMessage('RB_RESERVATION_ERROR_STATUS_TRANSITION_INVALID')
                 );
             }
-            $fields = ['STATUS' => $status] + ReservationSyncService::deliveryFields($reservation);
+            $fields = ['STATUS' => $status];
+            $fields += ReservationSyncService::deliveryFields($fields + $reservation);
             $result = ReservationRepositoryTable::update($reservationId, $fields);
             if (!$result->isSuccess()) {
                 throw new \RuntimeException(implode('; ', $result->getErrorMessages()));

@@ -87,6 +87,23 @@ final class ReservationInput
         );
     }
 
+    public static function fromIiko(int $hallId, array $tableIds, ReservationInterval $interval, array $values): self
+    {
+        [$name, $phone, $guests] = ReservationValidator::validateManualContact(
+            $values['name'] ?? '', $values['phone'] ?? '', $values['guests'] ?? null
+        );
+        $ids = ReservationValidator::normalizeTableIds($tableIds);
+        if (!$ids || $hallId < 1) {
+            throw new BookingValidationException(
+                BookingFailure::TABLES_REQUIRED, Loc::getMessage('RB_RESERVATION_ERROR_TABLES_REQUIRED')
+            );
+        }
+        return new self(
+            0, $hallId, $ids, $interval, $name, $phone, $guests,
+            ReservationValidator::comment($values['comment'] ?? ''), Reservation::SOURCE_IIKO
+        );
+    }
+
     public function initialStatus(): int
     {
         return $this->source === Reservation::SOURCE_WALK_IN ? Reservation::STATUS_ARRIVED : Reservation::STATUS_NEW;

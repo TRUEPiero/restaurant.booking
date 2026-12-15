@@ -129,6 +129,9 @@ window.bookingHostessTables = function (context) {
                 };
             },
             timelineVisitTitle(visit) {
+                if (visit.external) {
+                    return this.t('IIKO_BUSY') + ' · ' + visit.start.replace('T', ' ') + ' – ' + visit.end.replace('T', ' ');
+                }
                 return '#' + visit.id + ' · ' + visit.start.replace('T', ' ') + ' – '
                     + visit.end.replace('T', ' ') + ' · ' + this.statuses[visit.status]
                     + ' · ' + this.t('GUESTS') + ': ' + visit.guests;
@@ -230,10 +233,10 @@ window.bookingHostessTables = function (context) {
                                 <span v-for="(closure, index) in row.closures" :key="'closure-' + index"
                                     class="rb-hostess-timeline-closure" :style="timelineBlockStyle(closure.start, closure.end)"
                                     :title="t('CLOSED') + ': ' + closure.start.replace('T', ' ') + ' – ' + closure.end.replace('T', ' ')"></span>
-                                <a v-for="visit in row.visits" :key="'visit-' + visit.id" :href="detailUrl(visit.id)"
+                                <a v-for="(visit, index) in row.visits" :key="'visit-' + index" :href="visit.external ? null : detailUrl(visit.id)"
                                     class="rb-hostess-timeline-visit" :class="'rb-hostess-timeline-' + visit.state"
                                     :style="timelineBlockStyle(visit.start, visit.end)" :title="timelineVisitTitle(visit)">
-                                    #{{ visit.id }} · {{ visit.start.slice(11, 16) }}–{{ visit.end.slice(11, 16) }}
+                                    {{ visit.external ? t('IIKO_BUSY') : '#' + visit.id }} · {{ visit.start.slice(11, 16) }}–{{ visit.end.slice(11, 16) }}
                                 </a>
                                 <button v-if="timelineFits(row.table)" type="button" class="rb-hostess-timeline-choice"
                                     :style="timelineBlockStyle(timelineSearchStart(), timelineSearchEnd())"

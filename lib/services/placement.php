@@ -122,6 +122,11 @@ final class PlacementService
                 || Waitlist::getCount(['=HALL_ID' => $id])
             : Assignment::getCount(['=TABLE_ID' => $id]) || Closure::getCount(['=TABLE_ID' => $id])
                 || Waitlist::getCount(['=TABLE_ID' => $id]);
+        if (!$used) {
+            $used = $hall
+                ? Repo\IikoHallTable::getCount(['=HALL_ID' => $id])
+                : Repo\IikoTableTable::getCount(['=TABLE_ID' => $id]);
+        }
         if (!$hall && !$used) {
             $groups = DiningTable::getList(['select' => ['ID', 'JOIN_IDS'], 'filter' => ['=HALL_ID' => $old['HALL_ID']]]);
             while ($row = $groups->fetch()) {

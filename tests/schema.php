@@ -89,16 +89,25 @@ namespace Bitrix\Main {
         $db->queryExecute(trim($sql));
     }
     $expected = $db->fields;
-    Option::$values['schema_version'] = '14';
+    Option::$values['schema_version'] = '15';
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes && !$db->locked);
+
+    // Возобновление после частичной установки версии 15.
+    Option::$values['schema_version'] = '14';
+    unset($db->fields['booking_iiko_event'], $db->fields['booking_iiko_interval']);
+    SchemaMigrator::upgrade();
+    assert(count($db->writes) === 2 && $db->fields == $expected);
+    $db->writes = [];
+    SchemaMigrator::upgrade();
+    assert(!$db->writes);
 
     $db->fields = array_intersect_key($expected, array_flip(['booking_hall', 'booking_table']));
     unset($db->fields['booking_table']['CAPACITY'], $db->fields['booking_table']['JOIN_IDS']);
     Option::$values['schema_version'] = '0';
     SchemaMigrator::upgrade();
-    assert($db->fields == $expected && Option::$values['schema_version'] === '14');
+    assert($db->fields == $expected && Option::$values['schema_version'] === '15');
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes);
@@ -120,7 +129,7 @@ namespace Bitrix\Main {
 
     // Второй процесс прочитал старую версию до завершения первого.
     Option::$values['schema_version'] = '10';
-    $db->committedVersion = '14';
+    $db->committedVersion = '15';
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes && !$db->locked);

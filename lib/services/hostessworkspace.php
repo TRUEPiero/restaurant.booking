@@ -136,6 +136,12 @@ final class HostessWorkspaceService
             $closed = AvailabilityService::closures(array_column($tableRows, 'ID'), $moment, $moment->modify('+1 second'));
         }
         $busyUntil = [];
+        $external = ReservationAvailabilityService::external(array_column($tableRows, 'ID'), $moment, $moment->modify('+1 second'));
+        foreach ($external as $id => $intervals) {
+            foreach ($intervals as $interval) {
+                $busyUntil[$id] = max($busyUntil[$id] ?? '', $interval->getEnd()->format('Y-m-d H:i'));
+            }
+        }
         foreach ($visits['items'] as $item) {
             if (!isset($visits['currentVisits'][$item['id']])) {
                 continue;
@@ -186,6 +192,16 @@ final class HostessWorkspaceService
                     'status' => $item['status'], 'guests' => $item['guests'],
                     'state' => $item['status'] === ReservationRepositoryTable::STATUS_SUCCESS
                         ? 'completed' : 'occupied',
+                ];
+            }
+        }
+        $external = ReservationAvailabilityService::external($tableIds, $day, $day->modify('+1 day'));
+        foreach ($external as $tableId => $intervals) {
+            foreach ($intervals as $interval) {
+                $timeline['visits'][] = [
+                    'id' => null, 'tableId' => $tableId, 'state' => 'occupied', 'external' => true,
+                    'start' => $interval->getStart()->format('Y-m-d\\TH:i'),
+                    'end' => $interval->getEnd()->format('Y-m-d\\TH:i'),
                 ];
             }
         }

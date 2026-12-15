@@ -1,6 +1,8 @@
 <?php
 
 use Bitrix\Main\Application;
+use Bitrix\Main\Config\Option;
+use Restaurant\Booking\Repo\IikoIntervalTable as ExternalInterval;
 use Bitrix\Main\TestConnection;
 use Bitrix\Main\Entity\DataManager as Fixture;
 use Restaurant\Booking\AdminReservationReadService as Admin;
@@ -144,6 +146,33 @@ assert($suggest->invoke(null, 1, [
 ]) === [4 => [9, 4]]);
 assert(count(Fixture::$queries) === 3);
 
+Option::$external = true;
+Fixture::$records[ExternalInterval::class] = [[
+    'TABLE_ID' => 4, 'TABLE.HALL_ID' => 1, 'START_AT' => $start, 'END_AT' => $end,
+]];
+assert($service->hallAvailability(1, $visit)['busy_table_ids'] === [1, 2, 4]);
+assert($service->hallAvailability(1, $adjacent)['busy_table_ids'] === []);
+assert($service->hallAvailability(2, $visit)['busy_table_ids'] === []);
+assert(Admin::manualAvailableTables(1, '2090-05-01T19:03', 120, 'phone') === []);
+assert(array_column(Admin::availableTables(7, 1, true), 'id') === [1, 2]);
+assert(Admin::occupancy('2090-05-01T19:03')['halls'][0]['busy'] === 3);
+assert(Admin::occupancy('2090-05-01T21:03')['halls'][0]['free'] === 4);
+assert($suggest->invoke(null, 1, [['ID' => 9] + $request]) === []);
+assert(isset($service->blockedIntervals([4])[4]));
+$workspace = new Restaurant\Booking\HostessWorkspaceService(new Restaurant\Booking\ReservationReadService());
+$timeline = new ReflectionMethod($workspace, 'timeline');
+$entries = $timeline->invoke($workspace, $start->setTime(0, 0), [], [4], true)['visits'];
+assert(count($entries) === 1 && $entries[0]['external'] && $entries[0]['id'] === null);
+assert($entries[0]['end'] === '2090-05-01T21:03');
+try {
+    $assertFree = new ReflectionMethod(ReservationService::class, 'assertTablesAvailable');
+    $assertFree->invoke(null, $visit, 1, [4]);
+    assert(false);
+} catch (DomainException $error) {
+    assert($error->reason() === 'TABLE_OCCUPIED');
+}
+Option::$external = false;
+
 $night = ['ALL_DAY' => 'N', 'OPEN_TIME' => '18:00', 'CLOSE_TIME' => '02:00'];
 $close = new DateTimeImmutable('2090-05-02 02:00');
 assert(BookingSettings::isOpenInterval($start, $close, $night));
@@ -162,6 +191,15 @@ if (isset($argv[1])) {
     Application::$connection = new TestConnection($file);
     echo "ready\n";
     fgets(STDIN);
+    Option::$external = true;
+    try {
+        ReservationService::createManual('phone', 1, [4], '2090-05-01T19:03', 120, '', '', 2, '');
+        assert(false);
+    } catch (DomainException $error) {
+        assert($error->reason() === 'TABLE_OCCUPIED');
+        assert(!ReservationSyncService::$calls && !ManagerNotificationService::$calls);
+    }
+    Option::$external = false;
     try {
         ReservationService::createManual('phone', 1, [4], '2090-05-01T19:03', 120, '', '', 2, '');
         assert(ReservationSyncService::$calls === [99] && ManagerNotificationService::$calls === [99]);

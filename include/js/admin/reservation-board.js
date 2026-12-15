@@ -241,6 +241,14 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                             </div>
                             <button v-if="detail.crm.status === 'error'" class="rb-button" :disabled="saving" @click="retryCrm">{{ t('CRM_RETRY') }}</button>
                         </dd>
+                        <template v-if="detail.iiko">
+                            <dt>{{ t('LOG_IIKO') }}</dt>
+                            <dd>
+                                {{ t('IIKO_' + detail.iiko.state.toUpperCase()) }}
+                                <button v-for="choice in detail.iiko.actions" :key="choice" type="button" class="rb-button"
+                                    :disabled="saving" @click="save('iiko_review', {choice})">{{ t('IIKO_ACTION_' + choice.toUpperCase()) }}</button>
+                            </dd>
+                        </template>
                     </dl>
                     <details v-if="detail.journal && detail.journal.length">
                         <summary>{{ t('LOG') }}</summary>

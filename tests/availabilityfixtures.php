@@ -99,7 +99,14 @@ namespace Bitrix\Main\Config;
 class Option
 {
     public static bool $parallel = false;
-    public static function get($module, $key, $default) { return $key === 'parallel_hall_locks' && self::$parallel ? 'Y' : $default; }
+    public static bool $external = false;
+    public static function get($module, $key, $default)
+    {
+        if ($key === 'iiko_intervals' && self::$external) {
+            return 'Y';
+        }
+        return $key === 'parallel_hall_locks' && self::$parallel ? 'Y' : $default;
+    }
 }
 
 namespace Bitrix\Main\Type;
@@ -211,7 +218,7 @@ class CrmSyncService
 
 require_once __DIR__ . '/../lib/bookingfailure.php';
 require_once __DIR__ . '/../lib/settings.php';
-foreach (['hall', 'table', 'reservation', 'reservationtable', 'tableclosure', 'waitlist'] as $repository) {
+foreach (['hall', 'table', 'reservation', 'reservationtable', 'tableclosure', 'waitlist', 'iiko/interval', 'iiko/link'] as $repository) {
     require_once __DIR__ . '/../lib/repositories/' . $repository . '.php';
 }
 foreach (['availabilitylocks', 'reservationinterval', 'reservationavailability', 'bookingstatistics', 'hostessworkspace', 'reservationread', 'reservationstatus', 'reservationvalidator', 'reservationinput', 'reservation', 'availability', 'adminreservationread', 'waitlist'] as $service) {

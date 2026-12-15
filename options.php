@@ -4,6 +4,7 @@ use Bitrix\Main\Loader;
 use Restaurant\Booking\BookingSettings;
 use Restaurant\Booking\AvailabilityService;
 use Restaurant\Booking\CrmSettings;
+use Restaurant\Booking\Iiko\Settings as IikoSettings;
 use Restaurant\Booking\CrmClient;
 use Restaurant\Booking\CrmCatalog;
 
@@ -14,6 +15,7 @@ IncludeModuleLangFile(__FILE__);
 
 if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+    return;
 }
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/options.css');
 
@@ -25,10 +27,26 @@ $tabControl = new CAdminTabControl('bookingSettings', $tabs);
 $settings = BookingSettings::get();
 $savedSettings = $settings;
 $message = null;
+$settingsSaved = false;
 $affectedIds = [];
 $crmSettings = CrmSettings::get();
 $crmCatalog = null;
 $crmError = '';
+$prepareIiko = static function (): array {
+    if (!isset($_POST['IIKO'])) {
+        return [];
+    }
+    try {
+        if (!isset($_POST['IIKO_COMPLETE'])) {
+            throw new \RuntimeException('IIKO_INCOMPLETE_INPUT');
+        }
+        return IikoSettings::prepare($_POST['IIKO']);
+    } catch (\InvalidArgumentException $error) {
+        throw new \InvalidArgumentException(GetMessage('RB_IIKO_INVALID_POLICY'));
+    } catch (\Throwable $error) {
+        throw new \InvalidArgumentException(GetMessage('RB_IIKO_ERROR'));
+    }
+};
 $crmWebhook = (string)($_POST['CRM_WEBHOOK'] ?? CrmSettings::webhook());
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
@@ -45,9 +63,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
             'FIELD_MAP' => $_POST['CRM_FIELD_MAP'] ?? null,
             'LEAD_FIELD_MAP' => $_POST['CRM_LEAD_FIELD_MAP'] ?? null,
         ];
-        CrmSettings::save($crmSettings, trim($crmWebhook));
+        $iikoChanges = $prepareIiko();
+        $writeCrm = CrmSettings::prepareSave($crmSettings, trim($crmWebhook));
+        $locks = $iikoChanges ? \Restaurant\Booking\AvailabilityLocks::catalog() : null;
+        try {
+            IikoSettings::save($iikoChanges, $writeCrm);
+        } finally {
+            if ($locks) {
+                $locks->release();
+            }
+        }
         $crmSettings = CrmSettings::get();
         $crmWebhook = CrmSettings::webhook();
+        $settingsSaved = true;
         $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_INTEGRATION_SAVED'), 'TYPE' => 'OK']);
     } catch (\Throwable $error) {
         $crmError = $error instanceof \InvalidArgumentException ? $error->getMessage() : GetMessage('RB_INTEGRATION_ERROR');
@@ -70,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
             throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
 
+        $iikoChanges = $prepareIiko();
         $settings = BookingSettings::validate([
             'ALL_DAY' => isset($_POST['ALL_DAY']) ? 'Y' : 'N',
             'OPEN_TIME' => $_POST['OPEN_TIME'] ?? null,
@@ -106,7 +135,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
                     'TYPE' => 'ERROR',
                 ]);
             } else {
-                BookingSettings::save($settings);
+                IikoSettings::save($iikoChanges, static function () use ($settings) {
+                    BookingSettings::save($settings);
+                });
+                $settingsSaved = true;
                 $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_SETTINGS_SAVED'), 'TYPE' => 'OK']);
             }
         } finally {
@@ -124,6 +156,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
             'DETAILS' => $error->getMessage(),
             'TYPE' => 'ERROR',
         ]);
+    }
+}
+
+if (isset($_POST['IIKO_HOOK'], $_POST['IIKO_COMPLETE']) && is_array($_POST['IIKO_HOOK'])
+    && $_SERVER['REQUEST_METHOD'] === 'POST' && check_bitrix_sessid() && !empty($settingsSaved)) {
+    foreach ($_POST['IIKO_HOOK'] as $id => $action) {
+        if (!is_int($id) || !in_array($action, ['install', 'restore', 'sync'], true)) {
+            continue;
+        }
+        try {
+            if ($action === 'sync') {
+                \Restaurant\Booking\Iiko\Workload::schedule($id);
+                continue;
+            }
+            \Restaurant\Booking\Iiko\Subscription::apply($id, $action === 'restore');
+        } catch (\Throwable $error) {
+            $message = new CAdminMessage(['MESSAGE' => GetMessage($action === 'sync' ? 'RB_IIKO_SYNC_ERROR' : 'RB_IIKO_HOOK_ERROR'), 'TYPE' => 'ERROR']);
+            break;
+        }
     }
 }
 
@@ -296,6 +347,7 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
         <tr class="<?= $group['class'] ?>"><td></td><td><?= GetMessage('RB_COMMENT_HINT', ['#ENTITY#' => $entity === 'lead' ? GetMessage('RB_LEAD_GENITIVE') : GetMessage('RB_DEAL_GENITIVE')]) ?></td></tr>
     <?php endforeach; ?>
     <?php if ($crmError !== ''): ?><tr><td></td><td><?= htmlspecialcharsbx($crmError) ?></td></tr><?php endif; ?>
+    <?php require __DIR__ . '/include/iiko-options.php'; ?>
     <?php $tabControl->Buttons(['disabled' => false]); ?>
     <?php $tabControl->End(); ?>
 </form>

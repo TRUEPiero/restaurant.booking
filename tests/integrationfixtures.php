@@ -55,9 +55,14 @@ namespace Bitrix\Main\Config {
     {
         public static $settings = [];
         public static $cursor = 0;
+        public static array $iiko = [];
 
         public static function set($module, $key, $value)
         {
+            if (str_starts_with($key, 'iiko_')) {
+                self::$iiko[$key] = $value;
+                return;
+            }
             if ($key === 'crm_recovery_cursor') {
                 self::$cursor = (int)$value;
                 return;
@@ -68,6 +73,9 @@ namespace Bitrix\Main\Config {
 
         public static function get($module, $key, $default)
         {
+            if (str_starts_with($key, 'iiko_')) {
+                return self::$iiko[$key] ?? $default;
+            }
             if ($key === 'crm_recovery_cursor') {
                 return self::$cursor;
             }
@@ -174,12 +182,35 @@ namespace Restaurant\Booking\Repo {
         }
     }
 
+    class IikoLinkTable
+    {
+        public static array $row = [];
+        public static function getList($query) { return new \CrmRows(self::$row ? [self::$row] : []); }
+        public static function add($fields)
+        {
+            assert(!self::$row);
+            self::$row = $fields + ['ID' => 1, 'COMMAND_ID' => null, 'LEASE_UNTIL' => null];
+            return new \CrmRows([]);
+        }
+        public static function update($id, $fields)
+        {
+            self::$row = $fields + self::$row;
+            return new \CrmRows([]);
+        }
+    }
+
     class ReservationRepositoryTable
     {
+        public const SOURCE_IIKO = 'iiko';
+        public const STATUS_NEW = 1;
+        public const STATUS_CANCELED = 2;
+        public const STATUS_APPROVED = 3;
+        public const STATUS_SUCCESS = 4;
+        public const STATUS_FAILED = 5;
         public static $row;
         public static function getList($query)
         {
-            return new \CrmRows(!empty(self::$row['SYNC_REVISION']) && self::$row['ID'] > $query['filter']['>ID']
+            return new \CrmRows(!empty(self::$row['SYNC_REVISION']) && self::$row['ID'] > ($query['filter']['>ID'] ?? 0)
                 ? [self::$row] : []);
         }
         public static function getById($id) { return new \CrmRows([self::$row]); }

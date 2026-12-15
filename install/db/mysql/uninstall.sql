@@ -1,3 +1,10 @@
+DROP TABLE IF EXISTS booking_iiko_interval;
+DROP TABLE IF EXISTS booking_iiko_event;
+DROP TABLE IF EXISTS booking_iiko_link;
+DROP TABLE IF EXISTS booking_iiko_table;
+DROP TABLE IF EXISTS booking_iiko_hall;
+DROP TABLE IF EXISTS booking_iiko_organization;
+DROP TABLE IF EXISTS booking_iiko_profile;
 DROP TABLE IF EXISTS booking_integration_log;
 DROP TABLE IF EXISTS booking_reservation_table;
 DROP TABLE IF EXISTS booking_reservation;

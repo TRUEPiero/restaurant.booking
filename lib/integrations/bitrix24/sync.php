@@ -196,6 +196,28 @@ class CrmSyncService
     public static function runAgent(): string
     {
         IntegrationJournal::purge();
+        if (Option::get('restaurant.booking', 'iiko_inbox', 'N') === 'Y') {
+            try {
+                Iiko\Webhook::purge();
+            } catch (\Throwable $error) {
+                \AddMessage2Log('IIKO_INBOX_CLEANUP', 'restaurant.booking');
+            }
+        }
+        if (Option::get('restaurant.booking', 'iiko_poll', 'N') === 'Y') {
+            try {
+                Iiko\Workload::run();
+            } catch (\Throwable $error) {
+                \AddMessage2Log('IIKO_WORKLOAD_ERROR', 'restaurant.booking');
+            }
+        }
+        if (Option::get('restaurant.booking', 'iiko_outbound', 'N') === 'Y') {
+            try {
+                Iiko\Queue::recover();
+                Iiko\Delivery::run();
+            } catch (\Throwable $error) {
+                \AddMessage2Log('IIKO_RECOVERY_ERROR', 'restaurant.booking');
+            }
+        }
         $agent = '\\Restaurant\\Booking\\CrmSyncService::runAgent();';
         if (CrmSettings::get()['ENABLED'] !== 'Y') {
             return $agent;

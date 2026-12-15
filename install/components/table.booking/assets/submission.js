@@ -54,6 +54,7 @@ window.RestaurantBookingSubmission = {
             return;
         }
 
+        this.pendingReceipt = null;
         this.submitting = true;
         this.notice.text = '';
         try {
@@ -76,6 +77,32 @@ window.RestaurantBookingSubmission = {
             this.submitting = false;
         }
     },
+    async trackConfirmation(receipt, id) {
+        this.pendingReceipt = receipt;
+        for (const delay of [2000, 4000, 6000, 10000, 15000, 30000]) {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            if (!this.success || this.pendingReceipt !== receipt || this._isDestroyed) return;
+            let response;
+            try {
+                response = await this.post({action: 'confirmation', receipt});
+            } catch (error) {
+                // Потеря связи не означает отказ кассы.
+                continue;
+            }
+            if (!this.success || this.pendingReceipt !== receipt || this._isDestroyed) return;
+            if (response.confirmation === 'waiting') continue;
+            if (response.confirmation === 'rejected') {
+                this.success = false;
+                this.notice = {type: 'error', text: this.t.CONFIRM_REJECTED};
+                await this.loadAvailability();
+            } else {
+                const message = response.confirmation === 'confirmed' ? this.t.SUCCESS_TABLE : this.t.CONFIRM_MANAGER;
+                this.notice = {type: 'success', text: message.replace('%s', id)};
+            }
+            return;
+        }
+    },
+
     async submit() {
         if (this.submitting) {
             return;
@@ -96,6 +123,7 @@ window.RestaurantBookingSubmission = {
         }
 
         this.success = false;
+        this.pendingReceipt = null;
         this.submitting = true;
         this.notice.text = '';
 
@@ -113,13 +141,15 @@ window.RestaurantBookingSubmission = {
                 comment: this.comment
             });
 
-            const successMessage = hasTables
-                ? this.t.SUCCESS_TABLE.replace('%s', data.reservation_id)
-                : this.t.SUCCESS_REQUEST.replace('%s', data.reservation_id);
+            let message = hasTables ? this.t.SUCCESS_TABLE : this.t.SUCCESS_REQUEST;
+            if (data.confirmation === 'pos') message = this.t.CONFIRM_PENDING;
+            if (data.confirmation === 'manager') message = this.t.CONFIRM_MANAGER;
+            const successMessage = message.replace('%s', data.reservation_id);
             this.notice = {type: 'success', text: successMessage};
 
             this.resetCompletedForm();
             this.success = true;
+            if (data.receipt) this.trackConfirmation(data.receipt, data.reservation_id);
 
         } catch (error) {
             await this.loadAvailability();

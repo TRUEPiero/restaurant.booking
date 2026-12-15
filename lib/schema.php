@@ -9,7 +9,7 @@ Loc::loadMessages(__FILE__);
 
 class SchemaMigrator
 {
-    private const VERSION = 14;
+    private const VERSION = 15;
     private const MODULE = 'restaurant.booking';
     private const LOCK = 'restaurant_booking_schema';
 
@@ -111,6 +111,9 @@ class SchemaMigrator
                     $connection->queryExecute('CREATE TABLE booking_integration_log (ID int NOT NULL AUTO_INCREMENT, RESERVATION_ID int NOT NULL, CREATED_AT datetime NOT NULL, PROVIDER varchar(30) NOT NULL, OPERATION varchar(16) NOT NULL, REVISION int NOT NULL, ATTEMPT int NOT NULL, OUTCOME varchar(16) NOT NULL, ERROR_CODE varchar(64) NULL, PRIMARY KEY (ID), INDEX ix_booking_log_visit (RESERVATION_ID, CREATED_AT), INDEX ix_booking_log_date (CREATED_AT)) ENGINE=InnoDB');
                 }
                 break;
+            case 15:
+                self::addIikoTables($connection);
+                break;
             default:
                 throw new \LogicException('UNKNOWN_SCHEMA_STEP');
         }
@@ -133,6 +136,15 @@ class SchemaMigrator
             12 => ['booking_reservation' => ['SYNC_REVISION', 'SYNC_ROUTES'], 'booking_crm_sync' => ['SOURCE_REVISION']],
             13 => ['booking_table' => ['JOIN_IDS']],
             14 => ['booking_integration_log' => ['ID', 'RESERVATION_ID', 'CREATED_AT', 'PROVIDER', 'OPERATION', 'REVISION', 'ATTEMPT', 'OUTCOME', 'ERROR_CODE']],
+            15 => [
+                'booking_iiko_profile' => ['ID', 'NAME', 'API_HOST', 'SECRET_REF', 'REVISION', 'ACTIVE'],
+                'booking_iiko_organization' => ['ID', 'PROFILE_ID', 'API_HOST', 'EXTERNAL_ID', 'TIMEZONE', 'RULES', 'REVISION', 'ACTIVE', 'CURSOR_DATA', 'LAST_SYNC'],
+                'booking_iiko_hall' => ['ID', 'ORGANIZATION_ID', 'GROUP_UUID', 'SECTION_UUID', 'HALL_ID', 'ACTIVE'],
+                'booking_iiko_table' => ['ID', 'ORGANIZATION_ID', 'HALL_BINDING_ID', 'TABLE_ID', 'TABLE_UUID', 'ACTIVE'],
+                'booking_iiko_link' => ['ID', 'ORGANIZATION_ID', 'RESERVATION_ID', 'EXTERNAL_ID', 'STATE', 'RECEIVED_REVISION', 'SENT_REVISION', 'TARGET_REVISION', 'COMMAND_ID', 'OPERATION', 'ATTEMPTS', 'LEASE_UNTIL', 'NEXT_RUN', 'SNAPSHOT'],
+                'booking_iiko_event' => ['ID', 'ORGANIZATION_ID', 'EVENT_HASH', 'STATE', 'PAYLOAD', 'CREATED_AT', 'EXPIRES_AT', 'LEASE_UNTIL'],
+                'booking_iiko_interval' => ['ID', 'ORGANIZATION_ID', 'EXTERNAL_ID', 'TABLE_ID', 'START_AT', 'END_AT', 'GENERATION'],
+            ],
         ];
         foreach ($checks as $version => $tables) {
             if ($version > $step) {
@@ -146,12 +158,56 @@ class SchemaMigrator
                 }
             }
         }
+        if ($step >= 15) {
+            $indexes = [
+                ['booking_iiko_organization', ['API_HOST', 'EXTERNAL_ID']],
+                ['booking_iiko_organization', ['PROFILE_ID', 'ACTIVE']],
+                ['booking_iiko_hall', ['HALL_ID']],
+                ['booking_iiko_hall', ['ORGANIZATION_ID', 'GROUP_UUID', 'SECTION_UUID']],
+                ['booking_iiko_table', ['TABLE_ID']],
+                ['booking_iiko_table', ['ORGANIZATION_ID', 'TABLE_UUID']],
+                ['booking_iiko_table', ['HALL_BINDING_ID', 'ACTIVE']],
+                ['booking_iiko_link', ['ORGANIZATION_ID', 'EXTERNAL_ID']],
+                ['booking_iiko_link', ['RESERVATION_ID']],
+                ['booking_iiko_link', ['STATE', 'NEXT_RUN']],
+                ['booking_iiko_link', ['ORGANIZATION_ID', 'COMMAND_ID']],
+                ['booking_iiko_event', ['ORGANIZATION_ID', 'EVENT_HASH']],
+                ['booking_iiko_event', ['STATE', 'CREATED_AT']],
+                ['booking_iiko_event', ['EXPIRES_AT']],
+                ['booking_iiko_interval', ['ORGANIZATION_ID', 'EXTERNAL_ID', 'TABLE_ID']],
+                ['booking_iiko_interval', ['TABLE_ID', 'START_AT', 'END_AT']],
+                ['booking_iiko_interval', ['ORGANIZATION_ID', 'GENERATION']],
+            ];
+            foreach ($indexes as [$table, $columns]) {
+                if (!$connection->getIndexName($table, $columns, true)) {
+                    throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_INCOMPLETE'));
+                }
+            }
+        }
         if ($step >= 14 && (!$connection->getIndexName('booking_integration_log', ['CREATED_AT'], true)
             || !$connection->getIndexName('booking_integration_log', ['RESERVATION_ID', 'CREATED_AT'], true))) {
             throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_INCOMPLETE'));
         }
         if ($step >= 11 && !$connection->getIndexName('booking_crm_sync', ['RESERVATION_ID', 'PROVIDER'], true)) {
             throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_INCOMPLETE'));
+        }
+    }
+
+    private static function addIikoTables($connection): void
+    {
+        $definitions = [
+            'booking_iiko_profile' => 'CREATE TABLE booking_iiko_profile (ID int NOT NULL AUTO_INCREMENT, NAME varchar(100) NOT NULL, API_HOST varchar(90) NOT NULL, SECRET_REF varchar(64) NOT NULL, REVISION int NOT NULL, ACTIVE char(1) NOT NULL, PRIMARY KEY (ID)) ENGINE=InnoDB',
+            'booking_iiko_organization' => 'CREATE TABLE booking_iiko_organization (ID int NOT NULL AUTO_INCREMENT, PROFILE_ID int NOT NULL, API_HOST varchar(90) NOT NULL, EXTERNAL_ID varchar(36) NOT NULL, TIMEZONE varchar(64) NOT NULL, RULES text NOT NULL, REVISION int NOT NULL, ACTIVE char(1) NOT NULL, CURSOR_DATA text NULL, LAST_SYNC datetime NULL, PRIMARY KEY (ID), UNIQUE KEY ix_iiko_organization_0 (API_HOST, EXTERNAL_ID), INDEX ix_iiko_organization_1 (PROFILE_ID, ACTIVE)) ENGINE=InnoDB',
+            'booking_iiko_hall' => 'CREATE TABLE booking_iiko_hall (ID int NOT NULL AUTO_INCREMENT, ORGANIZATION_ID int NOT NULL, GROUP_UUID varchar(36) NOT NULL, SECTION_UUID varchar(36) NOT NULL, HALL_ID int NOT NULL, ACTIVE char(1) NOT NULL, PRIMARY KEY (ID), UNIQUE KEY ix_iiko_hall_0 (HALL_ID), UNIQUE KEY ix_iiko_hall_1 (ORGANIZATION_ID, GROUP_UUID, SECTION_UUID)) ENGINE=InnoDB',
+            'booking_iiko_table' => 'CREATE TABLE booking_iiko_table (ID int NOT NULL AUTO_INCREMENT, ORGANIZATION_ID int NOT NULL, HALL_BINDING_ID int NOT NULL, TABLE_ID int NOT NULL, TABLE_UUID varchar(36) NOT NULL, ACTIVE char(1) NOT NULL, PRIMARY KEY (ID), UNIQUE KEY ix_iiko_table_0 (TABLE_ID), UNIQUE KEY ix_iiko_table_1 (ORGANIZATION_ID, TABLE_UUID), INDEX ix_iiko_table_2 (HALL_BINDING_ID, ACTIVE)) ENGINE=InnoDB',
+            'booking_iiko_link' => 'CREATE TABLE booking_iiko_link (ID int NOT NULL AUTO_INCREMENT, ORGANIZATION_ID int NOT NULL, RESERVATION_ID int NULL, EXTERNAL_ID varchar(36) NULL, STATE varchar(32) NOT NULL, RECEIVED_REVISION varchar(40) NULL, SENT_REVISION int NOT NULL, TARGET_REVISION int NOT NULL, COMMAND_ID varchar(36) NULL, OPERATION varchar(40) NULL, ATTEMPTS int NOT NULL, LEASE_UNTIL datetime NULL, NEXT_RUN datetime NULL, SNAPSHOT text NULL, PRIMARY KEY (ID), UNIQUE KEY ix_iiko_link_0 (ORGANIZATION_ID, EXTERNAL_ID), UNIQUE KEY ix_iiko_link_1 (RESERVATION_ID), INDEX ix_iiko_link_2 (STATE, NEXT_RUN), INDEX ix_iiko_link_3 (ORGANIZATION_ID, COMMAND_ID)) ENGINE=InnoDB',
+            'booking_iiko_event' => 'CREATE TABLE booking_iiko_event (ID int NOT NULL AUTO_INCREMENT, ORGANIZATION_ID int NOT NULL, EVENT_HASH char(64) NOT NULL, STATE varchar(24) NOT NULL, PAYLOAD mediumtext NULL, CREATED_AT datetime NOT NULL, EXPIRES_AT datetime NOT NULL, LEASE_UNTIL datetime NULL, PRIMARY KEY (ID), UNIQUE KEY ix_iiko_event_0 (ORGANIZATION_ID, EVENT_HASH), INDEX ix_iiko_event_1 (STATE, CREATED_AT), INDEX ix_iiko_event_2 (EXPIRES_AT)) ENGINE=InnoDB',
+            'booking_iiko_interval' => 'CREATE TABLE booking_iiko_interval (ID int NOT NULL AUTO_INCREMENT, ORGANIZATION_ID int NOT NULL, EXTERNAL_ID varchar(36) NOT NULL, TABLE_ID int NOT NULL, START_AT datetime NOT NULL, END_AT datetime NOT NULL, GENERATION varchar(36) NOT NULL, PRIMARY KEY (ID), UNIQUE KEY ix_iiko_interval_0 (ORGANIZATION_ID, EXTERNAL_ID, TABLE_ID), INDEX ix_iiko_interval_1 (TABLE_ID, START_AT, END_AT), INDEX ix_iiko_interval_2 (ORGANIZATION_ID, GENERATION)) ENGINE=InnoDB',
+        ];
+        foreach ($definitions as $table => $definition) {
+            if (!$connection->isTableExists($table)) {
+                $connection->queryExecute($definition);
+            }
         }
     }
 

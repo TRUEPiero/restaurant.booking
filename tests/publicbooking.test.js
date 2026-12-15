@@ -42,6 +42,25 @@ async function checkAvailability() {
     assert.equal(schedule.computed.joinedOptions.call(search).length, 0);
     search.tables[1].joinIds = [];
     assert.equal(schedule.computed.joinedOptions.call(search).length, 0);
+    const submission = context.window.RestaurantBookingSubmission;
+    const originalTimeout = context.setTimeout;
+    context.setTimeout = callback => callback();
+    for (const confirmation of ['confirmed', 'manager', 'rejected']) {
+        let attempts = 0;
+        const form = {
+            success: true, t: {SUCCESS_TABLE: 'ok %s', CONFIRM_MANAGER: 'wait %s', CONFIRM_REJECTED: 'refused'},
+            async post(fields) {
+                if (++attempts === 1) throw new Error('offline');
+                return {confirmation: attempts === 2 ? 'waiting' : confirmation};
+            },
+            async loadAvailability() { this.refreshed = true; }
+        };
+        await submission.trackConfirmation.call(form, 'receipt', 12);
+        assert.equal(attempts, 3);
+        assert.equal(form.notice.text, {confirmed: 'ok 12', manager: 'wait 12', rejected: 'refused'}[confirmation]);
+        assert.equal(!!form.refreshed, confirmation === 'rejected');
+    }
+    context.setTimeout = originalTimeout;
     await context.checkAvailabilityRace();
     const app = root.__vue__;
     const table = {ID: 1, ACTIVE: 'Y', CAPACITY: 4};
