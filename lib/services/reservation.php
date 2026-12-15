@@ -292,6 +292,7 @@ class ReservationService
             $locks->release();
         }
 
+        HostessUpdates::changed();
         ReservationSyncService::reservationChanged($reservationId);
         ManagerNotificationService::notifyCreated($reservationId);
         return $reservationId;
@@ -337,7 +338,14 @@ class ReservationService
         return ReservationValidator::parseVisitInterval($start, $end);
     }
 
-    public static function assignTables($reservationId, $hallId, $tableIds, bool $allowMove = false, ?array $interval = null): void
+    public static function assignTables(
+        $reservationId,
+        $hallId,
+        $tableIds,
+        bool $allowMove = false,
+        ?array $interval = null,
+        ?string $expectedVisit = null
+    ): void
     {
         $reservationId = (int)$reservationId;
         $hallId = (int)$hallId;
@@ -356,7 +364,7 @@ class ReservationService
             $connection->startTransaction();
             try {
                 $reservation = ReservationRepositoryTable::getList([
-                    'select' => ['ID', 'STATUS', 'START_AT', 'END_AT', 'GUEST_COUNT', 'SYNC_REVISION', 'SYNC_ROUTES'],
+                    'select' => ['ID', 'HALL_ID', 'STATUS', 'START_AT', 'END_AT', 'GUEST_COUNT', 'SYNC_REVISION', 'SYNC_ROUTES'],
                     'filter' => ['=ID' => $reservationId],
                     'limit' => 1,
                 ])->fetch();
@@ -370,6 +378,9 @@ class ReservationService
                     'select' => ['TABLE_ID'],
                     'filter' => ['=RESERVATION_ID' => $reservationId],
                 ])->fetchAll();
+                if ($expectedVisit !== null) {
+                    self::checkMove($expectedVisit, $reservation, $existing, $interval, $ids);
+                }
                 if ($existing && !$allowMove) {
                     throw new BookingValidationException(
                         BookingFailure::TABLES_ALREADY_ASSIGNED,
@@ -431,6 +442,7 @@ class ReservationService
         } finally {
             $locks->release();
         }
+        HostessUpdates::changed();
         ReservationSyncService::reservationChanged($reservationId);
     }
 
@@ -442,6 +454,31 @@ class ReservationService
     public static function getAllowedTransitions(int $status): array
     {
         return ReservationStatus::getAllowedTransitions($status);
+    }
+
+    private static function checkMove(string $expected, array $row, array $links, array $interval, array $ids): void
+    {
+        $tables = array_map('intval', array_column($links, 'TABLE_ID'));
+        sort($tables);
+        $snapshot = implode('|', [
+            $row['ID'], $row['HALL_ID'], $row['STATUS'], $row['GUEST_COUNT'],
+            $row['START_AT']->format('Y-m-d H:i'), $row['END_AT']->format('Y-m-d H:i'), implode(',', $tables),
+        ]);
+        if ($snapshot !== $expected) {
+            throw new BookingConflictException(BookingFailure::VISIT_CHANGED, Loc::getMessage('RB_VISIT_CHANGED'));
+        }
+
+        [$start, $end] = $interval;
+        $duration = $row['END_AT']->getTimestamp() - $row['START_AT']->getTimestamp();
+        $shifted = $start->getTimestamp() !== $row['START_AT']->getTimestamp();
+        if (!$tables || count($ids) !== count($tables) || count(array_diff($tables, $ids)) > 1
+            || $end->getTimestamp() - $start->getTimestamp() !== $duration
+            || ($shifted && (int)$start->format('i') % BookingSettings::get()['TIME_STEP'] !== 0)) {
+            throw new BookingValidationException(
+                BookingFailure::INTERVAL_INVALID,
+                Loc::getMessage('RB_RESERVATION_ERROR_INTERVAL_INVALID')
+            );
+        }
     }
 
     public static function changeStatus(int $reservationId, int $status): void
@@ -480,6 +517,7 @@ class ReservationService
         } finally {
             $locks->release();
         }
+        HostessUpdates::changed();
         ReservationSyncService::reservationChanged($reservationId);
     }
 }

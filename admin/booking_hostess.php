@@ -24,6 +24,8 @@ foreach (['CAPACITY_WARNING', 'TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP'
     'WAITLIST_MATCHES', 'WAITLIST_BOOK', 'WAITLIST_DURATION', 'WAITLIST_HISTORY', 'WAITLIST_BOOKED_STATUS', 'WAITLIST_CLOSED_STATUS',
     'WAITLIST_PREFERRED', 'WAITLIST_NO_TABLE', 'WAITLIST_CHOOSE_TABLE', 'WAITLIST_CHANGE_TIME', 'WAITLIST_TIME_SAVED',
     'CLOSE_TABLE', 'CLOSURE_START', 'CLOSURE_END', 'CLOSURE_REASON', 'CLOSURE_WARNING', 'CLOSURE_CONFIRM', 'CLOSURE_SAVED', 'RELOAD',
+    'DAY_UNIT', 'HOUR_UNIT', 'MINUTE_UNIT',
+    'NOW', 'STALE', 'DENIED', 'REMAINING', 'NEXT_IN', 'FULL', 'EXIT_FULL', 'MOVE_VISIT', 'MOVE_CONFLICT', 'FROM_PLACE', 'TO_PLACE',
     'MAP_LABEL_EXIT', 'MAP_LABEL_BAR', 'MAP_LABEL_HOST'] as $key) {
     $messages[$key] = GetMessage('RB_HOSTESS_' . $key);
 }
@@ -32,7 +34,12 @@ $siteTimeZone = Option::get('main', 'default_time_zone', '');
 $now = new \DateTimeImmutable('now', $siteTimeZone !== ''
     ? new \DateTimeZone($siteTimeZone) : null);
 
+$pull = \Restaurant\Booking\HostessUpdates::watch((int)$USER->GetID());
+if ($pull) {
+    \Bitrix\Main\UI\Extension::load('pull.client');
+}
 $config = [
+    'pull' => $pull,
     'capacityMode' => \Restaurant\Booking\BookingSettings::get()['CAPACITY_MODE'],
     'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
     'sessid' => bitrix_sessid(),
@@ -62,7 +69,8 @@ $pickerCss = __DIR__ . '/../include/css/date-time-picker.css';
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime($pickerCss));
 $scripts = [
     'vue.min.js', 'konva.min.js', 'admin/map-themes.js', 'admin/map-background.js', 'map-labels.js', 'hall-map.js',
-    'admin/workspace.js', 'admin/hostess-forms.js', 'admin/hostess-visits.js', 'admin/hostess-tables.js',
+    'admin/workspace.js', 'admin/hostess-live.js', 'admin/hostess-forms.js', 'admin/hostess-visits.js', 'admin/hostess-tables.js',
+    'admin/hostess-move.js',
 ];
 foreach ($scripts as $script) {
     $scriptPath = __DIR__ . '/../include/js/' . $script;
@@ -73,14 +81,23 @@ $APPLICATION->AddHeadScript('/local/js/restaurant.booking/lang/' . (LANGUAGE_ID 
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($pickerScript));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 ?>
-<div id="booking-hostess" class="rb-workspace" v-cloak
+<div id="booking-hostess" class="rb-workspace" :class="{'rb-expanded': expanded, 'rb-moving': moving}" v-cloak
     data-booking-config="<?= htmlspecialcharsbx(Json::encode($config)) ?>">
+    <p v-if="denied" class="rb-alert rb-error" role="alert">{{ t('DENIED') }}</p>
+    <template v-else>
     <header class="rb-heading">
         <h1>{{ t('TITLE') }}</h1>
         <a class="rb-button" href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>">{{ t('OVERVIEW') }}</a>
+        <button type="button" class="rb-button rb-screen-toggle" :aria-pressed="String(expanded)" @click="toggleScreen"
+            :title="t(expanded ? 'EXIT_FULL' : 'FULL')" :aria-label="t(expanded ? 'EXIT_FULL' : 'FULL')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path :d="expanded ? 'M3 9h6V3 M15 3v6h6 M21 15h-6v6 M9 21v-6H3' : 'M9 3H3v6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6'"/>
+            </svg>
+        </button>
     </header>
     <shift-filter :date="date" :time="time" :hall-id="hallId" :halls="halls" :map-view="mapView"
-        @filter="changeFilter" @create="openCreate" @waitlist="openWaitlist"></shift-filter>
+        :live="live" @now="showNow" @filter="changeFilter" @create="openCreate" @waitlist="openWaitlist"></shift-filter>
+    <p v-if="stale" class="rb-alert rb-error" role="alert">{{ t('STALE') }}</p>
     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }} <button type="button" class="rb-button" @click="load">{{ t('RELOAD') }}</button></p>
     <p v-if="notice" class="rb-alert rb-hostess-success rb-hostess-notice" role="status">
         <span>{{ notice }}</span><button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="notice = ''">×</button>
@@ -90,6 +107,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
         <button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="createdReservation = null">×</button>
     </p>
 
+    <output v-if="dragHint" class="rb-drag-hint" :style="{left: dragHint.x + 'px', top: dragHint.y + 'px'}">{{ dragHint.text }}</output>
     <div class="rb-hostess-layout">
         <div v-if="waitlistForm || closureForm || createForm" class="rb-hostess-backdrop" @click="closeDialog"></div>
         <waitlist-form v-if="waitlistForm" ref="dialog" :initial="waitlistForm" @close="closeDialog" @saved="onSaved"></waitlist-form>
@@ -105,7 +123,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                     <button type="button" :aria-pressed="mapView === 'timeline'" @click="setMapView('timeline')">{{ t('TIMELINE_VIEW') }}</button>
                 </div>
             </div>
-                <rb-hall-map v-if="hasMap" v-show="mapView === 'map'" fixed
+                <rb-hall-map ref="map" v-if="hasMap" v-show="mapView === 'map'" fixed
                     :hall="mapHall" :tables="mapTables" :messages="mapMessages"
                     :focus="selectedMapTable ? mapKey(selectedMapTable) : null"
                     @table-click="selectMapTable" @close="closeTable" @map-error="clearMap">
@@ -134,10 +152,19 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                         </div>
                         <strong>{{ t('TABLE_VISITS') }}</strong>
                         <p v-if="!tableVisits.length">{{ t('NO_VISITS') }}</p>
-                        <ul v-else>
+                        <ul v-else class="rb-table-visits">
                             <li v-for="visit in tableVisits" :key="visit.id">
-                                <a :href="detailUrl(visit.id)">#{{ visit.id }} · {{ guestName(visit) }}</a>
-                                · {{ visit.start }} – {{ visit.end }} · {{ statuses[visit.status] }}
+                                <div>
+                                    <a :href="detailUrl(visit.id)">#{{ visit.id }} · {{ guestName(visit) }}</a>
+                                    <div>{{ visit.start }} – {{ visit.end }}</div>
+                                    <div>{{ statuses[visit.status] }}</div>
+                                </div>
+                                <span v-if="visit.canAssign" class="rb-drag-handle" :title="t('MOVE_VISIT')"
+                                    @pointerdown.stop="startMove($event, visit.id, selectedMapTable.id)">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                                        <path d="M12 2v20 M2 12h20 M8 6l4-4 4 4 M8 18l4 4 4-4 M6 8l-4 4 4 4 M18 8l4 4-4 4"/>
+                                    </svg>
+                                </span>
                             </li>
                         </ul>
                     </template>
@@ -151,7 +178,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
             <p v-if="mapView === 'list' && !tables.length && !loading" class="rb-empty">{{ t('NO_HALL_TABLES') }}</p>
             <table-schedule v-show="mapView === 'timeline'" :active="mapView === 'timeline'" :timeline="timeline"
                 :tables="tables" :hall-id="hallId" :date="date" :time="time" :statuses="statuses"
-                :loading="loading" @create="openCreate"></table-schedule>
+                :loading="loading" @drag-visit="startMove" @create="openCreate"></table-schedule>
         </section>
 
         <visit-groups :items="items" :statuses="statuses" :actions="actions" :loading="loading" :saving="saving"
@@ -162,6 +189,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
                 @close="closeWaitlist" @book="bookWaitlist" @reschedule="rescheduleWaitlist"></waitlist-queue>
         </visit-groups>
     </div>
+    </template>
 </div>
 <script src="/local/js/restaurant.booking/admin/hostess.js?v=<?= filemtime(__DIR__ . '/../include/js/admin/hostess.js') ?>"></script>
 <?php require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

@@ -96,6 +96,7 @@ class AvailabilityService
         if (!$result->isSuccess()) {
             throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
         }
+        HostessUpdates::changed();
         return (int)$result->getId();
     }
 
@@ -146,11 +147,16 @@ class AvailabilityService
     public static function removeTableClosures(int $tableId): void
     {
         $rows = TableClosureRepositoryTable::getList(['select' => ['ID'], 'filter' => ['=TABLE_ID' => $tableId]]);
+        $changed = false;
         while ($row = $rows->fetch()) {
             $result = TableClosureRepositoryTable::delete((int)$row['ID']);
             if (!$result->isSuccess()) {
                 throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
             }
+            $changed = true;
+        }
+        if ($changed) {
+            HostessUpdates::changed();
         }
     }
 }

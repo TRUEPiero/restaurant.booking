@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_VISIT_CHANGED'] = 'Бронь уже изменена. Проверьте новое время и место.';
 $MESS['RB_RESERVATION_STATUS_NEW'] = 'Новая';
 $MESS['RB_RESERVATION_STATUS_CANCELED'] = 'Отменена';
 $MESS['RB_RESERVATION_STATUS_APPROVED'] = 'Подтверждена';

@@ -323,11 +323,13 @@
                 this.$nextTick(this.placeCard);
             },
             positionOverlays() {
-                this.labels = this.tables.filter(table => table.until).flatMap(table => {
+                this.labels = this.tables.filter(table => table.until || table.countdown).flatMap(table => {
                     const box = this.viewer.screenBox(table.key);
                     if (!box) return [];
                     return [{
-                        key: table.key, text: this.t('BUSY_UNTIL').replace('#TIME#', table.until),
+                        key: table.key, next: !table.until,
+                        text: table.until ? this.t('BUSY_UNTIL').replace('#TIME#', table.until) : '',
+                        countdown: table.countdown,
                         left: (box.x + box.width / 2) + 'px', top: (box.y + box.height / 2) + 'px'
                     }];
                 });
@@ -410,9 +412,10 @@
                     @pointerup="stopPan" @pointercancel="stopPan" @lostpointercapture="stopPan"></div>
                 <span v-for="badge in labels" :key="badge.key"
                     :class="[fixed ? 'rb-hostess-busy-label' : 'booking-map-busy-label', {
+                        'rb-hostess-next-label': fixed && badge.next,
                         'rb-hostess-busy-label-muted': fixed && focus && focus !== badge.key,
                         'booking-map-busy-label--focused': modal && focus === badge.key
-                    }]" :style="{left: badge.left, top: badge.top}">{{ badge.text }}</span>
+                    }]" :style="{left: badge.left, top: badge.top}">{{ badge.text }}<span v-if="badge.countdown" class="rb-hostess-countdown">{{ badge.countdown }}</span></span>
                 <slot name="loading"></slot>
                 <div :class="fixed ? 'rb-hostess-map-controls' : 'booking-map-controls'">
                     <button type="button" :class="{'rb-button': fixed}" :aria-label="t('ZOOM_IN')" @click="zoom(fixed ? 1.25 : 1.2)">+</button>

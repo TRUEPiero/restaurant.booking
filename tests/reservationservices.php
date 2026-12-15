@@ -124,6 +124,7 @@ $workspace = Admin::workspace(1, '2090-05-01T19:04');
 assert(CrmSyncService::$calls === []);
 assert(array_column($workspace['tables'], 'state') === ['busy', 'busy', 'closed', 'free']);
 assert(count($workspace['timeline']['openSlots']) === 144);
+assert(Admin::workspace(1, '2090-04-30T23:50')['tables'][0]['nextStart'] === $start->format('Y-m-d H:i'));
 assert(Admin::workspace(1, '2090-05-01T19:03')['tables'][0]['state'] === 'free');
 assert(Admin::workspace(1, '2090-05-01T21:03')['tables'][0]['state'] === 'busy');
 
@@ -138,8 +139,8 @@ $reads = [
     fn() => Admin::dashboard(7),
 ];
 $counts = array_map('queryCount', $reads);
-// Рабочий стол повторно использует список залов и выполняет 8 запросов вместо 9.
-foreach ([3, 2, 8, 5, 4, 6, 1, 1] as $index => $limit) {
+// Один дополнительный агрегат для ближайших визитов всех столов.
+foreach ([3, 2, 9, 5, 4, 6, 1, 1] as $index => $limit) {
     assert($counts[$index] <= $limit);
 }
 for ($id = 9; $id <= 35; $id++) {

@@ -2,9 +2,12 @@
 
 namespace Restaurant\Booking;
 
+use Bitrix\Main\Config\Option;
+use Bitrix\Main\Entity\ExpressionField;
 use Bitrix\Main\Localization\Loc;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
+use Restaurant\Booking\Repo\ReservationTableRepositoryTable;
 use Restaurant\Booking\Repo\TableRepositoryTable;
 
 Loc::loadMessages(__DIR__ . '/adminreservationread.php');
@@ -33,7 +36,10 @@ final class HostessWorkspaceService
         $map = json_decode((string)($hall['MAP'] ?? ''), true);
         $background = $map['attrs']['background'] ?? [];
         $imageId = (int)($background['imageId'] ?? 0);
+        $zone = Option::get('main', 'default_time_zone', '') ?: date_default_timezone_get();
+        $now = new \DateTimeImmutable('now', new \DateTimeZone($zone));
         return [
+            'siteClock' => $now->format('Y-m-d\TH:i:s'), 'timeZone' => $zone,
             'hallId' => $hallId, 'halls' => $halls, 'items' => $items, 'tables' => $tables,
             'sourceHalls' => $sourceHalls,
             'map' => $map, 'backgroundUrl' => $imageId > 0 ? (string)\CFile::GetPath($imageId) : '',
@@ -146,6 +152,7 @@ final class HostessWorkspaceService
             }
         }
 
+        $next = $this->nextStarts(array_column($tableRows, 'ID'), $moment);
         $tables = [];
         foreach ($tableRows as $row) {
             $id = (int)$row['ID'];
@@ -159,9 +166,34 @@ final class HostessWorkspaceService
                 'code' => (string)$row['CODE'],
                 'state' => isset($busyUntil[$id]) ? 'busy' : (isset($closed[$id]) ? 'closed' : 'free'),
                 'busyUntil' => $busyUntil[$id] ?? null,
+                'nextStart' => $next[$id] ?? null,
             ];
         }
         return $tables;
+    }
+
+    private function nextStarts(array $ids, \DateTimeImmutable $moment): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        $rows = ReservationTableRepositoryTable::getList([
+            'select' => ['TABLE_ID', 'NEXT_START'],
+            'runtime' => [new ExpressionField('NEXT_START', 'MIN(%s)', ['RESERVATION.START_AT'])],
+            'filter' => [
+                '@TABLE_ID' => $ids,
+                '@RESERVATION.STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
+                '>RESERVATION.START_AT' => ReservationReadService::bitrixDate($moment),
+            ],
+            'group' => ['TABLE_ID'],
+        ]);
+        $starts = [];
+        while ($row = $rows->fetch()) {
+            $date = $row['NEXT_START'];
+            $starts[(int)$row['TABLE_ID']] = is_object($date)
+                ? $date->format('Y-m-d H:i') : substr((string)$date, 0, 16);
+        }
+        return $starts;
     }
 
     private function timeline(\DateTimeImmutable $day, array $items, array $tableIds, bool $hasHall): array

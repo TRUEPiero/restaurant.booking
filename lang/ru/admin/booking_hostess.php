@@ -1,4 +1,17 @@
 <?php
+$MESS['RB_HOSTESS_NOW'] = 'Сейчас';
+$MESS['RB_HOSTESS_STALE'] = 'Нет связи. Показаны последние полученные данные.';
+$MESS['RB_HOSTESS_REMAINING'] = 'Ещё #TIME#';
+$MESS['RB_HOSTESS_NEXT_IN'] = 'Через #TIME#';
+$MESS['RB_HOSTESS_DAY_UNIT'] = 'д';
+$MESS['RB_HOSTESS_HOUR_UNIT'] = 'ч';
+$MESS['RB_HOSTESS_MINUTE_UNIT'] = 'мин';
+$MESS['RB_HOSTESS_FULL'] = 'На весь экран';
+$MESS['RB_HOSTESS_EXIT_FULL'] = 'Выйти из полноэкранного режима';
+$MESS['RB_HOSTESS_MOVE_VISIT'] = 'Перенести';
+$MESS['RB_HOSTESS_MOVE_CONFLICT'] = 'Бронь изменилась. Проверьте новое время и место.';
+$MESS['RB_HOSTESS_FROM_PLACE'] = 'Было';
+$MESS['RB_HOSTESS_TO_PLACE'] = 'Станет';
 $MESS['RB_HOSTESS_CAPACITY_WARNING'] = 'Мест за выбранными столами меньше, чем гостей.';
 $MESS['RB_HOSTESS_MAP_LABEL_EXIT'] = 'ВЫХОД';
 $MESS['RB_HOSTESS_MAP_LABEL_BAR'] = 'БАР';

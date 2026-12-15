@@ -79,7 +79,9 @@ try {
                 $request->getPost('hallId'),
                 $request->getPost('tableIds') ?? [],
                 $action === 'move',
-                $interval
+                $interval,
+                $action === 'move' && $request->getPost('gesture') === 'Y'
+                    ? (string)$request->getPost('expectedVisit') : null
             );
         } else {
             ReservationService::changeStatus((int)$request->getPost('id'), (int)$request->getPost('status'));
@@ -110,6 +112,9 @@ try {
                 $data = ReadService::availableTables($request->getQuery('id'), $request->getQuery('hallId'));
                 break;
             case 'hostess':
+                if ($request->getQuery('watch') === 'Y') {
+                    \Restaurant\Booking\HostessUpdates::watch((int)$USER->GetID());
+                }
                 $data = ReadService::workspace($request->getQuery('hallId'), (string)$request->getQuery('at'));
                 break;
             case 'hostess_available':

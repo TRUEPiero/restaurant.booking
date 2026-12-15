@@ -95,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
                 }
+                \Restaurant\Booking\HostessUpdates::changed();
                 LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
                     . '&closure_deleted=Y&' . $tabControl->ActiveTabParam());
             } finally {

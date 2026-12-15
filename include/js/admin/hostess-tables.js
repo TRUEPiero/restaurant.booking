@@ -1,15 +1,16 @@
 window.bookingHostessTables = function (context) {
     'use strict';
 
-    const {t, request, detailUrl, timeOptions} = context;
+    const {t, request, detailUrl} = context;
 
     const ShiftFilter = {
-        props: ['date', 'time', 'hallId', 'halls', 'mapView'],
+        props: ['date', 'time', 'hallId', 'halls', 'mapView', 'live'],
         methods: {t},
         template: `
             <div class="rb-toolbar">
                 <div class="rb-picker-field rb-hostess-filter-date"><span class="rb-picker-label">{{ t('DATE') }}</span><rb-date-picker :value="date" @change="$emit('filter', {date: $event})"></rb-date-picker></div>
                 <div class="rb-picker-field rb-hostess-filter-time"><span class="rb-picker-label">{{ t(mapView === 'timeline' ? 'TIMELINE_START' : 'TIME') }}</span><rb-time-picker :value="time" @change="$emit('filter', {time: $event})"></rb-time-picker></div>
+                <button type="button" class="rb-button" :aria-pressed="String(live)" @click="$emit('now')">{{ t('NOW') }}</button>
                 <label class="rb-hostess-filter-hall">{{ t('HALL') }}
                     <select :value="hallId" @change="$emit('filter', {hallId: Number($event.target.value)})">
                         <option v-if="!halls.length" :value="0">—</option>
@@ -52,13 +53,22 @@ window.bookingHostessTables = function (context) {
             };
         },
         watch: {
+            time() {
+                if (this.active && !this.loading) this.loadTimelineAvailability();
+            },
             timeline() {
                 if (!this.active) return;
                 this.loadTimelineAvailability();
-                this.scrollTimelineToTime();
+                if (this.scrollOnLoad) this.scrollTimelineToTime();
+                this.scrollOnLoad = false;
             },
             active(value) { if (!value) this.invalidate(); },
-            loading(value) { if (value) this.invalidate(); }
+            loading(value) {
+                if (value) {
+                    this.scrollOnLoad = true;
+                    this.invalidate();
+                }
+            }
         },
         beforeDestroy() { this.invalidate(); },
         computed: {
@@ -160,7 +170,7 @@ window.bookingHostessTables = function (context) {
                 this.timelineError = '';
                 if (!this.active || !this.hallId || !this.time
                     || !Number.isInteger(this.timelineSearch.guests) || this.timelineSearch.guests < 1
-                    || !timeOptions.includes(this.time)) {
+                    || !/^\d\d:\d\d$/.test(this.time)) {
                     this.timelineChecking = false;
                     return;
                 }
@@ -224,13 +234,14 @@ window.bookingHostessTables = function (context) {
                             <div :key="'label-' + row.table.id" class="rb-hostess-timeline-label">
                                 <strong>{{ row.table.name }}</strong><small v-if="row.table.hallName">{{ row.table.hallName }}</small><small>{{ row.table.capacity }} {{ t('SEATS') }}</small>
                             </div>
-                            <div :key="'track-' + row.table.id" class="rb-hostess-timeline-track">
+                            <div :key="'track-' + row.table.id" class="rb-hostess-timeline-track" :data-shift-table="row.table.id">
                                 <span v-for="(segment, index) in timelineOpenSegments" :key="'open-' + index"
                                     class="rb-hostess-timeline-open" :style="timelineSlotStyle(segment)"></span>
                                 <span v-for="(closure, index) in row.closures" :key="'closure-' + index"
                                     class="rb-hostess-timeline-closure" :style="timelineBlockStyle(closure.start, closure.end)"
                                     :title="t('CLOSED') + ': ' + closure.start.replace('T', ' ') + ' – ' + closure.end.replace('T', ' ')"></span>
                                 <a v-for="visit in row.visits" :key="'visit-' + visit.id" :href="detailUrl(visit.id)"
+                                    draggable="false" @pointerdown="$emit('drag-visit', $event, visit.id, row.table.id, true)"
                                     class="rb-hostess-timeline-visit" :class="'rb-hostess-timeline-' + visit.state"
                                     :style="timelineBlockStyle(visit.start, visit.end)" :title="timelineVisitTitle(visit)">
                                     #{{ visit.id }} · {{ visit.start.slice(11, 16) }}–{{ visit.end.slice(11, 16) }}

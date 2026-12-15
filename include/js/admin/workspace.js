@@ -26,7 +26,12 @@
             }
             const response = await fetch(url.href, options).catch(() => null);
             const result = response && await response.json().catch(() => null);
-            if (!response?.ok || !result?.ok) throw new Error(result?.error || t('ERROR'));
+            if (!response?.ok || !result?.ok) {
+                const error = new Error(result?.error || t('ERROR'));
+                error.denied = [401, 403].includes(response?.status)
+                    || (response?.ok && !result && response.headers.get('content-type')?.includes('text/html'));
+                throw error;
+            }
             return result.data;
         }
 

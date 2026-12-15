@@ -115,6 +115,7 @@ class DateTime extends \DateTimeImmutable
 namespace Bitrix\Main\Entity;
 
 class ReferenceField {}
+class ExpressionField {}
 
 class DataManager
 {
@@ -128,6 +129,28 @@ class DataManager
             public function isSuccess() { return true; }
             public function getId() { return 99; }
         };
+    }
+
+    public static function update($id, array $fields)
+    {
+        foreach (self::$records[static::class] as &$row) {
+            if ($row['ID'] === $id) {
+                $row = $fields + $row;
+                return new class { public function isSuccess() { return true; } };
+            }
+        }
+        throw new \LogicException('Unknown fixture ID');
+    }
+
+    public static function delete(array $primary)
+    {
+        foreach (self::$records[static::class] as $index => $row) {
+            if (!array_diff_assoc($primary, $row)) {
+                unset(self::$records[static::class][$index]);
+                return new class { public function isSuccess() { return true; } };
+            }
+        }
+        throw new \LogicException('Unknown fixture link');
     }
 
     public static function getCount(array $filter): int
@@ -160,6 +183,15 @@ class DataManager
                     '>' => $value > $expected,
                 };
             });
+        }
+        if (in_array('NEXT_START', $query['select'], true)) {
+            $byTable = [];
+            foreach ($rows as $record) {
+                $id = $record['TABLE_ID'];
+                $start = $record['RESERVATION.START_AT'];
+                $byTable[$id] = ['TABLE_ID' => $id, 'NEXT_START' => min($start, $byTable[$id]['NEXT_START'] ?? $start)];
+            }
+            $rows = $byTable;
         }
         if (isset($query['limit'])) {
             $rows = array_slice($rows, $query['offset'] ?? 0, $query['limit']);
@@ -209,6 +241,7 @@ class CrmSyncService
     }
 }
 
+require_once __DIR__ . '/../lib/services/hostessupdates.php';
 require_once __DIR__ . '/../lib/bookingfailure.php';
 require_once __DIR__ . '/../lib/settings.php';
 foreach (['hall', 'table', 'reservation', 'reservationtable', 'tableclosure', 'waitlist'] as $repository) {

@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_VISIT_CHANGED'] = 'The reservation has changed. Check its current time and tables.';
 $MESS['RB_RESERVATION_STATUS_NEW'] = 'New';
 $MESS['RB_RESERVATION_STATUS_CANCELED'] = 'Canceled';
 $MESS['RB_RESERVATION_STATUS_APPROVED'] = 'Confirmed';

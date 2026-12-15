@@ -9,9 +9,24 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
     });
     let mapSignature = null;
     let loadVersion = 0;
-    let timelineRefreshTimer = null;
+    const {ShiftRefresh, minutes, stamp} = window.BookingShift;
+    let updates;
+    let watchAt = 0;
+    let clockOffset = 0;
     let noticeTimer = null;
     let reservationNoticeTimer = null;
+
+    function countdown(left, busy) {
+        if (!(left > 0)) return '';
+        const parts = [
+            [Math.floor(left / 1440), 'DAY_UNIT'],
+            [Math.floor(left / 60) % 24, 'HOUR_UNIT'],
+            [left % 60, 'MINUTE_UNIT']
+        ];
+        const duration = parts.filter(([value]) => value)
+            .map(([value, unit]) => value + ' ' + t(unit)).join(' ');
+        return t(busy ? 'REMAINING' : 'NEXT_IN').replace('#TIME#', duration);
+    }
 
     function detailUrl(id) {
         const url = new URL('booking_reservation_board.php', location.href);
@@ -21,10 +36,11 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
     }
 
     const guestName = item => item.name || t('NO_CONTACT');
-    const context = {t, request, detailUrl, guestName, timeOptions, capacityMode: config.capacityMode};
+    const context = {t, request, detailUrl, guestName, capacityMode: config.capacityMode};
 
     new Vue({
         el: root,
+        mixins: [window.BookingShift.moveMixin],
         components: {
             'rb-hall-map': window.RestaurantHallMap,
             ...window.bookingHostessTables(context),
@@ -33,6 +49,11 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
         },
         data: {
             date: config.now.slice(0, 10),
+            live: true,
+            expanded: false,
+            capacityMode: config.capacityMode,
+            stale: false,
+            denied: false,
             time: config.now.slice(11, 16),
             hallId: 0,
             halls: [],
@@ -84,8 +105,11 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                             ? end.slice(11, 16)
                             : `${end.slice(8, 10)}.${end.slice(5, 7)} ${end.slice(11, 16)}`;
                     }
+                    const target = table.state === 'busy' ? end : table.state === 'free' && table.nextStart;
+                    const left = target && minutes(target) - minutes(this.date + 'T' + this.time);
                     return {
                         key: this.mapKey(table), id: table.id, code: table.code, name: table.name,
+                        countdown: countdown(left, until),
                         state: table.state, source: table, enabled: true, until,
                         colors: table.state === 'closed' ? {fill: '#7c8991'} : null
                     };
@@ -105,6 +129,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
         methods: {
             t, detailUrl, guestName,
             changeFilter(values) {
+                if ('date' in values || 'time' in values) this.live = false;
                 Object.assign(this, values);
                 this.load();
             },
@@ -114,7 +139,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                 if (view !== 'map') {
                     this.closeTable();
                     if (view === 'timeline') {
-                        this.snapTimelineTime();
+                        if (!this.live) this.snapTimelineTime();
                         this.load();
                     }
                 }
@@ -124,11 +149,17 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                 const minutes = Number(this.time.slice(0, 2)) * 60 + Number(this.time.slice(3, 5));
                 this.time = timeOptions[Math.min(143, Math.ceil(minutes / 10))];
             },
-            refreshTimelineIfVisible() {
-                if (this.mapView === 'timeline' && !document.hidden && !this.loading
-                    && !this.saving && !this.createForm && !this.waitlistForm && !this.closureForm && !this.selectedId) {
-                    this.load();
-                }
+            syncClock() {
+                if (!this.live || !clockOffset || this.loading) return false;
+                const now = stamp((performance.now() + clockOffset) / 60000);
+                if (now === this.date + 'T' + this.time) return false;
+                [this.date, this.time] = now.split('T');
+                return true;
+            },
+            showNow() {
+                this.live = true;
+                this.syncClock();
+                this.load();
             },
             openTableFromList(table) {
                 this.mapView = 'map';
@@ -181,8 +212,27 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                 this.closureForm = null;
                 this.createForm = null;
             },
+            async toggleScreen() {
+                if (document.fullscreenElement === this.$el) {
+                    await document.exitFullscreen();
+                    return;
+                }
+                this.expanded = !this.expanded;
+                if (!this.expanded || !this.$el.requestFullscreen) return;
+                try {
+                    await this.$el.requestFullscreen();
+                } catch (error) {
+                    // Keep the viewport layout when native fullscreen is restricted.
+                    this.expanded = true;
+                }
+            },
+            screenChanged() {
+                this.expanded = document.fullscreenElement === this.$el;
+            },
             handleEscape(event) {
                 if (event.key !== 'Escape') return;
+                if (this.moving) return this.cancelMove();
+                if (this.expanded) return this.toggleScreen();
                 if (this.$refs.dialog) this.closeDialog();
                 else if (this.selectedMapTable) this.closeTable();
                 else if (!this.saving) this.selectedId = 0;
@@ -194,6 +244,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                 else this.error = t(message) + ' ' + this.error;
             },
             async onCreated(reservation) {
+                this.live = false;
                 this.closeDialog(true);
                 const group = this.halls.find(item => (item.hallIds || [item.id]).includes(reservation.hallId));
                 if (group) this.hallId = group.id;
@@ -223,6 +274,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                 try {
                     await request('waitlist_reschedule', {id: item.id, start}, true);
                     [this.date, this.time] = start.split('T');
+                    this.live = false;
                     await this.load();
                     if (!this.error) this.notice = this.t('WAITLIST_TIME_SAVED');
                 } catch (error) {
@@ -240,6 +292,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                         id: item.id, hallId: table.hallId || this.hallId, tableId: table.id,
                     }, true);
                     this.date = reservation.start.slice(0, 10);
+                    this.live = false;
                     this.time = reservation.start.slice(11, 16);
                     await this.load();
                     this.createdReservation = reservation;
@@ -251,12 +304,16 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                     this.saving = false;
                 }
             },
-            async load() {
-                if (this.mapView === 'timeline' && this.time) this.snapTimelineTime();
+            async load(background = false) {
+                background = background === true;
+                if (this.denied || (background && (this.loading || this.moving))) return;
+                if (!background && !this.live && this.mapView === 'timeline' && this.time) this.snapTimelineTime();
                 const version = ++loadVersion;
-                this.selectedId = 0;
-                this.error = '';
-                this.notice = '';
+                if (!background) {
+                    this.selectedId = 0;
+                    this.error = '';
+                    this.notice = '';
+                }
                 if (!this.date || !this.time) {
                     this.items = [];
                     this.tables = [];
@@ -269,25 +326,39 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                     return;
                 }
 
-                this.loading = true;
+                this.loading = !background;
                 try {
                     const params = {at: this.date + 'T' + this.time};
+                    if (config.pull && Date.now() >= watchAt) params.watch = 'Y';
                     if (this.hallId) params.hallId = this.hallId;
                     const data = await request('hostess', params);
                     if (version !== loadVersion) return;
-                    this.selectedMapTable = null;
+                    if (params.watch) watchAt = Date.now() + 600000;
+                    this.stale = false;
+                    clockOffset = Date.parse(data.siteClock + 'Z') - performance.now();
+                    this.selectedMapTable = background && this.selectedMapTable
+                        ? data.tables.find(table => table.id === this.selectedMapTable.id) || null : null;
                     this.hallId = data.hallId;
                     this.halls = data.halls;
                     this.sourceHalls = data.sourceHalls || data.halls;
                     this.items = data.items;
                     this.tables = data.tables;
-                    this.timeline = data.timeline || {visits: [], closures: [], openSlots: []};
+                    if (!background || JSON.stringify(data.timeline) !== JSON.stringify(this.timeline)) {
+                        this.timeline = data.timeline || {visits: [], closures: [], openSlots: []};
+                    }
                     this.waitlist = data.waitlist || [];
                     this.waitlistHistory = data.waitlistHistory || [];
                     this.suggestions = data.suggestions || {};
                     this.updateMap(data);
                 } catch (error) {
                     if (version === loadVersion) {
+                        if (error.denied) {
+                            this.denied = true;
+                            updates.stop();
+                        } else if (background) {
+                            this.stale = true;
+                            return;
+                        }
                         this.error = error.message;
                         this.items = [];
                         this.tables = [];
@@ -338,6 +409,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
                         this.hallId = group ? group.id : destination;
                     }
                     if (params.start) {
+                        this.live = false;
                         [this.date, this.time] = params.start.split('T');
                     }
                     await this.load();
@@ -350,18 +422,19 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
             },
         },
         mounted() {
+            document.addEventListener('fullscreenchange', this.screenChanged);
             window.addEventListener('keydown', this.handleEscape);
-            window.addEventListener('focus', this.refreshTimelineIfVisible);
-            timelineRefreshTimer = window.setInterval(this.refreshTimelineIfVisible, 60000);
+            updates = new ShiftRefresh(() => this.load(true), this.syncClock);
             this.load();
+            updates.start(config.pull && window.BX?.PULL);
         },
         beforeDestroy() {
+            document.removeEventListener('fullscreenchange', this.screenChanged);
             loadVersion++;
             window.clearTimeout(noticeTimer);
             window.clearTimeout(reservationNoticeTimer);
             window.removeEventListener('keydown', this.handleEscape);
-            window.removeEventListener('focus', this.refreshTimelineIfVisible);
-            window.clearInterval(timelineRefreshTimer);
+            updates.stop();
         },
     });
 });

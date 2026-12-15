@@ -1,4 +1,17 @@
 <?php
+$MESS['RB_HOSTESS_NOW'] = 'Now';
+$MESS['RB_HOSTESS_STALE'] = 'Connection lost. Showing the last known data.';
+$MESS['RB_HOSTESS_REMAINING'] = 'Ends in #TIME#';
+$MESS['RB_HOSTESS_NEXT_IN'] = 'Starts in #TIME#';
+$MESS['RB_HOSTESS_DAY_UNIT'] = 'd';
+$MESS['RB_HOSTESS_HOUR_UNIT'] = 'h';
+$MESS['RB_HOSTESS_MINUTE_UNIT'] = 'min';
+$MESS['RB_HOSTESS_FULL'] = 'Full screen';
+$MESS['RB_HOSTESS_EXIT_FULL'] = 'Exit full screen';
+$MESS['RB_HOSTESS_MOVE_VISIT'] = 'Move visit';
+$MESS['RB_HOSTESS_MOVE_CONFLICT'] = 'Reservation changed. Check the current time and tables.';
+$MESS['RB_HOSTESS_FROM_PLACE'] = 'From';
+$MESS['RB_HOSTESS_TO_PLACE'] = 'To';
 $MESS['RB_HOSTESS_CAPACITY_WARNING'] = 'The selected tables have fewer seats than guests.';
 $MESS['RB_HOSTESS_MAP_LABEL_EXIT'] = 'EXIT';
 $MESS['RB_HOSTESS_MAP_LABEL_BAR'] = 'BAR';

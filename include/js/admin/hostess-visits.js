@@ -168,9 +168,20 @@ window.bookingHostessVisits = function (context) {
         watch: {
             waitlist: {
                 immediate: true,
-                handler(items) {
-                    this.waitlistChoice = {};
-                    this.waitlistTimes = Object.fromEntries(items.map(item => [item.id, item.start.replace(' ', 'T')]));
+                handler(items, previous = []) {
+                    const starts = new Map(previous.map(item => [item.id, item.start]));
+                    const choices = {};
+                    const times = {};
+                    for (const item of items) {
+                        const unchanged = starts.get(item.id) === item.start;
+                        const selected = this.waitlistChoice[item.id];
+                        if (unchanged && this.matchingTables(item).some(table => table.id === selected)) {
+                            choices[item.id] = selected;
+                        }
+                        times[item.id] = unchanged ? this.waitlistTimes[item.id] : item.start.replace(' ', 'T');
+                    }
+                    this.waitlistChoice = choices;
+                    this.waitlistTimes = times;
                 }
             }
         },

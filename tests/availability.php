@@ -179,6 +179,13 @@ fclose(fopen($file, 'x'));
 try {
     Application::$connection = new TestConnection($file);
     $links = Fixture::$records[Link::class];
+    try {
+        ReservationService::assignTables(7, 1, [4], true, [$start, $end], 'stale');
+        assert(false);
+    } catch (DomainException $error) {
+        assert($error->reason() === 'VISIT_CHANGED');
+    }
+    assert(Fixture::$records[Link::class] === $links && Application::$connection->locks === []);
     assert(in_array(4, array_column(Admin::availableTables(7, 1, true), 'id'), true));
     Fixture::$records[ClosureTable::class][] = ['TABLE_ID' => 4, 'START_AT' => $start, 'END_AT' => $end];
     try {

@@ -25,6 +25,7 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\ReservationInput' => 'lib/services/reservationinput.php',
     'Restaurant\\Booking\\ReservationStatus' => 'lib/services/reservationstatus.php',
     'Restaurant\\Booking\\ReservationReadService' => 'lib/services/reservationread.php',
+    'Restaurant\\Booking\\HostessUpdates' => 'lib/services/hostessupdates.php',
     'Restaurant\\Booking\\HostessWorkspaceService' => 'lib/services/hostessworkspace.php',
     'Restaurant\\Booking\\BookingStatisticsService' => 'lib/services/bookingstatistics.php',
     'Restaurant\\Booking\\ReservationService' => 'lib/services/reservation.php',
