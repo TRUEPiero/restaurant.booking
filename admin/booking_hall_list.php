@@ -255,8 +255,8 @@ $oFilter = new CAdminFilter(
     "hall_filter",
     array(
         "ID",
-        GetMessage('RB_NAME'),
-        GetMessage('RB_CODE')
+        GetMessage('RB_CODE'),
+        GetMessage('RB_NAME')
     )
 );
 
