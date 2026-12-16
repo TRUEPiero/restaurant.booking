@@ -6,7 +6,7 @@
 
         async function request(action, params = {}, post = false) {
             const url = new URL(config.api, location.href);
-            url.searchParams.set('action', action);
+            url.searchParams.set('action', config.board && action === 'occupancy' ? 'board_occupancy' : action);
             if (params.restaurant_id) url.searchParams.set('restaurant_id', params.restaurant_id);
             const options = {credentials: 'same-origin'};
             if (post) {
@@ -31,6 +31,10 @@
                 const error = new Error(result?.error || t('ERROR'));
                 error.denied = [401, 403].includes(response?.status)
                     || (response?.ok && !result && response.headers.get('content-type')?.includes('text/html'));
+                if (error.denied && typeof document !== 'undefined') {
+                    const root = document.querySelector('[data-booking-config]');
+                    if (root) root.replaceChildren(document.createTextNode(config.messages.DENIED || t('ERROR')));
+                }
                 throw error;
             }
             return result.data;

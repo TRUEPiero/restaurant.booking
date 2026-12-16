@@ -1,4 +1,6 @@
 <?php
+use Restaurant\Booking\StaffAccess;
+
 
 use Bitrix\Main\Loader;
 use Bitrix\Main\Config\Option;
@@ -7,8 +9,9 @@ use Restaurant\Booking\Repo\ReservationRepositoryTable as Reservation;
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
-if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D'
-    || !Loader::includeModule('restaurant.booking')) {
+$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$restaurants = $access ? $access->restaurants(StaffAccess::HOSTESS) : [];
+if (!$restaurants) {
     $APPLICATION->AuthForm(GetMessage('RB_HOSTESS_DENIED'));
     return;
 }
@@ -16,7 +19,7 @@ if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D
 $messages = [];
 foreach (['CAPACITY_WARNING', 'TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP', 'VISITS', 'UNASSIGNED', 'GUESTS',
     'FREE', 'BUSY', 'BUSY_UNTIL', 'CLOSED', 'ZOOM_IN', 'ZOOM_OUT', 'RESET_VIEW', 'TABLE_VISITS', 'SEATS', 'NO_MAP', 'NO_VISITS', 'NO_TABLES', 'LOADING', 'ERROR',
-    'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'CLOSE', 'SAVED', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
+    'CHOOSE', 'EDIT', 'SAVE', 'VISIT_START', 'VISIT_DATE', 'VISIT_TIME', 'VISIT_END', 'WITHOUT_HALL', 'INVALID_INTERVAL', 'INVALID_VISIT_TIME', 'CANCEL', 'CLOSE', 'SAVED', 'APPROVE_VISIT', 'CANCEL_VISIT', 'ARRIVE', 'NO_SHOW', 'COMPLETE',
     'NEW_BOOKING', 'WALK_IN', 'CREATE', 'NAME', 'PHONE', 'COMMENT', 'DURATION', 'MINUTES', 'AVAILABLE_TABLES', 'SELECT_TABLE', 'SELECT_AVAILABLE_TABLE', 'NO_CONTACT', 'CREATED',
     'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'MAP_VIEW', 'LIST_VIEW', 'TABLE_VIEWS', 'TIMELINE_VIEW',
     'TIMELINE_START', 'TIMELINE_MATCH', 'TIMELINE_BOOK', 'NO_HALL_TABLES', 'WALK_IN_NOW', 'SELECTED_TABLE_UNAVAILABLE',
@@ -30,21 +33,23 @@ foreach (['CAPACITY_WARNING', 'TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP'
     $messages[$key] = GetMessage('RB_HOSTESS_' . $key);
 }
 
-$restaurants = \Restaurant\Booking\RestaurantService::list();
+
 $defaultId = (int)array_key_first($restaurants);
 $restaurantId = (int)($_GET['restaurant_id'] ?? $defaultId);
 if (!isset($restaurants[$restaurantId])) {
-    $restaurantId = $defaultId;
+    $APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+    return;
 }
 $now = \Restaurant\Booking\RestaurantService::now($restaurantId);
 
-$pull = \Restaurant\Booking\HostessUpdates::watch((int)$USER->GetID());
+$pull = \Restaurant\Booking\HostessUpdates::watch((int)$USER->GetID(), $restaurantId);
 if ($pull) {
     \Bitrix\Main\UI\Extension::load('pull.client');
 }
 $config = [
     'pull' => $pull,
     'restaurantId' => $restaurantId,
+    'canBrowse' => $access->allows(StaffAccess::MANAGER, $restaurantId),
     'restaurants' => array_column($restaurants, 'LABEL', 'ID'),
     'capacityMode' => \Restaurant\Booking\BookingSettings::get($restaurantId ?: 1)['CAPACITY_MODE'],
     'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID . '&restaurant_id=' . $restaurantId,
@@ -60,6 +65,8 @@ $config = [
         Reservation::STATUS_FAILED => GetMessage('RB_HOSTESS_STATUS_FAILED'),
     ],
     'actions' => [
+        Reservation::STATUS_APPROVED => 'APPROVE_VISIT',
+        Reservation::STATUS_CANCELED => 'CANCEL_VISIT',
         Reservation::STATUS_ARRIVED => 'ARRIVE',
         Reservation::STATUS_FAILED => 'NO_SHOW',
         Reservation::STATUS_SUCCESS => 'COMPLETE',
@@ -94,7 +101,9 @@ IncludeModuleLangFile(__DIR__ . '/../include/restaurant-filter.php');
     <template v-else>
     <header class="rb-heading">
         <h1>{{ t('TITLE') }}</h1>
+        <?php if ($access->allows(StaffAccess::DIRECTOR, $restaurantId)): ?>
         <a class="rb-button" href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>">{{ t('OVERVIEW') }}</a>
+        <?php endif; ?>
         <button type="button" class="rb-button rb-screen-toggle" :aria-pressed="String(expanded)" @click="toggleScreen"
             :title="t(expanded ? 'EXIT_FULL' : 'FULL')" :aria-label="t(expanded ? 'EXIT_FULL' : 'FULL')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

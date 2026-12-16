@@ -14,21 +14,21 @@ final class HostessUpdates
             && \CPullOptions::GetQueueServerStatus();
     }
 
-    public static function watch(int $userId): bool
+    public static function watch(int $userId, int $restaurantId = 1): bool
     {
         try {
-            return self::enabled() && \CPullWatch::Add($userId, self::TAG, true) !== false;
+            return self::enabled() && \CPullWatch::Add($userId, self::TAG . '_' . $restaurantId, true) !== false;
         } catch (\Throwable $error) {
             error_log('restaurant.booking: pull subscription failed ' . get_class($error));
             return false;
         }
     }
 
-    public static function changed(): void
+    public static function changed(int $restaurantId = 1): void
     {
         try {
             if (self::enabled()) {
-                \CPullWatch::AddToStack(self::TAG, [
+                \CPullWatch::AddToStack(self::TAG . '_' . $restaurantId, [
                     'module_id' => 'restaurant.booking',
                     'command' => 'shiftChanged',
                     'params' => [],

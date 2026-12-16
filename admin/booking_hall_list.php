@@ -1,4 +1,5 @@
 <?php
+use Restaurant\Booking\StaffAccess;
 require_once $_SERVER["DOCUMENT_ROOT"] . "/bitrix/modules/main/include/prolog_admin_before.php"; // первый общий пролог
 
 // подключим языковой файл
@@ -7,24 +8,24 @@ CModule::IncludeModule("restaurant.booking");
 use Bitrix\Main\Type\DateTime;
 use Restaurant\Booking\Repo\HallRepositoryTable;
 
-if (!$USER->IsAdmin()) {
-    $APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+$access = StaffAccess::current();
+$restaurants = $access->restaurants(StaffAccess::DIRECTOR);
+if (!$restaurants) {
+    $APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+    return;
 }
-
-$canEdit = false;
-$canDelete = false;
-
-if ($USER->isAdmin())
-{
-    $canEdit = $canDelete = true;
+if (($_GET['schedule'] ?? '') === 'Y') {
+    require __DIR__ . '/schedule.php';
+    return;
 }
+$canEdit = $canDelete = $access->has(StaffAccess::DIRECTOR);
 
 global $APPLICATION, $USER, $USER_FIELD_MANAGER;
 $sTableID = 'booking_hall'; // ID таблицы
 $oSort = new CAdminSorting($sTableID, "ID", "desc"); // объект сортировки
 $lAdmin = new CAdminList($sTableID, $oSort); // основной объект списка
 $APPLICATION->SetTitle(GetMessage('RB_HALLS'));
-$arFilter = [];
+$arFilter = ['@RESTAURANT_ID' => array_keys($restaurants)];
 $arSelect = [];
 $arSelect = [
     'ID',
@@ -71,7 +72,8 @@ if (CheckFilter()) {
 // ******************************************************************** //
 
 // сохранение отредактированных элементов
-if ($lAdmin->EditAction() && $USER->IsAdmin()) {
+if ($lAdmin->EditAction()) {
+    $access->requireBatch(true, array_keys($FIELDS));
     // пройдем по списку переданных элементов
     foreach ($FIELDS as $ID => $arFields) {
         if (!$lAdmin->IsUpdated($ID)) {
@@ -103,9 +105,10 @@ if ($lAdmin->EditAction() && $USER->IsAdmin()) {
 }
 
 // обработка одиночных и групповых действий
-if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
+if (($arID = $lAdmin->GroupAction())) {
     // Если выбрано "Для всех элементов"
     if (($_REQUEST['action_target'] ?? '') === 'selected') {
+        $arID = [];
         $rsData = HallRepositoryTable::getList([
             'select' => ['ID'],
             'filter' => $arFilter,
@@ -117,6 +120,7 @@ if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
     }
 
     // Обработка одиночных и групповых действий
+    $access->requireBatch(true, $arID);
     foreach (array_unique($arID) as $ID) {
         $ID = (int)$ID;
 
@@ -172,7 +176,7 @@ $lAdmin->AddHeaders([
 
 
 // Тело
-$restaurants = \Restaurant\Booking\RestaurantService::list();
+
 while ($arRes = $rsData->NavNext(true, "f_")):
     $row = $lAdmin->AddRow($f_ID, $arRes);
     $row->AddViewField('RESTAURANT_ID', htmlspecialcharsbx($restaurants[$f_RESTAURANT_ID]['LABEL'] ?? ''));

@@ -1,4 +1,6 @@
 <?php
+$MESS['RB_HOSTESS_APPROVE_VISIT'] = 'Подтвердить бронь';
+$MESS['RB_HOSTESS_CANCEL_VISIT'] = 'Отменить бронь';
 $MESS['RB_HOSTESS_NOW'] = 'Сейчас';
 $MESS['RB_HOSTESS_STALE'] = 'Нет связи. Показаны последние полученные данные.';
 $MESS['RB_HOSTESS_REMAINING'] = 'Ещё #TIME#';

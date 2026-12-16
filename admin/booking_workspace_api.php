@@ -1,6 +1,10 @@
 <?php
 
 use Bitrix\Main\Loader;
+use Restaurant\Booking\StaffAccess;
+use Restaurant\Booking\ReservationReadService;
+use Restaurant\Booking\BookingStatisticsService;
+use Restaurant\Booking\BookingAnalytics;
 use Bitrix\Main\Web\Json;
 use Restaurant\Booking\AdminReservationReadService as ReadService;
 use Restaurant\Booking\BookingFailure;
@@ -16,7 +20,7 @@ IncludeModuleLangFile(__FILE__);
 header('Content-Type: application/json; charset=UTF-8');
 
 try {
-    if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D' || !Loader::includeModule('restaurant.booking')) {
+    if (!Loader::includeModule('restaurant.booking')) {
         http_response_code(403);
         throw new \RuntimeException(GetMessage('RB_ACCESS_DENIED'));
     }
@@ -24,7 +28,13 @@ try {
     $action = (string)$request->get('action');
     $method = $request->getRequestMethod();
     $scope = $request->getQuery('restaurant_id');
-    $restaurants = \Restaurant\Booking\RestaurantService::list();
+    $access = StaffAccess::current();
+    $role = StaffAccess::requiredRole($action);
+    $restaurants = $role ? $access->restaurants($role) : [];
+    if (!$restaurants || (is_string($scope) && ctype_digit($scope) && (int)$scope && !isset($restaurants[(int)$scope]))) {
+        http_response_code(403);
+        throw new \RuntimeException(GetMessage('RB_ACCESS_DENIED'));
+    }
     if ($scope === null && count($restaurants) === 1) {
         $scope = (string)array_key_first($restaurants);
     }
@@ -33,15 +43,17 @@ try {
         || ($restaurantId && !isset($restaurants[$restaurantId]))) {
         throw new \InvalidArgumentException(GetMessage('RB_REQUEST_FAILED'));
     }
-    if (!$restaurantId && !in_array($action, ['analytics_export', 'analytics', 'dashboard', 'detail', 'list', 'occupancy', 'halls'], true)) {
+    if (!$restaurantId && !in_array($action, ['analytics_export', 'analytics', 'dashboard', 'detail', 'list', 'occupancy', 'board_occupancy', 'halls'], true)) {
         throw new \InvalidArgumentException(GetMessage('RB_REQUEST_FAILED'));
     }
+    $allowed = array_keys($restaurants);
+    $read = new ReservationReadService($restaurantId, $allowed, $USER->IsAdmin());
     if ($action === 'analytics_export') {
         if ($method !== 'POST' || !check_bitrix_sessid()) {
             http_response_code(403);
             throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
-        $report = ReadService::analytics($request->getPostList()->toArray(), false, $restaurantId);
+        $report = (new BookingAnalytics($restaurantId, $allowed))->report($request->getPostList()->toArray(), false);
         $book = new \Restaurant\Booking\AnalyticsWorkbook();
         $binary = $book->build($report, \Restaurant\Booking\BookingAnalytics::messages());
         $APPLICATION->RestartBuffer();
@@ -89,7 +101,7 @@ try {
                 (int)$request->getPost('id'), (int)$request->getPost('hallId'),
                 (int)$request->getPost('tableId'), $restaurantId
             );
-            $data = ReadService::detail($reservationId, $restaurantId);
+            $data = $read->detail($reservationId);
         } elseif ($action === 'manual_create') {
             $reservationId = ReservationService::createManual(
                 (string)$request->getPost('source'),
@@ -103,7 +115,7 @@ try {
                 $request->getPost('comment'),
                 (int)$request->getPost('groupOwner'), $restaurantId
             );
-            $data = ReadService::detail($reservationId, $restaurantId);
+            $data = $read->detail($reservationId);
         } elseif ($action === 'crm_retry') {
             CrmSyncService::retry((int)$request->getPost('id'));
         } elseif ($action === 'assign' || $action === 'move') {
@@ -123,8 +135,8 @@ try {
             ReservationService::changeStatus((int)$request->getPost('id'), (int)$request->getPost('status'));
         }
         if (!in_array($action, ['manual_create', 'waitlist_create', 'waitlist_close', 'waitlist_book', 'waitlist_reschedule', 'table_closure_create'], true)) {
-            $data = ReadService::detail($request->getPost('id'), $restaurantId);
-            if ($request->getPost('includeJournal') === 'Y') {
+            $data = $read->detail($request->getPost('id'));
+            if ($USER->IsAdmin() && $request->getPost('includeJournal') === 'Y') {
                 $data['journal'] = \Restaurant\Booking\IntegrationJournal::forReservation((int)$data['id']);
             }
         }
@@ -135,21 +147,24 @@ try {
         }
         switch ($action) {
             case 'list':
-                $data = ReadService::listing($request->getQueryList()->toArray(), $restaurantId);
+                $data = $read->listing($request->getQueryList()->toArray());
                 break;
             case 'detail':
-                $data = ReadService::detail($request->getQuery('id'), $restaurantId);
-                $data['journal'] = \Restaurant\Booking\IntegrationJournal::forReservation((int)$data['id']);
+                $data = $read->detail($request->getQuery('id'));
+                if ($USER->IsAdmin()) {
+                    $data['journal'] = \Restaurant\Booking\IntegrationJournal::forReservation((int)$data['id']);
+                }
                 break;
+            case 'board_occupancy':
             case 'occupancy':
-                $data = ReadService::occupancy((string)$request->getQuery('at'), $restaurantId);
+                $data = (new BookingStatisticsService($read))->occupancy(\Restaurant\Booking\ReservationValidator::moment((string)$request->getQuery('at')));
                 break;
             case 'available':
                 $data = ReadService::availableTables($request->getQuery('id'), $request->getQuery('hallId'), false, null, $restaurantId);
                 break;
             case 'hostess':
                 if ($request->getQuery('watch') === 'Y') {
-                    \Restaurant\Booking\HostessUpdates::watch((int)$USER->GetID());
+                    \Restaurant\Booking\HostessUpdates::watch((int)$USER->GetID(), $restaurantId);
                 }
                 $data = ReadService::workspace($request->getQuery('hallId'), (string)$request->getQuery('at'), $restaurantId);
                 break;
@@ -164,13 +179,13 @@ try {
                 );
                 break;
             case 'analytics':
-                $data = ReadService::analytics($request->getQueryList()->toArray(), true, $restaurantId);
+                $data = (new BookingAnalytics($restaurantId, $allowed))->report($request->getQueryList()->toArray(), true);
                 break;
             case 'dashboard':
-                $data = ReadService::dashboard($request->getQuery('days'), $restaurantId);
+                $data = (new BookingStatisticsService($read))->dashboard($request->getQuery('days'));
                 break;
             case 'halls':
-                $data = ReadService::halls($restaurantId);
+                $data = $read->halls();
                 break;
             default:
                 http_response_code(400);
@@ -191,7 +206,8 @@ try {
     if (http_response_code() < 400) {
         http_response_code(500);
     }
-    echo Json::encode(['ok' => false, 'error' => GetMessage('RB_REQUEST_FAILED')]);
+    $message = http_response_code() === 403 ? 'RB_ACCESS_DENIED' : 'RB_REQUEST_FAILED';
+    echo Json::encode(['ok' => false, 'error' => GetMessage($message)]);
 }
 
 exit;

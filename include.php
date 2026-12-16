@@ -13,6 +13,8 @@ Loader::registerAutoLoadClasses('restaurant.booking', array(
     'Restaurant\\Booking\\Repo\\TableProfileTable' => 'lib/repositories/tableprofile.php',
     'Restaurant\\Booking\\Repo\\HallMediaTable' => 'lib/repositories/hallmedia.php',
     'Restaurant\\Booking\\Repo\\HallVersionTable' => 'lib/repositories/hallversion.php',
+    'Restaurant\\Booking\\Repo\\StaffRoleTable' => 'lib/repositories/staffrole.php',
+    'Restaurant\\Booking\\StaffAccess' => 'lib/services/staffaccess.php',
     'Restaurant\\Booking\\RestaurantService' => 'lib/services/restaurant.php',
     'Restaurant\\Booking\\Repo\\RestaurantTable' => 'lib/repositories/restaurant.php',
     'Restaurant\\Booking\\Repo\\HallRepositoryTable' => 'lib/repositories/hall.php',

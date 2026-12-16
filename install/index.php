@@ -12,6 +12,7 @@ class restaurant_booking extends CModule
      * @var string
      */
     public  $MODULE_ID;
+    public $MODULE_GROUP_RIGHTS = 'Y';
     /**
      * версия модуля
      *

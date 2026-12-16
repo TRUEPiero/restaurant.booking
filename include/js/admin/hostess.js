@@ -29,6 +29,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
     }
 
     function detailUrl(id) {
+        if (config.canBrowse === false) return '#rb-shift-visit-' + id;
         const url = new URL('booking_reservation_board.php', location.href);
         url.searchParams.set('booking', id);
         url.searchParams.set('restaurant_id', config.restaurantId);

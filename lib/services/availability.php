@@ -97,7 +97,7 @@ class AvailabilityService
         if (!$result->isSuccess()) {
             throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
         }
-        HostessUpdates::changed();
+        HostessUpdates::changed($restaurantId);
         return (int)$result->getId();
     }
 
@@ -161,7 +161,10 @@ class AvailabilityService
             $changed = true;
         }
         if ($changed) {
-            HostessUpdates::changed();
+            $table = TableRepositoryTable::getById($tableId)->fetch();
+            if ($table) {
+                HostessUpdates::changed(RestaurantService::forHall((int)$table['HALL_ID']));
+            }
         }
     }
 }

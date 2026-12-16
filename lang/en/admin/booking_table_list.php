@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_RESTRICTIONS'] = 'Restrictions';
 $MESS['RB_RECORD_NOT_FOUND'] = 'Record with ID #ID# not found';
 $MESS ['TABLE_ADMIN_ROWS_ADD_NEW_BUTTON'] = 'Create table';
 $MESS['RB_TABLES'] = 'Tables';

@@ -1,4 +1,5 @@
 <?php
+use Restaurant\Booking\StaffAccess;
 
 use Bitrix\Main\Loader;
 use Restaurant\Booking\AvailabilityService;
@@ -11,14 +12,35 @@ require_once $_SERVER['DOCUMENT_ROOT']
 
 IncludeModuleLangFile(__FILE__);
 
-if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+if (!$access || !$access->has(StaffAccess::MANAGER)) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+    return;
 }
 
 $ID = (int)($_REQUEST['ID'] ?? 0);
+$restaurants = $access->restaurants(StaffAccess::MANAGER);
+$tableOwner = $ID > 0 ? TableRepositoryTable::getList([
+    'select' => ['OWNER' => 'HALL.RESTAURANT_ID'], 'filter' => ['=ID' => $ID],
+])->fetch() : null;
+$owner = (int)($tableOwner['OWNER'] ?? 0);
+$canEditTable = $ID ? $access->allows(StaffAccess::DIRECTOR, $owner) : $access->has(StaffAccess::DIRECTOR);
+$closureRequest = isset($_POST['closure_action']) || isset($_POST['closure_delete_id']);
+if (($ID && !isset($restaurants[$owner])) || (!$canEditTable && (!$ID || isset($_GET['profile'])
+    || ($_SERVER['REQUEST_METHOD'] === 'POST' && (!$closureRequest || !empty($_POST['action'])))))) {
+    $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+    return;
+}
 if ($ID > 0 && isset($_GET['profile'])) {
     require __DIR__ . '/table_profile.php';
     exit;
+}
+if ($canEditTable && $_SERVER['REQUEST_METHOD'] === 'POST' && !$closureRequest && empty($_POST['action'])) {
+    $target = HallRepositoryTable::getById((int)($_POST['HALL_ID'] ?? 0))->fetch();
+    if (!$target || ($ID && (int)$target['RESTAURANT_ID'] !== $owner) || !$access->allows(StaffAccess::DIRECTOR, (int)$target['RESTAURANT_ID'])) {
+        $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+        return;
+    }
 }
 $message = null;
 $bVarsFromForm = false;
@@ -43,6 +65,9 @@ if ($ID > 0) {
     $aTabs[] = ['DIV' => 'profile', 'TAB' => GetMessage('RB_PROFILE'), 'TITLE' => GetMessage('RB_PROFILE')];
 }
 
+if (!$canEditTable) {
+    $aTabs = [$aTabs[1]];
+}
 $tabControl = new CAdminTabControl('tabControl', $aTabs);
 
 
@@ -100,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ID > 0
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
                 }
-                \Restaurant\Booking\HostessUpdates::changed();
+                \Restaurant\Booking\HostessUpdates::changed($owner);
                 LocalRedirect('booking_table_edit.php?ID=' . $ID . '&lang=' . LANGUAGE_ID
                     . '&closure_deleted=Y&' . $tabControl->ActiveTabParam());
             } finally {
@@ -223,11 +248,10 @@ if ($bVarsFromForm) {
 $filter_hall_names = [];
 $filter_hall_ids = [];
 
-$restaurants = \Restaurant\Booking\RestaurantService::list();
-$owner = $ID ? \Restaurant\Booking\RestaurantService::forHall((int)$data['HALL_ID']) : 0;
+$restaurants = $access->restaurants(StaffAccess::DIRECTOR);
 $halls = HallRepositoryTable::getList([
     'select' => ['ID', 'NAME', 'RESTAURANT_ID'],
-    'filter' => $owner ? ['=RESTAURANT_ID' => $owner] : [],
+    'filter' => $owner ? ['=RESTAURANT_ID' => $owner] : ['@RESTAURANT_ID' => array_keys($restaurants)],
 ]);
 while($row = $halls->fetch()){
     $prefix = count($restaurants) > 1 ? $restaurants[$row['RESTAURANT_ID']]['LABEL'] . ' / ' : '';
@@ -265,7 +289,7 @@ $aMenu = [
     ],
 ];
 
-if ($ID > 0) {
+if ($ID > 0 && $canEditTable) {
     $aMenu[] = ['SEPARATOR' => 'Y'];
 
     $aMenu[] = [
@@ -341,6 +365,7 @@ if ($closureWarningIds) {
     <!--                    ВКЛАДКА: ОСНОВНОЕ                        -->
     <!-- ************************************************************ -->
 
+    <?php if ($canEditTable): ?>
     <?php $tabControl->BeginNextTab(); ?>
 
     <?php if ($ID > 0): ?>
@@ -418,6 +443,9 @@ if ($closureWarningIds) {
                 <?php endwhile ?>
             </td>
         </tr>
+    <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($ID > 0): ?>
         <?php $tabControl->BeginNextTab(); ?>
         <tr><td colspan="2"><h3 class="booking-closure-heading"><?= GetMessage('RB_ADD_CLOSURE') ?></h3></td></tr>
         <tr>
@@ -466,11 +494,13 @@ if ($closureWarningIds) {
                 </table>
             </div>
         </td></tr>
+        <?php if ($canEditTable): ?>
         <?php $tabControl->BeginNextTab(); ?>
         <tr><td colspan="2">
             <iframe loading="lazy" width="100%" height="550" frameborder="0" title="<?= htmlspecialcharsbx(GetMessage('RB_PROFILE')) ?>"
                 src="booking_table_edit.php?profile=Y&amp;ID=<?= $ID ?>&amp;lang=<?= LANGUAGE_ID ?>"></iframe>
         </td></tr>
+        <?php endif; ?>
     <?php endif; ?>
 
     <!-- ************************************************************ -->
@@ -480,7 +510,7 @@ if ($closureWarningIds) {
     <?php
 
     $tabControl->Buttons([
-        'disabled' => false,
+        'disabled' => !$canEditTable,
         'back_url' => 'booking_table_list.php?lang=' . LANGUAGE_ID,
     ]);
 

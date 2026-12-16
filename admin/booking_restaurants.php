@@ -2,6 +2,7 @@
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Loader;
 use Restaurant\Booking\RestaurantService;
+use Restaurant\Booking\StaffAccess;
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
@@ -67,6 +68,7 @@ if (!$editing) {
     }
     $tabs = new CAdminTabControl('restaurantCard', [
         ['DIV' => 'restaurant', 'TAB' => GetMessage('RB_CARD'), 'TITLE' => GetMessage('RB_CARD')],
+        ['DIV' => 'staff', 'TAB' => GetMessage('RB_STAFF'), 'TITLE' => GetMessage('RB_STAFF_TITLE')],
     ]);
     ?>
     <form method="post" action="<?= htmlspecialcharsbx($listUrl . '&ID=' . $id) ?>">
@@ -91,6 +93,26 @@ if (!$editing) {
             <?php endif; ?>
             <tr><td></td><td><a href="<?= htmlspecialcharsbx($settingsUrl . $id) ?>"><?= GetMessage('RB_SETTINGS') ?></a></td></tr>
         <?php endif; ?>
+        <?php
+        $tabs->BeginNextTab();
+        $roles = $id ? StaffAccess::assignments($id) : [];
+        foreach (StaffAccess::groups() as $group => $name):
+            ?>
+            <tr>
+                <td><?= htmlspecialcharsbx($name) ?> [<?= (int)$group ?>]</td>
+                <td>
+                    <input type="hidden" name="staff[<?= (int)$group ?>][group]" value="<?= (int)$group ?>">
+                    <select name="staff[<?= (int)$group ?>][role]">
+                        <option value=""><?= GetMessage('RB_STAFF_NONE') ?></option>
+                        <?php foreach (array_keys(StaffAccess::ROLES) as $role): ?>
+                            <option value="<?= $role ?>" <?= ($roles[$group] ?? '') === $role ? 'selected' : '' ?>>
+                                <?= GetMessage('RB_STAFF_' . strtoupper($role)) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </td>
+            </tr>
+        <?php endforeach; ?>
         <?php $tabs->Buttons(['back_url' => $listUrl]); $tabs->End(); ?>
     </form>
     <?php

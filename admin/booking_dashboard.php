@@ -1,4 +1,6 @@
 <?php
+use Restaurant\Booking\StaffAccess;
+
 
 use Bitrix\Main\Loader;
 use Bitrix\Main\Web\Json;
@@ -6,8 +8,11 @@ use Restaurant\Booking\BookingAnalytics;
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
-if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$restaurants = $access ? $access->restaurants(StaffAccess::DIRECTOR) : [];
+if (!$restaurants) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+    return;
 }
 $APPLICATION->SetTitle(GetMessage('RB_DASHBOARD_TITLE'));
 $messages = [];
@@ -16,12 +21,13 @@ foreach (['DASHBOARD_TITLE', 'BOOKINGS', 'GUESTS', 'NEW', 'UNASSIGNED', 'CANCELE
     'DAYS', 'AT', 'EMPTY', 'ERROR', 'LOADING', 'PERIOD', 'HALL', 'BUSY', 'CLOSED', 'TOTAL'] as $key) {
     $messages[$key] = GetMessage('RB_' . $key);
 }
-$restaurants = \Restaurant\Booking\RestaurantService::list();
+
 $allowAll = true;
 $defaultId = $allowAll && count($restaurants) > 1 ? 0 : (int)array_key_first($restaurants);
 $restaurantId = (int)($_GET['restaurant_id'] ?? $defaultId);
 if (!isset($restaurants[$restaurantId]) && !($allowAll && !$restaurantId)) {
-    $restaurantId = $defaultId;
+    $APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+    return;
 }
 $today = $restaurantId ? \Restaurant\Booking\RestaurantService::now($restaurantId) : BookingAnalytics::clock();
 $config = ['api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID . '&restaurant_id=' . $restaurantId,

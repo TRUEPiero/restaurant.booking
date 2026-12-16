@@ -95,7 +95,7 @@ class WaitlistService
         if (!$result->isSuccess()) {
             throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
         }
-        HostessUpdates::changed();
+        HostessUpdates::changed($restaurantId);
         return (int)$result->getId();
     }
 
@@ -185,7 +185,7 @@ class WaitlistService
         } finally {
             $locks->release();
         }
-        HostessUpdates::changed();
+        HostessUpdates::changed($restaurantId);
     }
 
     public static function reschedule(int $id, $startValue, int $restaurantId = 1): void
@@ -230,7 +230,7 @@ class WaitlistService
         } finally {
             $locks->release();
         }
-        HostessUpdates::changed();
+        HostessUpdates::changed($restaurantId);
     }
 
     public static function forWorkspace(int $hallId, \DateTimeImmutable $day, int $restaurantId = 1): array

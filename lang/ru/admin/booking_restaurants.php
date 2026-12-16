@@ -1,4 +1,10 @@
 <?php
+$MESS['RB_STAFF'] = 'Доступ';
+$MESS['RB_STAFF_TITLE'] = 'Роли групп с доступом к модулю';
+$MESS['RB_STAFF_NONE'] = 'Без назначения';
+$MESS['RB_STAFF_HOSTESS'] = 'Хостес';
+$MESS['RB_STAFF_MANAGER'] = 'Менеджер';
+$MESS['RB_STAFF_DIRECTOR'] = 'Управляющий';
 $MESS['RB_LIST'] = 'Рестораны';
 $MESS['RB_CARD'] = 'Ресторан';
 $MESS['RB_ID'] = 'ID';

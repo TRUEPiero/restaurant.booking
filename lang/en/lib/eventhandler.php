@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_MENU_SCHEDULE'] = 'Opening hours';
 $MESS['RB_MENU_RESTAURANTS'] = 'Restaurants';
 $MESS['RB_MENU_MENU_TITLE'] = 'Reservation management';
 $MESS['RB_MENU_WORKSPACE'] = 'Workspace';

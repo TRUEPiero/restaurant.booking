@@ -30,13 +30,16 @@ final class BookingAnalytics
     private DateTimeImmutable $now;
     private array $restaurants = [];
 
-    public function __construct(private int $restaurantId = 0)
+    public function __construct(private int $restaurantId = 0, private ?array $allowed = null)
     {
     }
 
     private function scope(): array
     {
-        return $this->restaurantId ? ['=RESTAURANT_ID' => $this->restaurantId] : [];
+        if ($this->restaurantId) {
+            return ['=RESTAURANT_ID' => $this->restaurantId];
+        }
+        return $this->allowed === null ? [] : ['@RESTAURANT_ID' => $this->allowed ?: [0]];
     }
 
     private int $since;
@@ -52,6 +55,9 @@ final class BookingAnalytics
     public function report(array $params, bool $withMap = true): array
     {
         $this->restaurants = RestaurantService::list();
+        if ($this->allowed !== null) {
+            $this->restaurants = array_intersect_key($this->restaurants, array_flip($this->allowed));
+        }
         $this->now = $this->restaurantId ? RestaurantService::now($this->restaurantId) : self::clock();
         $zone = $this->now->getTimezone();
         $this->since = (int)Option::get('restaurant.booking', 'analytics_since', '0');

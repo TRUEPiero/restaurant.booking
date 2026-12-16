@@ -1,4 +1,6 @@
 <?php
+use Restaurant\Booking\StaffAccess;
+
 
 use Bitrix\Main\Loader;
 use Restaurant\Booking\HallService;
@@ -48,13 +50,16 @@ CJSCore::Init(['translit']);
 
 IncludeModuleLangFile(__FILE__);
 
-if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$restaurants = $access ? $access->restaurants(StaffAccess::DIRECTOR) : [];
+if (!$restaurants) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+    return;
 }
 
 $ID = (int)($_REQUEST['ID'] ?? 0);
-$restaurants = \Restaurant\Booking\RestaurantService::list();
-$restaurantId = $ID ? \Restaurant\Booking\RestaurantService::forHall($ID) : (int)($_POST['restaurant_id'] ?? $_GET['restaurant_id'] ?? 1);
+
+$restaurantId = $ID ? \Restaurant\Booking\RestaurantService::forHall($ID) : (int)($_POST['restaurant_id'] ?? $_GET['restaurant_id'] ?? array_key_first($restaurants));
 if (!isset($restaurants[$restaurantId])) {
     LocalRedirect('booking_hall_list.php?lang=' . LANGUAGE_ID);
 }

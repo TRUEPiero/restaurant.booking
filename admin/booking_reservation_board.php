@@ -1,4 +1,6 @@
 <?php
+use Restaurant\Booking\StaffAccess;
+
 
 use Bitrix\Main\Loader;
 use Bitrix\Main\Web\Json;
@@ -10,8 +12,11 @@ if (($_GET['view'] ?? '') === 'statistics') {
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
-if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$restaurants = $access ? $access->restaurants(StaffAccess::MANAGER) : [];
+if (!$restaurants) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
+    return;
 }
 $APPLICATION->SetTitle(GetMessage('RB_BOARD_TITLE'));
 $messages = [];
@@ -26,15 +31,18 @@ foreach (['CAPACITY_WARNING', 'SEARCH', 'FROM', 'TO', 'HALL', 'STATUS', 'UNASSIG
     'SOURCE', 'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'NO_CONTACT', 'NO_PHONE'] as $key) {
     $messages[$key] = GetMessage('RB_' . $key);
 }
-$restaurants = \Restaurant\Booking\RestaurantService::list();
+
 $allowAll = true;
 $defaultId = $allowAll && count($restaurants) > 1 ? 0 : (int)array_key_first($restaurants);
 $restaurantId = (int)($_GET['restaurant_id'] ?? $defaultId);
 if (!isset($restaurants[$restaurantId]) && !($allowAll && !$restaurantId)) {
-    $restaurantId = $defaultId;
+    $APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+    return;
 }
 $config = [
     'restaurantId' => $restaurantId,
+    'board' => true,
+    'canCrm' => $USER->IsAdmin(),
     'now' => ($restaurantId ? \Restaurant\Booking\RestaurantService::now($restaurantId)
         : \Restaurant\Booking\BookingAnalytics::clock())->format('Y-m-d\TH:i'),
     'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID . '&restaurant_id=' . $restaurantId,
@@ -65,7 +73,9 @@ require __DIR__ . '/../include/restaurant-filter.php';
     <header class="rb-heading"><h1><?= htmlspecialcharsbx(GetMessage('RB_TABS_LABEL')) ?></h1></header>
     <nav class="rb-booking-tabs" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_TABS_LABEL')) ?>">
         <a href="booking_reservation_board.php?lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>" aria-current="page"><?= htmlspecialcharsbx(GetMessage('RB_TAB_LIST')) ?></a>
-        <a href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>"><?= htmlspecialcharsbx(GetMessage('RB_TAB_STATISTICS')) ?></a>
+        <?php if ($access->has(StaffAccess::DIRECTOR)): ?>
+        <a href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $access->allows(StaffAccess::DIRECTOR, $restaurantId) ? $restaurantId : 0 ?>"><?= htmlspecialcharsbx(GetMessage('RB_TAB_STATISTICS')) ?></a>
+        <?php endif; ?>
     </nav>
     <board-filters :value="filters" :halls="halls" :statuses="statuses" @apply="applyFilters" @reset="resetFilters"></board-filters>
     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }}</p><p v-if="notice" class="rb-alert rb-success" role="status">{{ notice }}</p>

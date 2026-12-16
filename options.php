@@ -224,40 +224,7 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
             <input type="button" id="booking-add-manager-email" value="<?= htmlspecialcharsbx(GetMessage('RB_ADD')) ?>">
         </td>
     </tr>
-    <tr class="heading"><td colspan="2"><?= GetMessage('RB_AVAILABILITY') ?></td></tr>
-    <tr>
-        <td><?= GetMessage('RB_DAYS_OFF') ?>:</td>
-        <td>
-            <?php foreach ([GetMessage('RB_MON'), GetMessage('RB_TUE'), GetMessage('RB_WED'), GetMessage('RB_THU'), GetMessage('RB_FRI'), GetMessage('RB_SAT'), GetMessage('RB_SUN')] as $index => $label): ?>
-                <label><input type="checkbox" name="CLOSED_WEEKDAYS[]" value="<?= $index + 1 ?>"
-                    <?= in_array($index + 1, $settings['CLOSED_WEEKDAYS'], true) ? 'checked' : '' ?>> <?= $label ?></label>
-            <?php endforeach; ?>
-        </td>
-    </tr>
-    <tr>
-        <td><?= GetMessage('RB_EXCEPTIONS') ?>:</td>
-        <td>
-            <div id="booking-date-exceptions">
-                <?php foreach ($settings['DATE_EXCEPTIONS'] as $index => $exception): ?>
-                    <div class="booking-exception-row">
-                        <input type="date" name="DATE_EXCEPTIONS[<?= $index ?>][DATE]" value="<?= htmlspecialcharsbx($exception['DATE']) ?>" required>
-                        <select name="DATE_EXCEPTIONS[<?= $index ?>][MODE]">
-                            <?php foreach (['closed' => GetMessage('RB_CLOSED'), 'regular' => GetMessage('RB_REGULAR_HOURS'), 'all_day' => GetMessage('RB_ALL_DAY'), 'hours' => GetMessage('RB_SPECIAL_HOURS')] as $mode => $label): ?>
-                                <option value="<?= $mode ?>" <?= $exception['MODE'] === $mode ? 'selected' : '' ?>><?= $label ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <input type="time" name="DATE_EXCEPTIONS[<?= $index ?>][OPEN_TIME]" value="<?= htmlspecialcharsbx($exception['OPEN_TIME']) ?>">
-                        <input type="time" name="DATE_EXCEPTIONS[<?= $index ?>][CLOSE_TIME]" value="<?= htmlspecialcharsbx($exception['CLOSE_TIME']) ?>">
-                        <button type="button" class="booking-remove-exception"><?= GetMessage('RB_DELETE') ?></button>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-            <button type="button" id="booking-add-exception"><?= GetMessage('RB_ADD_DATE') ?></button>
-        </td>
-    </tr>
-    <?php if ($affectedIds): ?>
-        <tr><td><?= GetMessage('RB_CONFIRMATION') ?>:</td><td><label><input type="checkbox" name="confirm_availability" value="Y" required> <?= GetMessage('RB_KEEP_RESERVATIONS') ?></label></td></tr>
-    <?php endif; ?>
+    <?php require __DIR__ . '/include/schedule-fields.php'; ?>
     <?php $tabControl->BeginNextTab(); ?>
     <tr class="heading"><td colspan="2"><?= GetMessage('RB_BITRIX24') ?></td></tr>
     <tr><td><?= GetMessage('RB_INTEGRATION') ?>:</td><td><label><input type="checkbox" name="CRM_ENABLED" value="Y" <?= $crmSettings['ENABLED'] === 'Y' ? 'checked' : '' ?>> <?= GetMessage('RB_ENABLED') ?></label></td></tr>
@@ -345,25 +312,9 @@ document.getElementById('booking-add-manager-email').addEventListener('click', f
     document.getElementById('booking-manager-emails').appendChild(row);
     input.focus();
 });
-const exceptionList = document.getElementById('booking-date-exceptions');
-document.getElementById('booking-add-exception').addEventListener('click', function () {
-    const index = Date.now();
-    const row = document.createElement('div');
-    row.className = 'booking-exception-row';
-    row.innerHTML = `<input type="date" name="DATE_EXCEPTIONS[${index}][DATE]" required>
-        <select name="DATE_EXCEPTIONS[${index}][MODE]"><option value="closed">${t('closed')}</option>
-        <option value="regular">${t('regularHours')}</option><option value="all_day">${t('allDay')}</option>
-        <option value="hours">${t('specialHours')}</option></select>
-        <input type="time" name="DATE_EXCEPTIONS[${index}][OPEN_TIME]">
-        <input type="time" name="DATE_EXCEPTIONS[${index}][CLOSE_TIME]">
-        <button type="button" class="booking-remove-exception">${t('delete')}</button>`;
-    exceptionList.appendChild(row);
-});
-exceptionList.addEventListener('click', function (event) {
-    if (event.target.classList.contains('booking-remove-exception')) {
-        event.target.closest('.booking-exception-row').remove();
-    }
-});
+</script>
+<script src="/local/js/restaurant.booking/admin/schedule.js"></script>
+<script>
 const crmMode = document.getElementById('booking-crm-mode');
 const crmCategory = document.getElementById('booking-crm-category');
 const crmStage = document.getElementById('booking-crm-stage');

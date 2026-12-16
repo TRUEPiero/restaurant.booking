@@ -88,6 +88,9 @@ final class RestaurantService
                     $id = (int)$result->getId();
                     SchemaMigrator::seedFeatures($id);
                 }
+                if (array_key_exists('staff', $input)) {
+                    StaffAccess::replace($id, $input['staff']);
+                }
                 $connection->commitTransaction();
                 return $id;
             } catch (\Throwable $error) {

@@ -53,6 +53,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
     };
 
     const ReservationTable = {
+        data() { return {canCrm: config.canCrm}; },
         props: ['items', 'total', 'page', 'loading', 'statuses', 'sort'],
         computed: {
             pageCount() { return Math.max(1, Math.ceil(this.total / 25)); },
@@ -83,7 +84,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                                 <th>{{ t('GUEST') }}</th>
                                 <th>{{ t('HALL') }} / {{ t('TABLES') }}</th>
                                 <th>{{ t('STATUS') }}</th>
-                                <th>{{ t('CRM') }}</th>
+                                <th v-if="canCrm">{{ t('CRM') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -105,7 +106,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                                 <td>
                                     <span class="rb-status" :class="'rb-status-' + item.status">{{ statuses[item.status] }}</span>
                                 </td>
-                                <td>{{ crmLabel(item.crm.status) }}</td>
+                                <td v-if="item.crm">{{ crmLabel(item.crm.status) }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -235,8 +236,8 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                         <dd>{{ detail.created }}</dd>
                         <dt>{{ t('COMMENT') }}</dt>
                         <dd class="rb-comment">{{ detail.comment || t('NO_COMMENT') }}</dd>
-                        <dt>{{ t('CRM') }}</dt>
-                        <dd>{{ crmLabel(detail.crm.status) }}<span v-if="detail.crm.error"> · {{ detail.crm.error }}</span>
+                        <dt v-if="detail.crm">{{ t('CRM') }}</dt>
+                        <dd v-if="detail.crm">{{ crmLabel(detail.crm.status) }}<span v-if="detail.crm.error"> · {{ detail.crm.error }}</span>
                             <div v-for="(url, type) in detail.crm.links" :key="type">
                                 <a :href="url" target="_blank" rel="noopener noreferrer">{{ type }} <span class="rb-direction rb-direction-diagonal" aria-hidden="true"></span>
                                 </a>

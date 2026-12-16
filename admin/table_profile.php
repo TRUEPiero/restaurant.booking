@@ -1,7 +1,7 @@
 <?php
 use Restaurant\Booking\TableProfile;
 
-if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true || !$USER->IsAdmin()) {
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true || empty($canEditTable)) {
     exit;
 }
 $APPLICATION->RestartBuffer();

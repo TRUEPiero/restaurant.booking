@@ -301,7 +301,7 @@ class ReservationService
             $locks->release();
         }
 
-        HostessUpdates::changed();
+        HostessUpdates::changed($restaurantId);
         ReservationSyncService::reservationChanged($reservationId);
         ManagerNotificationService::notifyCreated($reservationId);
         return $reservationId;
@@ -452,7 +452,7 @@ class ReservationService
         } finally {
             $locks->release();
         }
-        HostessUpdates::changed();
+        HostessUpdates::changed($restaurantId);
         ReservationSyncService::reservationChanged($reservationId);
     }
 
@@ -533,7 +533,7 @@ class ReservationService
         } finally {
             $locks->release();
         }
-        HostessUpdates::changed();
+        HostessUpdates::changed((int)$reservation['RESTAURANT_ID']);
         ReservationSyncService::reservationChanged($reservationId);
     }
 }

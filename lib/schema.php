@@ -9,7 +9,7 @@ Loc::loadMessages(__FILE__);
 
 class SchemaMigrator
 {
-    private const VERSION = 18;
+    private const VERSION = 19;
     private const MODULE = 'restaurant.booking';
     private const LOCK = 'restaurant_booking_schema';
 
@@ -127,6 +127,16 @@ class SchemaMigrator
                 }
                 if (!Option::get(self::MODULE, 'analytics_since', '')) {
                     Option::set(self::MODULE, 'analytics_since', (string)time());
+                }
+                break;
+            case 19:
+                if (!$connection->isTableExists('booking_staff_role')) {
+                    foreach (file(__DIR__ . '/../install/db/mysql/install.sql', FILE_IGNORE_NEW_LINES) as $sql) {
+                        if (str_starts_with($sql, 'CREATE TABLE booking_staff_role ')) {
+                            $connection->queryExecute(rtrim($sql, ';'));
+                            break;
+                        }
+                    }
                 }
                 break;
             case 18:
@@ -248,6 +258,7 @@ class SchemaMigrator
             13 => ['booking_table' => ['JOIN_IDS']],
             14 => ['booking_integration_log' => ['ID', 'RESERVATION_ID', 'CREATED_AT', 'PROVIDER', 'OPERATION', 'REVISION', 'ATTEMPT', 'OUTCOME', 'ERROR_CODE']],
             17 => ['booking_reservation' => ['ARRIVED_AT', 'COMPLETED_AT']],
+            19 => ['booking_staff_role' => ['RESTAURANT_ID', 'GROUP_ID', 'ROLE']],
             18 => [
                 'booking_restaurant' => ['ID', 'NAME', 'ADDRESS', 'TIMEZONE', 'ACTIVE'],
                 'booking_hall' => ['RESTAURANT_ID'],

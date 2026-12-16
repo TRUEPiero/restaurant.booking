@@ -1,4 +1,10 @@
 <?php
+$MESS['RB_STAFF'] = 'Access';
+$MESS['RB_STAFF_TITLE'] = 'Roles for groups with module access';
+$MESS['RB_STAFF_NONE'] = 'No assignment';
+$MESS['RB_STAFF_HOSTESS'] = 'Host';
+$MESS['RB_STAFF_MANAGER'] = 'Manager';
+$MESS['RB_STAFF_DIRECTOR'] = 'Restaurant director';
 $MESS['RB_LIST'] = 'Restaurants';
 $MESS['RB_CARD'] = 'Restaurant';
 $MESS['RB_ID'] = 'ID';

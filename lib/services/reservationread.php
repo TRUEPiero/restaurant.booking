@@ -15,7 +15,7 @@ final class ReservationReadService
 {
     private const PAGE_SIZE = 25;
 
-    public function __construct(private int $restaurantId = 0)
+    public function __construct(private int $restaurantId = 0, private ?array $allowed = null, private bool $withCrm = true)
     {
     }
 
@@ -26,7 +26,10 @@ final class ReservationReadService
 
     public function scope(): array
     {
-        return $this->restaurantId ? ['=RESTAURANT_ID' => $this->restaurantId] : [];
+        if ($this->restaurantId) {
+            return ['=RESTAURANT_ID' => $this->restaurantId];
+        }
+        return $this->allowed === null ? [] : ['@RESTAURANT_ID' => $this->allowed ?: [0]];
     }
 
 
@@ -140,7 +143,7 @@ final class ReservationReadService
             $items[] = self::formatRow($row);
         }
         self::attachTables($items);
-        self::attachCrm($items);
+        $this->attachCrm($items);
         return ['items' => $items, 'total' => (int)$total, 'page' => $page, 'pageSize' => self::PAGE_SIZE];
     }
 
@@ -173,7 +176,6 @@ final class ReservationReadService
             'comment' => (string)$row['COMMENT_TEXT'],
             'transitions' => ReservationStatus::getAllowedTransitions($status),
             'tables' => [],
-            'crm' => ['status' => 'not_required', 'error' => '', 'links' => []],
         ];
     }
 
@@ -198,12 +200,15 @@ final class ReservationReadService
         }
     }
 
-    private static function attachCrm(array &$items): void
+    private function attachCrm(array &$items): void
     {
+        if (!$this->withCrm) {
+            return;
+        }
         $ids = array_column($items, 'id');
         $summaries = CrmSyncService::summaries($ids);
         foreach ($items as &$item) {
-            $item['crm'] = $summaries[$item['id']] ?? $item['crm'];
+            $item['crm'] = $summaries[$item['id']] ?? ['status' => 'not_required', 'error' => '', 'links' => []];
         }
         unset($item);
     }
@@ -219,7 +224,7 @@ final class ReservationReadService
         }
         $items = [self::formatRow($row)];
         self::attachTables($items);
-        self::attachCrm($items);
+        $this->attachCrm($items);
         return $items[0];
     }
 

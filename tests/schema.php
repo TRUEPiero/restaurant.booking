@@ -124,6 +124,10 @@ namespace Bitrix\Main {
     SchemaMigrator::upgrade();
     assert(!$db->writes && !$db->locked);
 
+    unset($db->fields['booking_staff_role']);
+    Option::$values['schema_version'] = '18';
+    SchemaMigrator::upgrade();
+    assert($db->fields == $expected);
     $started = Option::$values['analytics_since'];
     $db->migrateRestaurants = true;
     unset($db->fields['booking_restaurant']);
@@ -149,12 +153,12 @@ namespace Bitrix\Main {
     unset($db->fields['booking_table']['CAPACITY'], $db->fields['booking_table']['JOIN_IDS']);
     Option::$values['schema_version'] = '0';
     SchemaMigrator::upgrade();
-    assert($db->fields == $expected && Option::$values['schema_version'] === '18');
+    assert($db->fields == $expected && Option::$values['schema_version'] === '19');
     foreach (['14', '15'] as $previous) {
         unset($db->fields['booking_feature'], $db->fields['booking_hall_media']);
         Option::$values['schema_version'] = Option::$values['schema_checked'] = $previous;
         SchemaMigrator::upgrade();
-        assert($db->fields == $expected && Option::$values['schema_version'] === '18');
+        assert($db->fields == $expected && Option::$values['schema_version'] === '19');
     }
     assert(count(\Restaurant\Booking\Repo\FeatureTable::$rows) === 6);
     $db->writes = [];
@@ -178,7 +182,7 @@ namespace Bitrix\Main {
 
     // Второй процесс прочитал старую версию до завершения первого.
     Option::$values['schema_version'] = '10';
-    $db->committedVersion = '18';
+    $db->committedVersion = '19';
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes && !$db->locked);

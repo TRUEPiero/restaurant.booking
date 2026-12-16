@@ -55,6 +55,12 @@ for ($i = 0; $i < 4; $i++) {
     Fixture::$records[Queue::class][] = ['CREATED_AT' => new DateTimeImmutable('2024-01-02'),
         'STATUS' => $i ? Queue::STATUS_WAITING : Queue::STATUS_BOOKED, 'RESERVATION_ID' => $i ? null : 3];
 }
+Fixture::$records[Visit::class][0]['RESTAURANT_ID'] = 2;
+$restricted = (new BookingAnalytics(0, [1]))->report($params);
+$restrictedMetrics = array_column($restricted['metrics'], 'values', 'key');
+assert($restrictedMetrics['RETURNING'][0] === 0.0);
+assert($restrictedMetrics['PARTY'][0] === 4.0);
+Fixture::$records[Visit::class] = $rows;
 $report = $service->report($params);
 $metrics = array_column($report['metrics'], 'values', 'key');
 assert($metrics['DURATION'][0] === 90.0 && $metrics['PARTY'][0] === 4.0);

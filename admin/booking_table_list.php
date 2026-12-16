@@ -1,4 +1,5 @@
 <?php
+use Restaurant\Booking\StaffAccess;
 require_once $_SERVER["DOCUMENT_ROOT"] . "/bitrix/modules/main/include/prolog_admin_before.php"; // первый общий пролог
 
 // подключим языковой файл
@@ -6,24 +7,20 @@ IncludeModuleLangFile(__FILE__);
 CModule::IncludeModule("restaurant.booking");
 use Restaurant\Booking\Repo\TableRepositoryTable;
 
-if (!$USER->IsAdmin()) {
-    $APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+$access = StaffAccess::current();
+$restaurants = $access->restaurants(StaffAccess::MANAGER);
+if (!$restaurants) {
+    $APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+    return;
 }
-
-$canEdit = false;
-$canDelete = false;
-
-if ($USER->isAdmin())
-{
-    $canEdit = $canDelete = true;
-}
+$canEdit = $canDelete = $access->has(StaffAccess::DIRECTOR);
 
 global $APPLICATION, $USER, $USER_FIELD_MANAGER;
 $sTableID = 'booking_table'; // ID таблицы
 $oSort = new CAdminSorting($sTableID, "ID", "desc"); // объект сортировки
 $lAdmin = new CAdminList($sTableID, $oSort); // основной объект списка
 $APPLICATION->SetTitle(GetMessage('RB_TABLES'));
-$arFilter = [];
+$arFilter = ['@HALL.RESTAURANT_ID' => array_keys($restaurants)];
 $arSelect = [];
 $arSelect = [
     'ID',
@@ -76,7 +73,8 @@ if (CheckFilter()) {
 // ******************************************************************** //
 
 // сохранение отредактированных элементов
-if ($lAdmin->EditAction() && $USER->IsAdmin()) {
+if ($lAdmin->EditAction()) {
+    $access->requireBatch(false, array_keys($FIELDS));
     // пройдем по списку переданных элементов
     foreach ($FIELDS as $ID => $arFields) {
         if (!$lAdmin->IsUpdated($ID)) {
@@ -108,9 +106,10 @@ if ($lAdmin->EditAction() && $USER->IsAdmin()) {
 }
 
 // обработка одиночных и групповых действий
-if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
+if (($arID = $lAdmin->GroupAction())) {
     // Если выбрано "Для всех элементов"
     if (($_REQUEST['action_target'] ?? '') === 'selected') {
+        $arID = [];
         $rsData = TableRepositoryTable::getList([
             'select' => ['ID'],
             'filter' => $arFilter,
@@ -122,6 +121,7 @@ if (($arID = $lAdmin->GroupAction()) && $USER->IsAdmin()) {
     }
 
     // Обработка одиночных и групповых действий
+    $access->requireBatch(false, $arID);
     foreach (array_unique($arID) as $ID) {
         $ID = (int)$ID;
 
@@ -202,14 +202,21 @@ $lAdmin->AddHeaders([
 ]);
 
 // Тело
-$restaurants = \Restaurant\Booking\RestaurantService::list();
+
 while ($arRes = $rsData->NavNext(true, "f_")):
     $prefix = count($restaurants) > 1 ? ($restaurants[$arRes['HALL_OWNER']]['LABEL'] ?? '') . ' / ' : '';
     $row = $lAdmin->AddRow($f_ID, $arRes);
-    $row->AddInputField('NAME', array("size" => 20));
-    $row->AddCheckField("ACTIVE");
+    $editable = $access->allows(StaffAccess::DIRECTOR, (int)$arRes['HALL_OWNER']);
+    if ($editable) {
+        $row->AddInputField('NAME', array("size" => 20));
+        $row->AddCheckField("ACTIVE");
+    }
 
-    $row->AddViewField('HALL', '<a href="/bitrix/admin/booking_hall_list.php?PAGEN_1=&SIZEN_1=20&lang=' . LANGUAGE_ID . '&set_filter=Y&adm_filter_applied=0&find_id=' . (int)$arRes['HALL_ID'] . '">' . htmlspecialcharsbx($prefix . $arRes['HALL_NAME']) . '</a>');
+    if ($editable) {
+        $row->AddViewField('HALL', '<a href="/bitrix/admin/booking_hall_list.php?PAGEN_1=&SIZEN_1=20&lang=' . LANGUAGE_ID . '&set_filter=Y&adm_filter_applied=0&find_id=' . (int)$arRes['HALL_ID'] . '">' . htmlspecialcharsbx($prefix . $arRes['HALL_NAME']) . '</a>');
+    } else {
+        $row->AddViewField('HALL', htmlspecialcharsbx($prefix . $arRes['HALL_NAME']));
+    }
 
     // сформируем контекстное меню
     $arActions = array();
@@ -218,12 +225,12 @@ while ($arRes = $rsData->NavNext(true, "f_")):
     $arActions[] = array(
         "ICON" => "edit",
         "DEFAULT" => true,
-        "TEXT" => GetMessage('RB_EDIT_TABLE'),
+        "TEXT" => GetMessage($editable ? 'RB_EDIT_TABLE' : 'RB_RESTRICTIONS'),
         "ACTION" => $lAdmin->ActionRedirect("booking_table_edit.php?ID=" . $f_ID)
     );
 
     // удаление элемента
-    if ($canDelete) {
+    if ($editable) {
         $arActions[] = array(
             "ICON" => "delete",
             "TEXT" => GetMessage('RB_DELETE_TABLE'),
@@ -252,9 +259,11 @@ $lAdmin->AddFooter(
 );
 
 // групповые действия
+if ($canDelete) {
 $lAdmin->AddGroupActionTable(array(
     "delete" => GetMessage("MAIN_ADMIN_LIST_DELETE"),
 ));
+}
 
 //добавление элемента
 $menu = array();

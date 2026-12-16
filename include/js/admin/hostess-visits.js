@@ -104,13 +104,15 @@ window.bookingHostessVisits = function (context) {
             sourceName(item) { return this.t('SOURCE_' + (item.source || 'public').toUpperCase()); },
         },
         template: `
-            <article class="rb-hostess-visit">
+            <article :id="'rb-shift-visit-' + item.id" class="rb-hostess-visit">
                 <div class="rb-hostess-visit-heading">
                     <a :href="detailUrl(item.id)"><strong>#{{ item.id }} · {{ guestName(item) }}</strong></a>
                     <span class="rb-status" :class="'rb-status-' + item.status">{{ statuses[item.status] }}</span>
                 </div>
                 <div>{{ item.start }} – {{ item.end }} · {{ t('GUESTS') }}: {{ item.guests }}</div>
                 <div class="rb-hostess-source">{{ sourceName(item) }}</div>
+                <div v-if="item.phone">{{ item.phone }}</div>
+                <div v-if="item.comment" class="rb-hostess-source">{{ item.comment }}</div>
                 <div v-if="item.tables.length">{{ item.hallName }} · {{ tableNames(item) }}</div>
                 <div class="rb-hostess-actions">
                     <button v-if="item.canAssign" type="button" class="rb-button"

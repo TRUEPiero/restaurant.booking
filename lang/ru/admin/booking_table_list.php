@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_RESTRICTIONS'] = 'Ограничения';
 $MESS['RB_RECORD_NOT_FOUND'] = 'Запись с ID #ID# не найдена';
 $MESS ['TABLE_ADMIN_ROWS_ADD_NEW_BUTTON'] = 'Создать стол';
 $MESS['RB_TABLES'] = 'Столы';
