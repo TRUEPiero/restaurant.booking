@@ -84,7 +84,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                                 <th>{{ t('GUEST') }}</th>
                                 <th>{{ t('HALL') }} / {{ t('TABLES') }}</th>
                                 <th>{{ t('STATUS') }}</th>
-                                <th v-if="canCrm">{{ t('CRM') }}</th>
+                                <th v-if="canCrm">{{ t('CRM_HEADER') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -106,7 +106,11 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                                 <td>
                                     <span class="rb-status" :class="'rb-status-' + item.status">{{ statuses[item.status] }}</span>
                                 </td>
-                                <td v-if="item.crm">{{ crmLabel(item.crm.status) }}</td>
+                                <td v-if="item.integrations">
+                                    <div v-for="(result, provider) in item.integrations" :key="provider">
+                                        {{ t('LOG_' + provider.toUpperCase()) }} · {{ crmLabel(result.status) }}
+                                    </div>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -194,7 +198,15 @@ BookingWorkspace.mount('booking-board', (root, config) => {
             ...formatters,
             closeDetail() { if (!this.saving) this.$emit('close'); },
             changeStatus(status) { this.save('status', {status}); },
-            retryCrm() { this.save('crm_retry'); },
+            retryCrm(provider, result) {
+                let resolution = '';
+                if (result.pending) {
+                    const entity = this.t('AMO_' + result.pending.toUpperCase());
+                    resolution = window.prompt(entity + ' · ' + this.t('AMO_VERIFY'));
+                    if (!resolution) return;
+                }
+                this.save('crm_retry', {provider, resolution});
+            },
             async save(action, params = {}) {
                 if (this.saving) return;
                 this.saving = true;
@@ -236,14 +248,18 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                         <dd>{{ detail.created }}</dd>
                         <dt>{{ t('COMMENT') }}</dt>
                         <dd class="rb-comment">{{ detail.comment || t('NO_COMMENT') }}</dd>
-                        <dt v-if="detail.crm">{{ t('CRM') }}</dt>
-                        <dd v-if="detail.crm">{{ crmLabel(detail.crm.status) }}<span v-if="detail.crm.error"> · {{ detail.crm.error }}</span>
-                            <div v-for="(url, type) in detail.crm.links" :key="type">
-                                <a :href="url" target="_blank" rel="noopener noreferrer">{{ type }} <span class="rb-direction rb-direction-diagonal" aria-hidden="true"></span>
-                                </a>
-                            </div>
-                            <button v-if="detail.crm.status === 'error'" class="rb-button" :disabled="saving" @click="retryCrm">{{ t('CRM_RETRY') }}</button>
-                        </dd>
+                        <template v-for="(result, provider) in detail.integrations">
+                            <dt :key="provider">{{ t('LOG_' + provider.toUpperCase()) }}</dt>
+                            <dd :key="provider + '-result'">{{ crmLabel(result.status) }}
+                                <span v-if="result.error"> · {{ t(result.error) }}</span>
+                                <div v-if="result.multiple">{{ t('AMO_MULTIPLE') }}</div>
+                                <div v-for="(url, type) in result.links" :key="provider + type">
+                                    <a :href="url" target="_blank" rel="noopener noreferrer">{{ type }} <span class="rb-direction rb-direction-diagonal" aria-hidden="true"></span>
+                                    </a>
+                                </div>
+                                <button v-if="result.status === 'error'" class="rb-button" :disabled="saving" @click="retryCrm(provider, result)">{{ t('CRM_RETRY') }}</button>
+                            </dd>
+                        </template>
                     </dl>
                     <details v-if="detail.journal && detail.journal.length">
                         <summary>{{ t('LOG') }}</summary>
@@ -253,7 +269,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                             <span v-if="Number(entry.REVISION)"> · {{ t('LOG_VERSION') }} {{ entry.REVISION }}</span>
                             · {{ t('LOG_ATTEMPT') }} {{ entry.ATTEMPT }}
                             · {{ t('LOG_' + entry.OUTCOME.toUpperCase()) }}
-                            <span v-if="entry.ERROR_CODE"> · {{ entry.ERROR_CODE }}</span>
+                            <span v-if="entry.ERROR_CODE"> · {{ t(entry.ERROR_CODE) }}</span>
                         </p>
                     </details>
                     <div class="rb-actions">

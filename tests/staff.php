@@ -76,9 +76,13 @@ namespace {
     assert(!Access::current()->has(Access::ADMIN));
     assert(Access::requiredRole('unknown') === null);
     assert(Access::requiredRole('crm_retry') === Access::ADMIN);
+    foreach ([1, 2, 3] as $restaurant) {
+        assert(!Access::current()->allows(Access::requiredRole('crm_retry'), $restaurant));
+    }
     $USER->active = [2, 3];
     assert(!Access::current()->allows(Access::MANAGER, 1));
     assert(Access::current()->allows(Access::HOSTESS, 1));
+    assert(!Access::current()->allows(Access::requiredRole('crm_retry'), 1));
     $USER->right = 'D';
     assert(!Access::current()->has(Access::HOSTESS));
     $USER->right = 'R';

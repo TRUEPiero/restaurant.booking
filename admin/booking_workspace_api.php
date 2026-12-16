@@ -117,7 +117,26 @@ try {
             );
             $data = $read->detail($reservationId);
         } elseif ($action === 'crm_retry') {
-            CrmSyncService::retry((int)$request->getPost('id'));
+            $provider = $request->getPost('provider') ?? CrmSyncService::PROVIDER_CODE;
+            if (!$USER->IsAdmin()) {
+                throw new \RuntimeException(GetMessage('RB_REQUEST_FAILED'));
+            }
+            if ($provider === \Restaurant\Booking\AmoSync::PROVIDER_CODE) {
+                try {
+                    \Restaurant\Booking\AmoSync::reconcile(
+                        (int)$request->getPost('id'), $restaurantId, (string)$request->getPost('resolution')
+                    );
+                } catch (\RuntimeException $error) {
+                    if (!in_array($error->getMessage(), ['AMO_INVALID', 'AMO_STATE'], true)) {
+                        throw $error;
+                    }
+                    throw new \DomainException(GetMessage('RB_REQUEST_FAILED'), 0, $error);
+                }
+            } elseif ($provider === CrmSyncService::PROVIDER_CODE) {
+                CrmSyncService::retry((int)$request->getPost('id'));
+            } else {
+                throw new \InvalidArgumentException(GetMessage('RB_REQUEST_FAILED'));
+            }
         } elseif ($action === 'assign' || $action === 'move') {
             $interval = $action === 'move'
                 ? ReservationService::parseVisitInterval($request->getPost('start'), $request->getPost('end'))

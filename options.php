@@ -6,6 +6,8 @@ use Restaurant\Booking\AvailabilityService;
 use Restaurant\Booking\CrmSettings;
 use Restaurant\Booking\CrmClient;
 use Restaurant\Booking\CrmCatalog;
+use Restaurant\Booking\AmoConnection;
+use Restaurant\Booking\AmoSettings;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
@@ -29,6 +31,12 @@ if (!isset($restaurants[$restaurantId]) || ($_SERVER['REQUEST_METHOD'] === 'POST
     CAdminMessage::ShowMessage(GetMessage('RB_CHECK_SETTINGS'));
     return;
 }
+if (isset($_GET['amo_fragment'])) {
+    $APPLICATION->RestartBuffer();
+    header('Cache-Control: no-store');
+    require __DIR__ . '/admin/amo_settings.php';
+    exit;
+}
 $settings = BookingSettings::get($restaurantId);
 $savedSettings = $settings;
 $message = null;
@@ -43,21 +51,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
         if (!check_bitrix_sessid()) {
             throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
-        $crmSettings = [
-            'ENABLED' => isset($_POST['CRM_ENABLED']) ? 'Y' : 'N',
-            'MODE' => (string)($_POST['CRM_MODE'] ?? ''),
-            'RESPONSIBLE_ID' => (int)($_POST['CRM_RESPONSIBLE_ID'] ?? 0),
-            'CATEGORY_ID' => (int)($_POST['CRM_CATEGORY_ID'] ?? 0),
-            'STAGE_ID' => (string)($_POST['CRM_STAGE_ID'] ?? ''),
-            'FIELD_MAP' => $_POST['CRM_FIELD_MAP'] ?? null,
-            'LEAD_FIELD_MAP' => $_POST['CRM_LEAD_FIELD_MAP'] ?? null,
-        ];
-        CrmSettings::save($crmSettings, trim((string)($_POST['CRM_WEBHOOK'] ?? '')), $restaurantId);
-        $crmSettings = CrmSettings::get($restaurantId);
-        $crmWebhook = CrmSettings::webhook($restaurantId);
+        $amoChanged = isset($_POST['AMO_SAVE']);
+        if ($amoChanged) {
+            $input = $_POST['AMO'] ?? [];
+            AmoSettings::save($restaurantId, $input);
+        }
+        if (!$amoChanged || isset($_POST['B24_SAVE'])) {
+            $crmSettings = [
+                'ENABLED' => isset($_POST['CRM_ENABLED']) ? 'Y' : 'N',
+                'MODE' => (string)($_POST['CRM_MODE'] ?? ''),
+                'RESPONSIBLE_ID' => (int)($_POST['CRM_RESPONSIBLE_ID'] ?? 0),
+                'CATEGORY_ID' => (int)($_POST['CRM_CATEGORY_ID'] ?? 0),
+                'STAGE_ID' => (string)($_POST['CRM_STAGE_ID'] ?? ''),
+                'FIELD_MAP' => $_POST['CRM_FIELD_MAP'] ?? null,
+                'LEAD_FIELD_MAP' => $_POST['CRM_LEAD_FIELD_MAP'] ?? null,
+            ];
+            CrmSettings::save($crmSettings, trim((string)($_POST['CRM_WEBHOOK'] ?? '')), $restaurantId);
+            $crmSettings = CrmSettings::get($restaurantId);
+            $crmWebhook = CrmSettings::webhook($restaurantId);
+        }
         $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_INTEGRATION_SAVED'), 'TYPE' => 'OK']);
     } catch (\Throwable $error) {
-        $crmError = $error instanceof \InvalidArgumentException ? $error->getMessage() : GetMessage('RB_INTEGRATION_ERROR');
+        $crmError = !empty($amoChanged) ? GetMessage(AmoConnection::messageKey($error))
+            : ($error instanceof \InvalidArgumentException ? $error->getMessage() : GetMessage('RB_INTEGRATION_ERROR'));
         $message = new CAdminMessage(['MESSAGE' => $crmError, 'TYPE' => 'ERROR']);
     }
 }
@@ -152,6 +168,8 @@ $arAllOptions = array(
         Array("ALL_DAY", GetMessage('RB_ALL_DAY'), $settings['ALL_DAY'], Array("checkbox", "Y")),
         Array("OPEN_TIME", GetMessage('RB_OPEN_TIME'), $settings['OPEN_TIME'], Array("text", 5)),
         Array("CLOSE_TIME", GetMessage('RB_CLOSE_TIME'), $settings['CLOSE_TIME'], Array("text", 5)),
+    ),
+    'halls' => [
         GetMessage('RB_HALL_MAPS'),
         ['CAPACITY_MODE', GetMessage('RB_CAPACITY_MODE'), $settings['CAPACITY_MODE'], ['selectbox', [
             BookingSettings::CAPACITY_WARN => GetMessage('RB_CAPACITY_WARN'),
@@ -159,37 +177,17 @@ $arAllOptions = array(
             BookingSettings::CAPACITY_OFF => GetMessage('RB_CAPACITY_OFF'),
         ]]],
         Array("COMBINE_HALLS", GetMessage('RB_COMBINE_HALLS'), $settings['COMBINE_HALLS'], Array("checkbox", "Y")),
-
-		// Array("server_name", GetMessage("MAIN_OPTION_SERVERNAME"), $SERVER_NAME, Array("text", 30)),
-		// Array("error_reporting", GetMessage("MAIN_ERROR_REPORTING"), E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE, Array("selectbox", Array(E_COMPILE_ERROR|E_ERROR|E_CORE_ERROR|E_PARSE=>GetMessage("MAIN_OPTION_ERROR1"), E_ALL^E_NOTICE=>GetMessage("MAIN_OPTION_ERROR2"), 0=>GetMessage("MAIN_OPTION_ERROR3")))),
-		// Array("use_hot_keys", GetMessage("main_options_use_hot_keys"), "Y", Array("checkbox", "Y")),
-		// Array("smile_gallery_id", GetMessage("MAIN_OPTIONS_SMILE_GALLERY_ID"), 0, Array("selectbox", $arSmileGallery)),
-
-		// GetMessage("MAIN_OPTIONS_COOKIES"),
-		// Array("cookie_name", GetMessage("MAIN_PREFIX"), "BITRIX_SM", Array("text", 30)),
-		// Array("ALLOW_SPREAD_COOKIE", GetMessage("MAIN_OPTION_ALLOW_SPREAD_COOKIE1"), "Y", Array("checkbox", "Y")),
-		// Array("use_secure_password_cookies", GetMessage("MAIN_OPTION_USE_SECURE_PASSWORD_COOKIE1"), "N", Array("checkbox", "Y")),
-		// Array("auth_multisite", GetMessage("MAIN_OPTION_AUTH_TO_ALL_DOM1"), "N", Array("checkbox", "Y")),
-
-		// GetMessage("MAIN_OPTIONS_IMAGE_EDITOR"),
-		// Array("imageeditor_proxy_enabled", GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED"), "N", array("selectbox", [
-		// 	"N" => GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED_NO"),
-		// 	"Y" => GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED_YES_FOR_ALL"),
-		// 	"YWL" => GetMessage("MAIN_OPTION_IMAGE_EDITOR_PROXY_ENABLED_YES_FROM_WHITE_LIST"),
-		// ])),
-	),
-	"notifications" => [
+    ],
+    'notifications' => [
         GetMessage('RB_NOTIFICATIONS'),
         ["NOTIFY_MANAGER", GetMessage('RB_NOTIFY_MANAGER'), $settings['NOTIFY_MANAGER'], ["checkbox", "Y"]],
     ],
-    "availability" => [GetMessage('RB_AVAILABILITY')],
-	"integrations" => array(),
 );
 $emailValues = $_POST['MANAGER_EMAILS'] ?? $settings['MANAGER_EMAILS'];
 $emailRows = is_array($emailValues)
     ? array_values(array_filter($emailValues, 'is_string'))
     : preg_split('/[,;\r\n]+/', $emailValues);
-$emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
+$emailRows = array_pad($emailRows, max(1, count($emailRows)), '');
 ?>
 
 <?php if (count($restaurants) > 1): ?>
@@ -203,15 +201,20 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
         </select>
     </label></p>
 <?php endif; ?>
+<form id="rb-amo-start" action="<?= AmoConnection::ENDPOINT ?>" method="post">
+    <?= bitrix_sessid_post() ?>
+    <input type="hidden" name="restaurant_id" value="<?= $restaurantId ?>">
+</form>
 <form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>?mid=restaurant.booking&amp;lang=<?= LANGUAGE_ID ?>&amp;restaurant_id=<?= $restaurantId ?>">
     <input type="hidden" name="restaurant_id" value="<?= $restaurantId ?>">
     <?= bitrix_sessid_post() ?>
     <?php
     $tabControl->Begin();
-    $tabControl->BeginNextTab(); 
-
-    ShowParamsHTMLByArray($arAllOptions['main'])
+    $tabControl->BeginNextTab();
     ?>
+    <?php ShowParamsHTMLByArray($arAllOptions['main']); ?>
+    <?php require __DIR__ . '/include/schedule-fields.php'; ?>
+    <?php ShowParamsHTMLByArray($arAllOptions['halls']); ?>
     <?php ShowParamsHTMLByArray($arAllOptions['notifications']); ?>
     <tr>
         <td><?= GetMessage('RB_EMAIL_ADDRESSES') ?>:</td>
@@ -224,11 +227,14 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
             <input type="button" id="booking-add-manager-email" value="<?= htmlspecialcharsbx(GetMessage('RB_ADD')) ?>">
         </td>
     </tr>
-    <?php require __DIR__ . '/include/schedule-fields.php'; ?>
     <?php $tabControl->BeginNextTab(); ?>
+    <tr><td colspan="2">
+    <div class="rb-integrations">
+    <section class="rb-crm">
+    <table class="adm-detail-content-table edit-table rb-crm-fields"><tbody>
     <tr class="heading"><td colspan="2"><?= GetMessage('RB_BITRIX24') ?></td></tr>
     <tr><td><?= GetMessage('RB_INTEGRATION') ?>:</td><td><label><input type="checkbox" name="CRM_ENABLED" value="Y" <?= $crmSettings['ENABLED'] === 'Y' ? 'checked' : '' ?>> <?= GetMessage('RB_ENABLED') ?></label></td></tr>
-    <tr><td><?= GetMessage('RB_WEBHOOK') ?>:</td><td>
+    <tr class="rb-crm-connection"><td><?= GetMessage('RB_WEBHOOK') ?>:</td><td>
         <input type="url" name="CRM_WEBHOOK" id="booking-crm-webhook" size="55" autocomplete="off" value="" placeholder="https://portal.bitrix24.ru/rest/1/token/">
         <div id="booking-crm-connection"><?= $crmWebhook !== '' ? GetMessage('RB_WEBHOOK_SET') : GetMessage('RB_WEBHOOK_HINT') ?></div>
     </td></tr>
@@ -241,7 +247,9 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
         <option value="0"><?= GetMessage('RB_SELECT_EMPLOYEE') ?></option>
         <?php foreach ($crmCatalog['users'] ?? [] as $employee): ?>
             <?php $employeeName = trim(($employee['NAME'] ?? '') . ' ' . ($employee['LAST_NAME'] ?? ''))
-                ?: ($employee['LOGIN'] ?? $employee['EMAIL'] ?? '#' . (int)$employee['ID']); ?>
+                ?: trim((string)($employee['LOGIN'] ?? ''))
+                ?: trim((string)($employee['EMAIL'] ?? ''))
+                ?: GetMessage('RB_EMPLOYEE_UNNAMED', ['#ID#' => (int)$employee['ID']]); ?>
             <option value="<?= (int)$employee['ID'] ?>" <?= (int)$crmSettings['RESPONSIBLE_ID'] === (int)$employee['ID'] ? 'selected' : '' ?>><?= htmlspecialcharsbx($employeeName) ?></option>
         <?php endforeach; ?>
     </select></td></tr>
@@ -262,13 +270,14 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
     </select></td></tr>
     <?php foreach (['deal' => ['class' => 'booking-crm-deal', 'title' => GetMessage('RB_DEAL_FIELDS'), 'name' => 'CRM_FIELD_MAP', 'key' => 'FIELD_MAP'],
         'lead' => ['class' => 'booking-crm-lead', 'title' => GetMessage('RB_LEAD_FIELDS'), 'name' => 'CRM_LEAD_FIELD_MAP', 'key' => 'LEAD_FIELD_MAP']] as $entity => $group): ?>
-        <tr class="<?= $group['class'] ?> booking-crm-subheading"><td></td><td>
-            <div class="booking-crm-subheading__title"><?= $group['title'] ?></div>
-            <div class="booking-crm-subheading__description"><?= GetMessage('RB_EMPTY_FIELD_HINT') ?></div>
-        </td></tr>
+        <tr class="<?= $group['class'] ?>"><td colspan="2">
+            <details>
+                <summary><?= $group['title'] ?></summary>
+                <p><?= GetMessage('RB_EMPTY_FIELD_HINT') ?></p>
+                <table class="adm-detail-content-table edit-table rb-crm-fields">
         <?php foreach (['VISIT_AT' => GetMessage('RB_VISIT_AT'), 'VISIT_END_AT' => GetMessage('RB_VISIT_END_AT'), 'GUEST_COUNT' => GetMessage('RB_GUEST_COUNT'), 'HALL' => GetMessage('RB_HALL'), 'TABLES' => GetMessage('RB_TABLES'), 'COMMENT' => GetMessage('RB_COMMENT'), 'STATUS' => GetMessage('RB_RESERVATION_STATUS')] as $property => $label): ?>
             <?php $selectedField = (string)($crmSettings[$group['key']][$property] ?? ''); ?>
-            <tr class="<?= $group['class'] ?>"><td><?= $label ?>:</td><td>
+            <tr><td><?= $label ?>:</td><td>
                 <select name="<?= $group['name'] ?>[<?= $property ?>]" data-crm-property="<?= $property ?>" data-crm-entity="<?= $entity ?>" data-allowed-types="<?= implode(',', CrmSettings::FIELD_TYPES[$property]) ?>">
                     <option value=""><?= GetMessage('RB_SKIP_FIELD') ?></option>
                     <?php foreach ($crmCatalog[$entity . 'Fields'] ?? [] as $field): ?>
@@ -279,9 +288,22 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
                 </select>
             </td></tr>
         <?php endforeach; ?>
-        <tr class="<?= $group['class'] ?>"><td></td><td><?= GetMessage('RB_COMMENT_HINT', ['#ENTITY#' => $entity === 'lead' ? GetMessage('RB_LEAD_GENITIVE') : GetMessage('RB_DEAL_GENITIVE')]) ?></td></tr>
+                </table>
+                <p><?= GetMessage('RB_COMMENT_HINT', ['#ENTITY#' => $entity === 'lead' ? GetMessage('RB_LEAD_GENITIVE') : GetMessage('RB_DEAL_GENITIVE')]) ?></p>
+            </details>
+        </td></tr>
     <?php endforeach; ?>
-    <?php if ($crmError !== ''): ?><tr><td></td><td><?= htmlspecialcharsbx($crmError) ?></td></tr><?php endif; ?>
+    <?php if ($crmError !== ''): ?><tr><td colspan="2" role="alert"><?= htmlspecialcharsbx($crmError) ?></td></tr><?php endif; ?>
+    </tbody></table>
+    </section>
+    <section class="rb-crm">
+    <table class="adm-detail-content-table edit-table rb-crm-fields"><tbody>
+    <?php require __DIR__ . '/admin/amo_settings.php'; ?>
+    <tr id="rb-amo-end" hidden><td colspan="2"></td></tr>
+    </tbody></table>
+    </section>
+    </div>
+    </td></tr>
     <?php $tabControl->Buttons(['disabled' => false]); ?>
     <?php $tabControl->End(); ?>
 </form>
@@ -296,6 +318,7 @@ const bookingMessages = <?= \Bitrix\Main\Web\Json::encode([
     'webhookHint' => GetMessage('RB_WEBHOOK_HINT'),
     'loadingCatalog' => GetMessage('RB_LOADING_CATALOG'),
     'catalogFailed' => GetMessage('RB_CATALOG_FAILED'),
+    'unnamedEmployee' => GetMessage('RB_EMPLOYEE_UNNAMED'),
     'selectEmployee' => GetMessage('RB_SELECT_EMPLOYEE'),
     'skipField' => GetMessage('RB_SKIP_FIELD'),
     'catalogLoaded' => GetMessage('RB_CATALOG_LOADED'),
@@ -362,7 +385,7 @@ async function loadCrmCatalog() {
         crmResponsible.replaceChildren(new Option(t('selectEmployee'), '0'));
         catalog.users.forEach(employee => {
             const name = [employee.NAME, employee.LAST_NAME].filter(Boolean).join(' ')
-                || employee.LOGIN || employee.EMAIL || '#' + employee.ID;
+                || employee.LOGIN || employee.EMAIL || t('unnamedEmployee').replace('#ID#', employee.ID);
             crmResponsible.add(new Option(name, String(employee.ID)));
         });
         crmResponsible.value = responsibleId;
@@ -411,7 +434,58 @@ crmMode.addEventListener('change', updateCrmStages);
 crmCategory.addEventListener('change', updateCrmStages);
 crmWebhook.addEventListener('change', loadCrmCatalog);
 updateCrmStages();
-crmMode.closest('form').addEventListener('submit', function (event) {
+const integrationForm = crmMode.closest('form');
+const amoStart = document.getElementById('rb-amo-start');
+let amoWindow;
+amoStart.addEventListener('submit', () => {
+    const name = 'rbAmo' + Date.now();
+    amoWindow = window.open('', name, 'popup,width=750,height=620,resizable=yes,scrollbars=yes');
+    amoStart.target = amoWindow ? name : '_self';
+});
+
+function initAmoStages() {
+    const pipeline = integrationForm.elements['AMO[CATEGORY_ID]'];
+    const stage = integrationForm.elements['AMO[STAGE_ID]'];
+    if (!pipeline || !stage) return;
+    function update() {
+        for (const option of stage.querySelectorAll('[data-pipeline]')) {
+            option.hidden = option.disabled = option.dataset.pipeline !== pipeline.value;
+            if (option.disabled && option.selected) stage.value = '';
+        }
+    }
+    pipeline.addEventListener('change', update);
+    update();
+}
+initAmoStages();
+
+window.addEventListener('message', async event => {
+    if (!amoWindow || event.origin !== location.origin || event.source !== amoWindow
+        || event.data?.type !== 'rb-amo-connected' || event.data.restaurant !== <?= (int)$restaurantId ?>) return;
+    amoWindow = null;
+    try {
+        const url = new URL(integrationForm.action);
+        url.searchParams.set('amo_fragment', 'Y');
+        const response = await fetch(url, {cache: 'no-store'});
+        const rows = document.createElement('tbody');
+        rows.innerHTML = await response.text();
+        if (!response.ok || !rows.querySelector('#rb-amo-header')) throw new Error();
+        const range = document.createRange();
+        range.setStartBefore(document.getElementById('rb-amo-header'));
+        range.setEndBefore(document.getElementById('rb-amo-end'));
+        range.deleteContents();
+        document.getElementById('rb-amo-end').before(...rows.children);
+        delete integrationForm.dataset.amo;
+        initAmoStages();
+    } catch {
+        document.getElementById('rb-amo-feedback').textContent = <?= \Bitrix\Main\Web\Json::encode(GetMessage('RB_AMO_REFRESH')) ?>;
+    }
+});
+integrationForm.addEventListener('change', event => {
+    const name = event.target.name || '';
+    if (name.startsWith('AMO[')) integrationForm.dataset.amo = 'Y';
+    if (name.startsWith('CRM_')) integrationForm.dataset.b24 = 'Y';
+});
+integrationForm.addEventListener('submit', function (event) {
     if (!event.submitter || !['save', 'apply'].includes(event.submitter.name)
         || crmMode.offsetParent === null) return;
     if (document.querySelector('[name="CRM_ENABLED"]').checked
@@ -419,6 +493,14 @@ crmMode.closest('form').addEventListener('submit', function (event) {
         event.preventDefault();
         loadCrmCatalog();
         return;
+    }
+    for (const key of ['amo', 'b24']) {
+        if (!this.dataset[key]) continue;
+        const dirty = document.createElement('input');
+        dirty.type = 'hidden';
+        dirty.name = key.toUpperCase() + '_SAVE';
+        dirty.value = 'Y';
+        this.appendChild(dirty);
     }
     const marker = document.createElement('input');
     marker.type = 'hidden';

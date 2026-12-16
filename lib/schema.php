@@ -9,7 +9,7 @@ Loc::loadMessages(__FILE__);
 
 class SchemaMigrator
 {
-    private const VERSION = 19;
+    private const VERSION = 20;
     private const MODULE = 'restaurant.booking';
     private const LOCK = 'restaurant_booking_schema';
 
@@ -127,6 +127,27 @@ class SchemaMigrator
                 }
                 if (!Option::get(self::MODULE, 'analytics_since', '')) {
                     Option::set(self::MODULE, 'analytics_since', (string)time());
+                }
+                break;
+            case 20:
+                $components = ($_SERVER['DOCUMENT_ROOT'] ?? '') . '/local/components/restaurant/table.booking';
+                if (is_dir($components)) {
+                    $source = __DIR__ . '/../install/components/table.booking/amo.php';
+                    if (!is_file($components . '/amo.php') && !copy($source, $components . '/amo.php')) {
+                        throw new \RuntimeException('AMO_INSTALL_ERROR');
+                    }
+                }
+                if (!$connection->isTableExists('booking_amo_storage')) {
+                    foreach (file(__DIR__ . '/../install/db/mysql/install.sql', FILE_IGNORE_NEW_LINES) as $sql) {
+                        if (str_starts_with($sql, 'CREATE TABLE booking_amo_storage ')) {
+                            $connection->queryExecute(rtrim($sql, ';'));
+                            break;
+                        }
+                    }
+                }
+                $fields = array_change_key_case($connection->getTableFields('booking_crm_sync'), CASE_UPPER);
+                if (!isset($fields['DELIVERY_PROGRESS'])) {
+                    $connection->queryExecute('ALTER TABLE booking_crm_sync ADD DELIVERY_PROGRESS text NULL');
                 }
                 break;
             case 19:
@@ -258,6 +279,7 @@ class SchemaMigrator
             13 => ['booking_table' => ['JOIN_IDS']],
             14 => ['booking_integration_log' => ['ID', 'RESERVATION_ID', 'CREATED_AT', 'PROVIDER', 'OPERATION', 'REVISION', 'ATTEMPT', 'OUTCOME', 'ERROR_CODE']],
             17 => ['booking_reservation' => ['ARRIVED_AT', 'COMPLETED_AT']],
+            20 => ['booking_amo_storage' => ['CODE', 'PAYLOAD', 'EXPIRES'], 'booking_crm_sync' => ['DELIVERY_PROGRESS']],
             19 => ['booking_staff_role' => ['RESTAURANT_ID', 'GROUP_ID', 'ROLE']],
             18 => [
                 'booking_restaurant' => ['ID', 'NAME', 'ADDRESS', 'TIMEZONE', 'ACTIVE'],

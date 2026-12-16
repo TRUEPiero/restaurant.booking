@@ -34,6 +34,7 @@ namespace Bitrix\Main {
     {
         public static $locked = false;
 
+        public function isHttps(): bool { return true; }
         public static function getConnection() { return new self(); }
         public function lock($name, $timeout) { return !self::$locked; }
         public function unlock($name) {}
@@ -214,6 +215,7 @@ namespace Restaurant\Booking {
 
     class RestaurantService
     {
+        public static function find(int $id): array { return ['NAME' => 'Cafe', 'TIMEZONE' => 'Asia/Yekaterinburg']; }
         public static function list(): array { return [1 => [], 2 => []]; }
     }
 

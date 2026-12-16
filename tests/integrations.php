@@ -206,3 +206,6 @@ Option::$second['PORTAL_ID'] = CrmSettings::portalId(CrmSettings::webhook(2));
 $route = ReservationSyncService::deliveryFields(['RESTAURANT_ID' => 2]);
 assert(json_decode($route['SYNC_ROUTES'], true)['bitrix24']['PORTAL_ID'] === Option::$second['PORTAL_ID']);
 assert(!str_contains($route['SYNC_ROUTES'], CrmSettings::webhook(2)));
+$next = ReservationSyncService::deliveryFields($route + ['RESTAURANT_ID' => 2]);
+assert($next['SYNC_REVISION'] === $route['SYNC_REVISION'] + 1);
+assert(json_decode($next['SYNC_ROUTES'], true)['bitrix24']['CATEGORY_ID'] === 7);

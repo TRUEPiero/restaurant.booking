@@ -21,7 +21,7 @@ namespace Bitrix\Main\Config {
     {
         public static function get($module, $key, $default)
         {
-            return ['schema_version' => '19', 'schema_checked' => '19', 'crm_agent_interval' => '15'][$key] ?? $default;
+            return ['schema_version' => '20', 'schema_checked' => '20', 'crm_agent_interval' => '15'][$key] ?? $default;
         }
     }
 }
@@ -65,7 +65,7 @@ namespace Bitrix\Main\Entity {
 
         public static function getList(array $query)
         {
-            if (in_array(static::getTableName(), ['booking_hall', 'booking_restaurant'], true)) {
+            if (in_array(static::getTableName(), ['booking_hall', 'booking_restaurant', 'booking_amo_storage'], true)) {
                 return new static();
             }
             assert(static::getTableName() === 'booking_integration_log');
@@ -160,6 +160,7 @@ namespace {
     $seed->invoke($module);
     assert(Restaurant\Booking\HallService::$halls === ['sample-main-hall', 'sample-garden-hall']);
     $agent = CrmSyncService::runAgent();
+    assert($agent === '\\Restaurant\\Booking\\CrmSyncService::runAgent();');
     assert(CAgent::$registered === [[$agent, 'restaurant.booking']]);
     Restaurant\Booking\SchemaMigrator::ensureAgent();
     assert(count(CAgent::$registered) === 1);

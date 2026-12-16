@@ -71,7 +71,13 @@ if (
         }
 
         if (isset($_POST['crm_retry'])) {
-            CrmSyncService::retry($ID);
+            if ($_POST['crm_retry'] === 'amocrm') {
+                \Restaurant\Booking\AmoSync::reconcile($ID, (int)$data['RESTAURANT_ID'], (string)($_POST['resolution'] ?? ''));
+            } elseif (in_array($_POST['crm_retry'], ['Y', 'bitrix24'], true)) {
+                CrmSyncService::retry($ID);
+            } else {
+                throw new \InvalidArgumentException(GetMessage('RB_CRM_ERROR'));
+            }
         } elseif (isset($_POST['assign'])) {
             ReservationService::assignTables(
                 $ID,
@@ -188,6 +194,12 @@ $canAssign = !$tableIds && in_array($currentStatus, [
     ReservationRepositoryTable::STATUS_APPROVED,
 ], true);
 $crm = CrmSyncService::summaries([$ID])[$ID] ?? ['status' => 'not_required', 'error' => '', 'links' => []];
+IncludeModuleLangFile(__DIR__ . '/booking_reservation_board.php');
+$recipients = ['bitrix24' => $crm];
+$amo = \Restaurant\Booking\AmoSync::summaries([$ID]);
+if (isset($amo[$ID])) {
+    $recipients['amocrm'] = $amo[$ID];
+}
 $crmLabels = [
     'not_required' => GetMessage('RB_CRM_NOT_REQUIRED'), 'pending' => GetMessage('RB_CRM_PENDING'),
     'sending' => GetMessage('RB_CRM_SENDING'), 'sent' => GetMessage('RB_CRM_SENT'),
@@ -394,14 +406,24 @@ if ($message) {
         </td>
     </tr>
 
-    <tr><td><?= GetMessage('RB_BITRIX24') ?>:</td><td>
+    <?php foreach ($recipients as $provider => $crm): ?>
+    <tr><td><?= GetMessage('RB_LOG_' . strtoupper($provider)) ?>:</td><td>
         <?= htmlspecialcharsbx($crmLabels[$crm['status']] ?? $crm['status']) ?>
-        <?php if ($crm['error'] !== ''): ?> · <?= htmlspecialcharsbx($crm['error']) ?><?php endif; ?>
+        <?php if ($crm['error'] !== ''): ?> · <?= htmlspecialcharsbx(GetMessage('RB_' . $crm['error']) ?: $crm['error']) ?><?php endif; ?>
         <?php foreach ($crm['links'] as $type => $url): ?>
             <div><a href="<?= htmlspecialcharsbx($url) ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialcharsbx(ucfirst($type)) ?> <span class="rb-direction rb-direction-diagonal" aria-hidden="true"></span></a></div>
         <?php endforeach; ?>
-        <?php if ($crm['status'] === 'error'): ?><button type="submit" name="crm_retry" value="Y"><?= GetMessage('RB_CRM_RETRY') ?></button><?php endif; ?>
+        <?php if (!empty($crm['multiple'])): ?><?= GetMessage('RB_AMO_MULTIPLE') ?><?php endif; ?>
+        <?php if ($crm['status'] === 'error'): ?>
+            <?php if (!empty($crm['pending'])): ?>
+                <label><?= GetMessage('RB_AMO_' . strtoupper($crm['pending'])) ?> · <?= GetMessage('RB_AMO_VERIFY') ?>
+                    <input type="text" name="resolution">
+                </label>
+            <?php endif; ?>
+            <button type="submit" name="crm_retry" value="<?= $provider ?>"><?= GetMessage('RB_CRM_RETRY') ?></button>
+        <?php endif; ?>
     </td></tr>
+    <?php endforeach; ?>
 
     <tr>
         <td><?= GetMessage('RB_STATUS') ?>:</td>

@@ -207,8 +207,13 @@ final class ReservationReadService
         }
         $ids = array_column($items, 'id');
         $summaries = CrmSyncService::summaries($ids);
+        $amo = class_exists(AmoSync::class) ? AmoSync::summaries($ids) : [];
         foreach ($items as &$item) {
             $item['crm'] = $summaries[$item['id']] ?? ['status' => 'not_required', 'error' => '', 'links' => []];
+            $item['integrations'] = ['bitrix24' => $item['crm']];
+            if (isset($amo[$item['id']])) {
+                $item['integrations']['amocrm'] = $amo[$item['id']];
+            }
         }
         unset($item);
     }

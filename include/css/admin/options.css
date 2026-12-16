@@ -1,19 +1,96 @@
-.booking-crm-subheading td:last-child {
+#main label:has(input[name="CLOSED_WEEKDAYS[]"]) {
+    display: inline-block;
+    margin: 4px 8px 4px 0;
+    white-space: nowrap;
+}
+
+#booking-manager-emails > div {
+    margin-bottom: 6px;
+}
+
+#booking-manager-emails input[type="email"] {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.rb-integrations {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+    width: 100%;
+    text-align: left;
+}
+
+.rb-integrations .rb-crm {
+    min-width: 0;
+}
+
+.rb-integrations .rb-crm-fields {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.rb-integrations .rb-crm-fields tr:not(.heading) > td:not([colspan]) {
+    padding-block: 5px;
+}
+
+.rb-integrations .rb-crm-fields td:first-child:not([colspan]) {
+    text-align: right;
+    padding-right: 10px;
+}
+
+.rb-integrations .rb-crm-fields td:not(.heading) + td,
+.rb-integrations .rb-crm-fields tr:not(.heading) > td[colspan] {
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.rb-integrations .rb-crm-connection {
+    height: 62px;
+}
+
+.rb-integrations .rb-crm-fields select,
+.rb-integrations .rb-crm-fields input[type="url"] {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 440px;
+    min-width: 0;
+}
+
+.rb-integrations #rb-amo-feedback,
+.rb-integrations #booking-crm-connection {
+    display: block;
+    margin-top: 4px;
+}
+
+.rb-integrations details {
     border-top: 1px solid #d5dfe3;
-    padding-top: 18px !important;
+    margin-top: 8px;
 }
 
-.booking-crm-subheading__title {
-    color: #263a42;
-    font-size: 15px;
-    font-weight: 600;
-    margin-bottom: 4px;
+.rb-integrations summary {
+    cursor: pointer;
+    padding: 12px 0;
+    font-weight: bold;
 }
 
-.booking-crm-subheading__description {
-    color: #687b83;
-    font-size: 12px;
+.rb-integrations summary,
+.rb-integrations details > p,
+.rb-integrations .rb-crm-fields td.rb-crm-disconnect,
+.rb-integrations .rb-crm-fields td[role="alert"] {
+    padding-inline-start: 50%;
 }
+
+.rb-integrations summary:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.rb-integrations p {
+    margin: 0 0 8px;
+    color: #536974;
+}
+
 .booking-exception-row {
     display: flex;
     flex-wrap: wrap;

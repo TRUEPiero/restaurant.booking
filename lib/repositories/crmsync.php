@@ -33,6 +33,7 @@ class CrmSyncRepositoryTable extends Entity\DataManager
             new Entity\StringField('STATUS', ['required' => true]),
             new Entity\IntegerField('ATTEMPTS', ['required' => true]),
             new Entity\IntegerField('REQUESTED_VERSION', ['required' => true]),
+            new Entity\TextField('DELIVERY_PROGRESS'),
             new Entity\IntegerField('SOURCE_REVISION', ['default_value' => 0]),
             new Entity\IntegerField('SENT_VERSION', ['required' => true]),
             new Entity\DatetimeField('NEXT_ATTEMPT_AT'),
