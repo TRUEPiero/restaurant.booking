@@ -19,6 +19,7 @@ class HallRepositoryTable extends Entity\DataManager
                 'primary' => true,
                 'autocomplete' => true
             )),
+            new Entity\IntegerField('RESTAURANT_ID'),
             new Entity\StringField('CODE'),
             new Entity\StringField('NAME'),
             new Entity\TextField('MAP'),

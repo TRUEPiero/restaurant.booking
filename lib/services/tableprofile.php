@@ -27,7 +27,8 @@ final class TableProfile
         $filter = ['@TABLE_ID' => array_keys($tables)];
         $hallFilter = ['@HALL_ID' => array_values(array_unique($tables))];
         $language = LANGUAGE_ID === 'en' ? 'NAME_EN' : 'NAME_RU';
-        $features = FeatureTable::getList(['select' => ['ID', $language], 'filter' => ['=ACTIVE' => 'Y']])->fetchAll();
+        $owners = array_unique(array_column($halls, 'RESTAURANT_ID'));
+        $features = FeatureTable::getList(['select' => ['ID', $language], 'filter' => ['=ACTIVE' => 'Y', '@RESTAURANT_ID' => $owners]])->fetchAll();
         $names = array_column($features, $language, 'ID');
         $links = TableFeatureTable::getList(['filter' => $filter]);
         $assigned = [];
@@ -81,14 +82,15 @@ final class TableProfile
         $filter = ['=TABLE_ID' => $id];
         $profile = TableProfileTable::getList(['filter' => $filter])->fetch();
         $links = TableFeatureTable::getList(['filter' => $filter])->fetchAll();
-        $features = FeatureTable::getList(['order' => ['ID' => 'ASC']])->fetchAll();
+        $restaurantId = RestaurantService::forHall($hallId);
+        $features = FeatureTable::getList(['filter' => ['=RESTAURANT_ID' => $restaurantId], 'order' => ['ID' => 'ASC']])->fetchAll();
         $zones = ZoneTable::getList(['filter' => ['=HALL_ID' => $hallId]])->fetchAll();
         $media = HallMediaTable::getList([
             'filter' => ['=HALL_ID' => $hallId, '=KIND' => 'photo',
                 ['LOGIC' => 'OR', '=TABLE_ID' => $id, '>ZONE_ID' => 0]],
             'order' => ['SORT' => 'ASC', 'ID' => 'ASC'],
         ])->fetchAll();
-        return compact('table', 'hallId', 'profile', 'links', 'features', 'zones', 'media');
+        return compact('table', 'hallId', 'restaurantId', 'profile', 'links', 'features', 'zones', 'media');
     }
 
     private static function check($result): int
@@ -203,6 +205,7 @@ final class TableProfile
         }
         if (trim($input['new']['ru'] ?? '') !== '' || trim($input['new']['en'] ?? '') !== '') {
             $feature = self::check(FeatureTable::add(self::labels($input['new']) + [
+                'RESTAURANT_ID' => $data['restaurantId'],
                 'CODE' => bin2hex(random_bytes(12)), 'ACTIVE' => 'Y',
             ]));
             self::check(TableFeatureTable::add(['TABLE_ID' => $id, 'FEATURE_ID' => $feature]));

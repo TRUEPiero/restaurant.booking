@@ -26,6 +26,17 @@ namespace Bitrix\Main\Localization {
 }
 
 namespace Restaurant\Booking\Repo {
+    class RestaurantTable
+    {
+        public const PRIMARY_ID = 1;
+        public static array $rows = [];
+        public static function getById($id) { return new self(); }
+        public function fetch() { return self::$rows[0] ?? false; }
+        public static function add($fields) { self::$rows[] = $fields; return new self(); }
+        public function isSuccess() { return true; }
+        public function getId() { return count(self::$rows); }
+    }
+
     class FeatureTable
     {
         public static array $rows = [];
@@ -58,6 +69,9 @@ namespace Bitrix\Main {
         public bool $locked = false;
         public bool $providerIndex = true;
         public bool $interrupt = false;
+        public bool $migrateRestaurants = false;
+        public array $indexes = [];
+        public function getAffectedRowsCount() { return 0; }
         public ?string $committedVersion = null;
 
         public function lock($name, $timeout) { return !$this->locked && ($this->locked = true); }
@@ -70,6 +84,9 @@ namespace Bitrix\Main {
 
         public function getIndexName($table, $columns, $strict)
         {
+            if ($this->migrateRestaurants && $columns[0] === 'RESTAURANT_ID') {
+                return $this->indexes[$table] ?? null;
+            }
             if ($table === 'booking_crm_sync' && !$this->providerIndex) {
                 return count($columns) === 1 ? 'ux_booking_crm_sync_reservation' : null;
             }
@@ -87,6 +104,8 @@ namespace Bitrix\Main {
                     throw new \RuntimeException('interrupt');
                 }
                 $this->providerIndex = true;
+            } elseif (preg_match('/ALTER TABLE (\w+) MODIFY RESTAURANT_ID/', $sql, $match)) {
+                $this->indexes[$match[1]] = true;
             } elseif (preg_match('/ALTER TABLE (\w+) ADD (\w+)/', $sql, $match)) {
                 assert(!isset($this->fields[$match[1]][$match[2]]));
                 $this->fields[$match[1]][$match[2]] = true;
@@ -106,6 +125,21 @@ namespace Bitrix\Main {
     assert(!$db->writes && !$db->locked);
 
     $started = Option::$values['analytics_since'];
+    $db->migrateRestaurants = true;
+    unset($db->fields['booking_restaurant']);
+    foreach (['booking_hall', 'booking_reservation', 'booking_waitlist', 'booking_feature'] as $table) {
+        unset($db->fields[$table]['RESTAURANT_ID']);
+    }
+    Option::$values['schema_version'] = '17';
+    Option::$values['booking_settings'] = 'legacy';
+    SchemaMigrator::upgrade();
+    assert(count($db->indexes) === 4 && $db->fields == $expected);
+    assert(Option::$values['booking_settings_1'] === 'legacy');
+    Option::$values['booking_settings_1'] = 'changed';
+    Option::$values['schema_version'] = '17';
+    SchemaMigrator::upgrade();
+    assert(Option::$values['booking_settings_1'] === 'changed');
+    assert(count(\Restaurant\Booking\Repo\RestaurantTable::$rows) === 1);
     unset($db->fields['booking_reservation']['COMPLETED_AT']);
     Option::$values['schema_version'] = '16';
     SchemaMigrator::upgrade();
@@ -115,12 +149,12 @@ namespace Bitrix\Main {
     unset($db->fields['booking_table']['CAPACITY'], $db->fields['booking_table']['JOIN_IDS']);
     Option::$values['schema_version'] = '0';
     SchemaMigrator::upgrade();
-    assert($db->fields == $expected && Option::$values['schema_version'] === '17');
+    assert($db->fields == $expected && Option::$values['schema_version'] === '18');
     foreach (['14', '15'] as $previous) {
         unset($db->fields['booking_feature'], $db->fields['booking_hall_media']);
         Option::$values['schema_version'] = Option::$values['schema_checked'] = $previous;
         SchemaMigrator::upgrade();
-        assert($db->fields == $expected && Option::$values['schema_version'] === '17');
+        assert($db->fields == $expected && Option::$values['schema_version'] === '18');
     }
     assert(count(\Restaurant\Booking\Repo\FeatureTable::$rows) === 6);
     $db->writes = [];
@@ -144,7 +178,7 @@ namespace Bitrix\Main {
 
     // Второй процесс прочитал старую версию до завершения первого.
     Option::$values['schema_version'] = '10';
-    $db->committedVersion = '17';
+    $db->committedVersion = '18';
     $db->writes = [];
     SchemaMigrator::upgrade();
     assert(!$db->writes && !$db->locked);

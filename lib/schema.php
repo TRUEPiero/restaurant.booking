@@ -9,7 +9,7 @@ Loc::loadMessages(__FILE__);
 
 class SchemaMigrator
 {
-    private const VERSION = 17;
+    private const VERSION = 18;
     private const MODULE = 'restaurant.booking';
     private const LOCK = 'restaurant_booking_schema';
 
@@ -129,6 +129,9 @@ class SchemaMigrator
                     Option::set(self::MODULE, 'analytics_since', (string)time());
                 }
                 break;
+            case 18:
+                self::addRestaurants($connection);
+                break;
             default:
                 throw new \LogicException('UNKNOWN_SCHEMA_STEP');
         }
@@ -144,11 +147,78 @@ class SchemaMigrator
             }
         }
 
-        $existing = Repo\FeatureTable::getList(['select' => ['CODE']])->fetchAll();
+    }
+
+    private static function addRestaurants($connection): void
+    {
+        if (!$connection->isTableExists('booking_restaurant')) {
+            foreach (file(__DIR__ . '/../install/db/mysql/install.sql', FILE_IGNORE_NEW_LINES) as $sql) {
+                if (str_starts_with($sql, 'CREATE TABLE booking_restaurant ')) {
+                    $connection->queryExecute(rtrim($sql, ';'));
+                    break;
+                }
+            }
+        }
+        $id = Repo\RestaurantTable::PRIMARY_ID;
+        if (!Repo\RestaurantTable::getById($id)->fetch()) {
+            $result = Repo\RestaurantTable::add([
+                'ID' => $id,
+                'NAME' => Loc::getMessage('RB_RESTAURANT_PRIMARY'),
+                'TIMEZONE' => Option::get('main', 'default_time_zone', '') ?: date_default_timezone_get(),
+                'ACTIVE' => 'Y',
+            ]);
+            if (!$result->isSuccess() || (int)$result->getId() !== $id) {
+                throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_INCOMPLETE'));
+            }
+        }
+
+        foreach (['booking_settings', 'crm_integration', 'crm_webhook'] as $name) {
+            $key = $name . '_' . $id;
+            $current = Option::get(self::MODULE, $name, '');
+            if ($current !== '' && Option::get(self::MODULE, $key, '') === '') {
+                Option::set(self::MODULE, $key, $current);
+            }
+        }
+
+        $indexes = [
+            'booking_hall' => ['ix_hall_restaurant', []],
+            'booking_reservation' => ['ix_reservation_restaurant', ['START_AT', 'END_AT']],
+            'booking_waitlist' => ['ix_waitlist_restaurant', ['STATUS', 'REQUESTED_AT']],
+            'booking_feature' => ['ux_feature_restaurant', ['CODE']],
+        ];
+        foreach ($indexes as $table => [$name, $suffix]) {
+            $fields = array_change_key_case($connection->getTableFields($table), CASE_UPPER);
+            if (!isset($fields['RESTAURANT_ID'])) {
+                $connection->queryExecute("ALTER TABLE $table ADD RESTAURANT_ID int NULL");
+            }
+            $columns = array_merge(['RESTAURANT_ID'], $suffix);
+            if (!$connection->getIndexName($table, $columns, true)) {
+                // Один пакет обновляется целиком, повтор после прерывания затрагивает только оставшиеся строки.
+                do {
+                    $connection->queryExecute("UPDATE $table SET RESTAURANT_ID = $id WHERE RESTAURANT_ID IS NULL LIMIT 1000");
+                } while ($connection->getAffectedRowsCount() > 0);
+                $unique = $table === 'booking_feature' ? 'UNIQUE ' : '';
+                $list = implode(', ', $columns);
+                $connection->queryExecute("ALTER TABLE $table MODIFY RESTAURANT_ID int NOT NULL, ADD {$unique}INDEX $name ($list)");
+                $connection->clearCaches($table);
+            }
+        }
+        if ($connection->getIndexName('booking_feature', ['CODE'], true) === 'ux_feature') {
+            $connection->queryExecute('ALTER TABLE booking_feature DROP INDEX ux_feature');
+        }
+        self::seedFeatures($id);
+    }
+
+    public static function seedFeatures(int $restaurantId): void
+    {
+        $existing = Repo\FeatureTable::getList([
+            'select' => ['CODE'], 'filter' => ['=RESTAURANT_ID' => $restaurantId],
+        ])->fetchAll();
         $codes = ['WINDOW', 'SOFA', 'SOCKET', 'QUIET', 'PETS', 'ACCESSIBLE'];
         foreach (array_diff($codes, array_column($existing, 'CODE')) as $code) {
             $key = 'RB_FEATURE_' . $code;
             $result = Repo\FeatureTable::add([
+                'RESTAURANT_ID' => $restaurantId,
                 'CODE' => $code,
                 'NAME_RU' => Loc::getMessage($key, null, 'ru'),
                 'NAME_EN' => Loc::getMessage($key, null, 'en'),
@@ -178,6 +248,13 @@ class SchemaMigrator
             13 => ['booking_table' => ['JOIN_IDS']],
             14 => ['booking_integration_log' => ['ID', 'RESERVATION_ID', 'CREATED_AT', 'PROVIDER', 'OPERATION', 'REVISION', 'ATTEMPT', 'OUTCOME', 'ERROR_CODE']],
             17 => ['booking_reservation' => ['ARRIVED_AT', 'COMPLETED_AT']],
+            18 => [
+                'booking_restaurant' => ['ID', 'NAME', 'ADDRESS', 'TIMEZONE', 'ACTIVE'],
+                'booking_hall' => ['RESTAURANT_ID'],
+                'booking_feature' => ['RESTAURANT_ID'],
+                'booking_reservation' => ['RESTAURANT_ID'],
+                'booking_waitlist' => ['RESTAURANT_ID'],
+            ],
             16 => [
                 'booking_feature' => ['ID', 'CODE', 'NAME_RU', 'NAME_EN', 'ACTIVE'],
                 'booking_table_feature' => ['ID', 'TABLE_ID', 'FEATURE_ID'],

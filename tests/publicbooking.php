@@ -74,6 +74,7 @@ class Fixture
             'HALLS' => [['ID' => 1, 'NAME' => 'A', 'TABLES' => $tables], ['ID' => 2, 'NAME' => 'B', 'TABLES' => []]],
             'USER_NAME' => $guest ? '' : 'A "B" <C> & D',
             'USER_PHONE' => $guest ? '' : '12345678901',
+            'OFFSET' => 0, 'INSTANCE' => 1, 'RESTAURANTS' => [1 => 'A'], 'RESTAURANT_ID' => 1, 'CONTEXT' => 'signed',
             'BOOKING_SETTINGS' => ['ALL_DAY' => 'Y', 'TIME_STEP' => 10, 'OPEN_TIME' => '09:00', 'CLOSE_TIME' => '23:00'],
         ];
         $path = $source . '/templates/' . $template;

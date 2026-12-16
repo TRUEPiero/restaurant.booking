@@ -20,7 +20,8 @@ final class ReservationInput
         public string $comment,
         public string $source,
         public int $waitlistId = 0,
-        public int $groupOwner = 0
+        public int $groupOwner = 0,
+        public int $restaurantId = 1
     ) {}
 
     public static function fromPublic(array $values): self
@@ -41,6 +42,7 @@ final class ReservationInput
 
     private static function fromForm(array $values, string $source): self
     {
+        $restaurantId = (int)($values['restaurantId'] ?? 1);
         $public = $source === Reservation::SOURCE_PUBLIC;
         $hallId = (int)($values['hallId'] ?? 0);
         $ids = ReservationValidator::normalizeTableIds($values['tableIds'] ?? []);
@@ -58,10 +60,10 @@ final class ReservationInput
                     Loc::getMessage('RB_RESERVATION_ERROR_SEATING_TABLE_REQUIRED')
                 );
             }
-            $now = new \DateTimeImmutable();
+            $now = RestaurantService::wallNow($restaurantId);
             $start = $now->setTime((int)$now->format('H'), (int)$now->format('i'));
         } else {
-            $start = ReservationValidator::parseStart($values['startValue'] ?? '');
+            $start = ReservationValidator::parseStart($values['startValue'] ?? '', $restaurantId);
         }
         $minutes = $ids ? ReservationValidator::validateDuration($values['durationMinutes'] ?? null)
             : ReservationValidator::DEFAULT_DURATION_MINUTES;
@@ -73,7 +75,7 @@ final class ReservationInput
         return new self(
             $public ? (int)($values['userId'] ?? 0) : 0, $hallId, $ids,
             ReservationInterval::fromDuration($start, $minutes), $name, $phone, $guests,
-            ReservationValidator::comment($values['comment'] ?? ''), $source, 0, $owner
+            ReservationValidator::comment($values['comment'] ?? ''), $source, 0, $owner, $restaurantId
         );
     }
 
@@ -83,7 +85,7 @@ final class ReservationInput
             0, $hallId, [$tableId],
             ReservationAvailabilityService::fromDates($row['REQUESTED_AT'], $row['END_AT']),
             (string)$row['CONTACT_NAME'], (string)$row['CONTACT_PHONE'], (int)$row['GUEST_COUNT'],
-            ReservationValidator::comment((string)$row['COMMENT_TEXT']), Reservation::SOURCE_WAITLIST, (int)$row['ID']
+            ReservationValidator::comment((string)$row['COMMENT_TEXT']), Reservation::SOURCE_WAITLIST, (int)$row['ID'], 0, (int)$row['RESTAURANT_ID']
         );
     }
 

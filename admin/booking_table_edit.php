@@ -223,9 +223,15 @@ if ($bVarsFromForm) {
 $filter_hall_names = [];
 $filter_hall_ids = [];
 
-$halls = HallRepositoryTable::getList(['select'=> ['ID','NAME']]);
+$restaurants = \Restaurant\Booking\RestaurantService::list();
+$owner = $ID ? \Restaurant\Booking\RestaurantService::forHall((int)$data['HALL_ID']) : 0;
+$halls = HallRepositoryTable::getList([
+    'select' => ['ID', 'NAME', 'RESTAURANT_ID'],
+    'filter' => $owner ? ['=RESTAURANT_ID' => $owner] : [],
+]);
 while($row = $halls->fetch()){
-    $filter_hall_names[] = $row['NAME'];
+    $prefix = count($restaurants) > 1 ? $restaurants[$row['RESTAURANT_ID']]['LABEL'] . ' / ' : '';
+    $filter_hall_names[] = $prefix . $row['NAME'];
     $filter_hall_ids[] = $row['ID'];
 }
 

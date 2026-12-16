@@ -79,6 +79,16 @@ class EventHandler
         $aModuleMenu[] = [
             'parent_menu' => 'global_menu_booking',
             'section' => 'restaurant_booking',
+            'sort' => 30,
+            'text' => Loc::getMessage('RB_MENU_RESTAURANTS'),
+            'title' => Loc::getMessage('RB_MENU_RESTAURANTS'),
+            'url' => 'booking_restaurants.php?lang=' . LANGUAGE_ID,
+            'icon' => 'iblock_menu_icon_iblocks',
+        ];
+
+        $aModuleMenu[] = [
+            'parent_menu' => 'global_menu_booking',
+            'section' => 'restaurant_booking',
             'sort' => 5,
             'text' => Loc::getMessage('RB_MENU_RESERVATIONS'),
             'title' => Loc::getMessage('RB_MENU_RESERVATIONS_TITLE'),

@@ -11,7 +11,7 @@ const config = {
 };
 const root = {getAttribute: () => JSON.stringify(config)};
 const context = vm.createContext({
-    document: {readyState: 'complete', getElementById: () => root, querySelector: () => root},
+    document: {readyState: 'complete', querySelectorAll: () => [root], querySelector: () => root},
     window: {Vue},
     Vue: function ({data, computed, methods}) {
         // Запускаем модель без DOM, сетевых запросов и обработчиков страницы.

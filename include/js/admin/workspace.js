@@ -7,6 +7,7 @@
         async function request(action, params = {}, post = false) {
             const url = new URL(config.api, location.href);
             url.searchParams.set('action', action);
+            if (params.restaurant_id) url.searchParams.set('restaurant_id', params.restaurant_id);
             const options = {credentials: 'same-origin'};
             if (post) {
                 options.method = 'POST';
@@ -36,6 +37,28 @@
         }
 
         return {t, request};
+    }
+
+    function restaurantFilter(config) {
+        return {
+            props: {reports: Boolean},
+            data() { return {filter: config.restaurantFilter}; },
+            methods: {
+                change(event) {
+                    const url = new URL(location.href);
+                    url.searchParams.set('restaurant_id', event.target.value);
+                    for (const key of ['hall', 'booking', 'page', 'reports']) url.searchParams.delete(key);
+                    if (this.reports) url.searchParams.set('reports', 'Y');
+                    location.assign(url.href);
+                }
+            },
+            template: `
+                <label v-if="filter" class="rb-restaurant-filter">{{ filter.label }}
+                    <select :value="filter.selected" @change="change">
+                        <option v-for="(label, id) in filter.options" :key="id" :value="id">{{ label }}</option>
+                    </select>
+                </label>`
+        };
     }
 
     function mount(id, start) {
@@ -82,12 +105,12 @@
             </aside>`
     };
 
-    function occupancyState(request) {
+    function occupancyState(request, localNow) {
         return {
             data() {
                 const now = new Date();
                 return {
-                    occupancyAt: new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16),
+                    occupancyAt: localNow || new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16),
                     occupancy: {halls: [], withoutHall: 0},
                     occupancyVersion: 0
                 };
@@ -108,5 +131,5 @@
         };
     }
 
-    window.BookingWorkspace = {mount, createClient, occupancy, occupancyState};
+    window.BookingWorkspace = {mount, createClient, occupancy, occupancyState, restaurantFilter};
 })();

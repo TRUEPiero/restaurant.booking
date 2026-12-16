@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_RESTAURANT_SELECT'] = 'Restaurant';
 $MESS['RB_CAPACITY_MODE'] = 'Insufficient seating';
 $MESS['RB_CAPACITY_WARN'] = 'Warn';
 $MESS['RB_CAPACITY_STRICT'] = 'Block';

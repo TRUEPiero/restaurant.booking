@@ -2,7 +2,6 @@
 
 namespace Restaurant\Booking;
 
-use Bitrix\Main\Config\Option;
 use Bitrix\Main\Entity\ExpressionField;
 use Bitrix\Main\Localization\Loc;
 use Restaurant\Booking\Repo\HallRepositoryTable;
@@ -39,8 +38,8 @@ final class HostessWorkspaceService
         }
         $background = $map['attrs']['background'] ?? [];
         $imageId = (int)($background['imageId'] ?? 0);
-        $zone = Option::get('main', 'default_time_zone', '') ?: date_default_timezone_get();
-        $now = new \DateTimeImmutable('now', new \DateTimeZone($zone));
+        $now = RestaurantService::now($this->reservations->restaurantId());
+        $zone = $now->getTimezone()->getName();
         return [
             'siteClock' => $now->format('Y-m-d\TH:i:s'), 'timeZone' => $zone,
             'hallId' => $hallId, 'halls' => $halls, 'items' => $items, 'tables' => $tables,
@@ -58,15 +57,15 @@ final class HostessWorkspaceService
         $hallId = ReservationValidator::positiveId($hallId);
         $this->requireActiveHall($hallId);
         if ($source === ReservationRepositoryTable::SOURCE_WALK_IN) {
-            $now = new \DateTimeImmutable();
+            $now = RestaurantService::wallNow($this->reservations->restaurantId());
             $start = $now->setTime((int)$now->format('H'), (int)$now->format('i'));
         } elseif ($source === ReservationRepositoryTable::SOURCE_PHONE) {
-            $start = ReservationValidator::parseStart($startValue);
+            $start = ReservationValidator::parseStart($startValue, $this->reservations->restaurantId());
         } else {
             throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_SELECT_MANUAL_TYPE'));
         }
         $visit = ReservationValidator::visitInterval($start, $duration);
-        if (!BookingSettings::isOpenInterval($start, $visit->getEnd(), BookingSettings::get())) {
+        if (!BookingSettings::isOpenInterval($start, $visit->getEnd(), BookingSettings::get($this->reservations->restaurantId()))) {
             throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_WORKING_HOURS'));
         }
 
@@ -92,7 +91,7 @@ final class HostessWorkspaceService
     private function requireActiveHall(int $hallId): void
     {
         $hall = HallRepositoryTable::getList([
-            'select' => ['ID'], 'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'], 'limit' => 1,
+            'select' => ['ID'], 'filter' => $this->reservations->scope() + ['=ID' => $hallId, '=ACTIVE' => 'Y'], 'limit' => 1,
         ])->fetch();
         if (!$hall) {
             throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_HALL_UNAVAILABLE'));
@@ -101,8 +100,8 @@ final class HostessWorkspaceService
 
     private function selectedHall($hallId, array $halls): array
     {
-        if (BookingSettings::get()['COMBINE_HALLS'] === 'Y') {
-            $groups = HallGroupService::groups(HallService::getWithTables());
+        if (BookingSettings::get($this->reservations->restaurantId())['COMBINE_HALLS'] === 'Y') {
+            $groups = HallGroupService::groups(HallService::getWithTables($this->reservations->restaurantId()));
             $halls = array_map(static function ($item) {
                 return ['id' => (int)$item['ID'], 'name' => (string)$item['NAME'],
                     'hallIds' => $item['HALL_IDS']];
@@ -121,7 +120,7 @@ final class HostessWorkspaceService
             } else {
                 $hall = HallRepositoryTable::getList([
                     'select' => ['ID', 'MAP'],
-                    'filter' => ['=ID' => $hallId, '=ACTIVE' => 'Y'],
+                    'filter' => $this->reservations->scope() + ['=ID' => $hallId, '=ACTIVE' => 'Y'],
                     'limit' => 1,
                 ])->fetch();
             }
@@ -234,7 +233,7 @@ final class HostessWorkspaceService
                 ];
             }
         }
-        $settings = BookingSettings::get();
+        $settings = BookingSettings::get($this->reservations->restaurantId());
         for ($index = 0; $index < 144; $index++) {
             $slotStart = $day->modify('+' . ($index * 10) . ' minutes');
             $timeline['openSlots'][] = BookingSettings::isOpenInterval(
@@ -248,7 +247,7 @@ final class HostessWorkspaceService
     {
         $waitlist = ['items' => [], 'history' => [], 'suggestions' => []];
         foreach ($hallIds as $sourceHallId) {
-            $sourceWaitlist = WaitlistService::forWorkspace((int)$sourceHallId, $day);
+            $sourceWaitlist = WaitlistService::forWorkspace((int)$sourceHallId, $day, $this->reservations->restaurantId());
             $waitlist['items'] = array_merge($waitlist['items'], $sourceWaitlist['items']);
             $waitlist['history'] = array_merge($waitlist['history'], $sourceWaitlist['history']);
             $waitlist['suggestions'] += $sourceWaitlist['suggestions'];

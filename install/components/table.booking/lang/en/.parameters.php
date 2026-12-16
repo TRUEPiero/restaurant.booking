@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_ADDRESS_LABEL'] = 'Restaurant';
 $MESS['PARAM_SHOW_MAP'] = 'Show hall map';
 $MESS['PARAM_COMBINE_HALLS'] = 'Combine connected halls';
 $MESS['PARAM_COMBINE_INHERIT'] = 'Inherit module setting';

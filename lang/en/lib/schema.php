@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_RESTAURANT_PRIMARY'] = 'Main restaurant';
 $MESS['RB_FEATURE_WINDOW'] = 'By the window';
 $MESS['RB_FEATURE_SOFA'] = 'Sofa';
 $MESS['RB_FEATURE_SOCKET'] = 'Near a power outlet';

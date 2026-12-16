@@ -9,7 +9,8 @@ $templateOptions = [
 $templateKeys = ['GO_TO_PLACE', 'GO_TO_FORM', 'NO_PLACE_SELECTED', 'SELECTED_TABLES', 'LOADING'];
 require __DIR__ . '/../../view.php';
 ?>
-<section id="restaurant-booking" class="restaurant-booking restaurant-booking--one-screen" data-config="<?= $config ?>">
+<section id="restaurant-booking<?= $arResult['INSTANCE'] > 1 ? '-' . (int)$arResult['INSTANCE'] : '' ?>" class="restaurant-booking restaurant-booking--one-screen" data-config="<?= $config ?>">
+    <?php require dirname(__DIR__, 2) . '/address.php'; ?>
     <header class="booking-header"><h2><?= htmlspecialcharsbx(GetMessage('RB_TITLE')) ?></h2><p><?= htmlspecialcharsbx(GetMessage('RB_INTRO')) ?></p></header>
     <rb-notification v-if="notice.text" :messages="t" :notice="notice" @close="notice.text = ''"></rb-notification>
     <form v-if="!success" class="booking-form booking-form--one-screen" novalidate @submit.prevent="submit">

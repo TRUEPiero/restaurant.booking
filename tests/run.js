@@ -6,7 +6,7 @@ const path = require('node:path');
 const php = process.env.PHP_BINARY || 'php';
 const flags = ['-d', 'zend.assertions=1', '-d', 'assert.exception=1', '-d', 'assert.active=1'];
 const requested = process.argv.slice(2);
-const suites = ['analytics', 'availability', 'bookingerrors', 'integrationinstall', 'integrations', 'reservationservices', 'schema', 'hallsave', 'parallel', 'hostess'];
+const suites = ['restaurants', 'analytics', 'availability', 'bookingerrors', 'integrationinstall', 'integrations', 'reservationservices', 'schema', 'hallsave', 'parallel', 'hostess'];
 
 function run(command, args) {
     const result = spawnSync(command, args, {cwd: __dirname, stdio: 'inherit'});

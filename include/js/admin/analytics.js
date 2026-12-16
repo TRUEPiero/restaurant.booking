@@ -80,7 +80,7 @@ window.BookingReports = function (config, request) {
     };
 
     return {
-        components: {Heatmap, Popularity},
+        components: {Heatmap, Popularity, RestaurantFilter: BookingWorkspace.restaurantFilter(config)},
         data: () => ({
             filters: {from: config.from, to: config.to, mode: 'plan', hall: 0, compare: 'none', otherFrom: '', otherTo: ''},
             halls: [], applied: {}, report: null, version: 0, reportId: 0, loading: false, downloading: false, error: ''
@@ -140,6 +140,7 @@ window.BookingReports = function (config, request) {
         template: `
             <div class="rb-reports">
                 <form class="rb-panel rb-toolbar" @submit.prevent="load">
+                    <restaurant-filter reports></restaurant-filter>
                     <div v-for="key in ['from','to']" class="rb-picker-field">
                         <span class="rb-picker-label">{{ t(key.toUpperCase()) }}</span><rb-date-picker v-model="filters[key]"></rb-date-picker>
                     </div>

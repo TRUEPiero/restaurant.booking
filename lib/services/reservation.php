@@ -22,9 +22,9 @@ class ReservationService
     const MAX_COMMENT_LENGTH = ReservationValidator::MAX_COMMENT_LENGTH;
     const LOCK_TIMEOUT = 5;
 
-    public static function parseStart($value): \DateTimeImmutable
+    public static function parseStart($value, int $restaurantId = 1): \DateTimeImmutable
     {
-        return ReservationValidator::parseStart($value);
+        return ReservationValidator::parseStart($value, $restaurantId);
     }
 
     private static function toBitrixDateTime(
@@ -73,12 +73,13 @@ class ReservationService
     /**
      * Проверка доступности зала.
      */
-    private static function validateHall(int $hallId): void
+    public static function validateHall(int $hallId, int $restaurantId): void
     {
         $hall = HallRepositoryTable::getList([
             'select' => ['ID'],
             'filter' => [
                 '=ID' => $hallId,
+                '=RESTAURANT_ID' => $restaurantId,
                 '=ACTIVE' => 'Y',
             ],
             'limit' => 1,
@@ -100,7 +101,8 @@ class ReservationService
         array $tableIds,
         int $guests,
         bool $strict = false,
-        int $groupOwner = 0
+        int $groupOwner = 0,
+        int $restaurantId = 1
     ): void {
         $result = TableRepositoryTable::getList([
             'select' => ['ID', 'CAPACITY', 'JOIN_IDS'],
@@ -132,7 +134,7 @@ class ReservationService
                 Loc::getMessage('RB_RESERVATION_ERROR_TABLE_UNAVAILABLE')
             );
         }
-        if ($guests > $capacity && ($strict || BookingSettings::get()['CAPACITY_MODE'] === BookingSettings::CAPACITY_STRICT)) {
+        if ($guests > $capacity && ($strict || BookingSettings::get($restaurantId)['CAPACITY_MODE'] === BookingSettings::CAPACITY_STRICT)) {
             throw new BookingConflictException(
                 BookingFailure::CAPACITY_MISMATCH,
                 Loc::getMessage('RB_RESERVATION_ERROR_CAPACITY_MISMATCH')
@@ -152,10 +154,11 @@ class ReservationService
         $name,
         $phone,
         $guestCount,
-        $comment
+        $comment,
+        int $restaurantId = 1
     ): int {
         return self::save(ReservationInput::fromPublic(compact(
-            'userId', 'hallId', 'tableIds', 'startValue', 'durationMinutes', 'name', 'phone', 'guestCount', 'comment'
+            'userId', 'hallId', 'tableIds', 'startValue', 'durationMinutes', 'name', 'phone', 'guestCount', 'comment', 'restaurantId'
         )));
     }
 
@@ -169,14 +172,15 @@ class ReservationService
         $phone,
         $guestCount,
         $comment,
-        int $groupOwner = 0
+        int $groupOwner = 0,
+        int $restaurantId = 1
     ): int {
         return self::save(ReservationInput::fromManager(compact(
-            'hallId', 'tableIds', 'startValue', 'durationMinutes', 'name', 'phone', 'guestCount', 'comment', 'groupOwner'
+            'hallId', 'tableIds', 'startValue', 'durationMinutes', 'name', 'phone', 'guestCount', 'comment', 'groupOwner', 'restaurantId'
         ), $source));
     }
 
-    public static function createFromWaitlist(int $waitlistId, int $hallId, int $tableId): int
+    public static function createFromWaitlist(int $waitlistId, int $hallId, int $tableId, int $restaurantId = 1): int
     {
         if ($waitlistId < 1 || $hallId < 1 || $tableId < 1) {
             throw new BookingValidationException(
@@ -185,7 +189,7 @@ class ReservationService
             );
         }
         $request = WaitlistRepositoryTable::getById($waitlistId)->fetch();
-        if (!$request || $request['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
+        if (!$request || (int)$request['RESTAURANT_ID'] !== $restaurantId || $request['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
             throw new BookingConflictException(
                 BookingFailure::WAITLIST_PROCESSED,
                 Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_PROCESSED')
@@ -196,6 +200,7 @@ class ReservationService
 
     private static function save(ReservationInput $input): int
     {
+        $restaurantId = $input->restaurantId;
         $hallId = $input->hallId;
         $ids = $input->tableIds;
         $visit = $input->visit;
@@ -209,6 +214,7 @@ class ReservationService
         try {
             $connection->startTransaction();
             try {
+                RestaurantService::find($restaurantId, true);
                 if ($waitlistId > 0) {
                     $request = WaitlistRepositoryTable::getById($waitlistId)->fetch();
                     if (!$request || $request['STATUS'] !== WaitlistRepositoryTable::STATUS_WAITING) {
@@ -217,7 +223,7 @@ class ReservationService
                             Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_PROCESSED')
                         );
                     }
-                    if ($request['REQUESTED_AT']->getTimestamp() !== $start->getTimestamp()
+                    if ((int)$request['RESTAURANT_ID'] !== $restaurantId || $request['REQUESTED_AT']->getTimestamp() !== $start->getTimestamp()
                         || $request['END_AT']->getTimestamp() !== $end->getTimestamp()) {
                         throw new BookingConflictException(
                             BookingFailure::WAITLIST_CHANGED,
@@ -231,31 +237,32 @@ class ReservationService
                         );
                     }
                 }
-                if ($input->source !== ReservationRepositoryTable::SOURCE_WALK_IN && $start->getTimestamp() <= time()) {
+                if ($input->source !== ReservationRepositoryTable::SOURCE_WALK_IN && $start <= RestaurantService::wallNow($restaurantId)) {
                     throw new BookingValidationException(
                         BookingFailure::START_IN_PAST,
                         Loc::getMessage('RB_RESERVATION_ERROR_START_FUTURE')
                     );
                 }
                 if ($input->source !== ReservationRepositoryTable::SOURCE_PUBLIC) {
-                    if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
+                    if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get($restaurantId))) {
                         throw new BookingValidationException(
                             BookingFailure::OUTSIDE_WORKING_HOURS,
                             Loc::getMessage('RB_RESERVATION_ERROR_WORKING_HOURS')
                         );
                     }
                 } else {
-                    BookingSettings::validateInterval($start, $end);
+                    BookingSettings::validateInterval($start, $end, BookingSettings::get($restaurantId));
                 }
                 if ($hallId > 0) {
-                    self::validateHall($hallId);
+                    self::validateHall($hallId, $restaurantId);
                 }
                 if ($ids) {
-                    self::validateTables($hallId, $ids, $input->guestCount, $waitlistId > 0, $input->groupOwner);
+                    self::validateTables($hallId, $ids, $input->guestCount, $waitlistId > 0, $input->groupOwner, $restaurantId);
                     self::assertTablesAvailable($visit, $hallId, $ids);
                 }
 
                 $result = ReservationRepositoryTable::add([
+                    'RESTAURANT_ID' => $restaurantId,
                     'USER_ID' => $input->userId > 0 ? $input->userId : null,
                     'HALL_ID' => $hallId > 0 ? $hallId : null,
                     'CONTACT_NAME' => $input->name,
@@ -269,7 +276,7 @@ class ReservationService
                         ? new BitrixDateTime() : null,
                     'COMMENT_TEXT' => $input->comment,
                     'CREATED_AT' => new BitrixDateTime(),
-                ] + ReservationSyncService::deliveryFields());
+                ] + ReservationSyncService::deliveryFields(['RESTAURANT_ID' => $restaurantId]));
                 if (!$result->isSuccess()) {
                     throw new \RuntimeException(implode('; ', $result->getErrorMessages()));
                 }
@@ -366,7 +373,7 @@ class ReservationService
             $connection->startTransaction();
             try {
                 $reservation = ReservationRepositoryTable::getList([
-                    'select' => ['ID', 'HALL_ID', 'STATUS', 'START_AT', 'END_AT', 'GUEST_COUNT', 'SYNC_REVISION', 'SYNC_ROUTES'],
+                    'select' => ['ID', 'RESTAURANT_ID', 'HALL_ID', 'STATUS', 'START_AT', 'END_AT', 'GUEST_COUNT', 'SYNC_REVISION', 'SYNC_ROUTES'],
                     'filter' => ['=ID' => $reservationId],
                     'limit' => 1,
                 ])->fetch();
@@ -376,6 +383,7 @@ class ReservationService
                         Loc::getMessage('RB_RESERVATION_ERROR_WAITLIST_ASSIGN_UNAVAILABLE')
                     );
                 }
+                $restaurantId = (int)$reservation['RESTAURANT_ID'];
                 $existing = ReservationTableRepositoryTable::getList([
                     'select' => ['TABLE_ID'],
                     'filter' => ['=RESERVATION_ID' => $reservationId],
@@ -397,16 +405,16 @@ class ReservationService
                     );
                 }
                 if ($hallId > 0) {
-                    self::validateHall($hallId);
+                    self::validateHall($hallId, $restaurantId);
                 }
                 if ($ids) {
-                    self::validateTables($hallId, $ids, (int)$reservation['GUEST_COUNT']);
+                    self::validateTables($hallId, $ids, (int)$reservation['GUEST_COUNT'], false, 0, $restaurantId);
                 }
                 [$start, $end] = $interval ?? [
                     (new \DateTimeImmutable())->setTimestamp($reservation['START_AT']->getTimestamp()),
                     (new \DateTimeImmutable())->setTimestamp($reservation['END_AT']->getTimestamp()),
                 ];
-                if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get())) {
+                if (!BookingSettings::isOpenInterval($start, $end, BookingSettings::get($restaurantId))) {
                     throw new BookingValidationException(
                         BookingFailure::OUTSIDE_WORKING_HOURS,
                         Loc::getMessage('RB_RESERVATION_ERROR_WORKING_HOURS')
@@ -475,7 +483,7 @@ class ReservationService
         $shifted = $start->getTimestamp() !== $row['START_AT']->getTimestamp();
         if (!$tables || count($ids) !== count($tables) || count(array_diff($tables, $ids)) > 1
             || $end->getTimestamp() - $start->getTimestamp() !== $duration
-            || ($shifted && (int)$start->format('i') % BookingSettings::get()['TIME_STEP'] !== 0)) {
+            || ($shifted && (int)$start->format('i') % BookingSettings::get((int)$row['RESTAURANT_ID'])['TIME_STEP'] !== 0)) {
             throw new BookingValidationException(
                 BookingFailure::INTERVAL_INVALID,
                 Loc::getMessage('RB_RESERVATION_ERROR_INTERVAL_INVALID')
@@ -495,7 +503,7 @@ class ReservationService
         }
         try {
             $reservation = ReservationRepositoryTable::getList([
-                'select' => ['ID', 'STATUS', 'SYNC_REVISION', 'SYNC_ROUTES', 'ARRIVED_AT', 'COMPLETED_AT'],
+                'select' => ['ID', 'RESTAURANT_ID', 'STATUS', 'SYNC_REVISION', 'SYNC_ROUTES', 'ARRIVED_AT', 'COMPLETED_AT'],
                 'filter' => ['=ID' => $reservationId],
                 'limit' => 1,
             ])->fetch();

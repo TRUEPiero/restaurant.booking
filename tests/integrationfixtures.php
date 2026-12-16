@@ -54,6 +54,7 @@ namespace Bitrix\Main\Config {
     class Option
     {
         public static $settings = [];
+        public static array $second = [];
         public static $cursor = 0;
 
         public static function set($module, $key, $value)
@@ -62,7 +63,7 @@ namespace Bitrix\Main\Config {
                 self::$cursor = (int)$value;
                 return;
             }
-            assert($key === 'crm_integration');
+            assert($key === 'crm_integration_1');
             self::$settings = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
         }
 
@@ -71,7 +72,13 @@ namespace Bitrix\Main\Config {
             if ($key === 'crm_recovery_cursor') {
                 return self::$cursor;
             }
-            return $key === 'crm_integration' ? json_encode(self::$settings) : 'https://test.invalid/';
+            if ($key === 'crm_integration_2') {
+                return self::$second ? json_encode(self::$second) : '';
+            }
+            if ($key === 'crm_webhook_2') {
+                return 'https://other.invalid/';
+            }
+            return $key === 'crm_integration_1' ? json_encode(self::$settings) : 'https://test.invalid/';
         }
     }
 }
@@ -203,6 +210,11 @@ namespace Restaurant\Booking {
     function register_shutdown_function($callback)
     {
         $GLOBALS['dispatch'][] = $callback;
+    }
+
+    class RestaurantService
+    {
+        public static function list(): array { return [1 => [], 2 => []]; }
     }
 
     class ReservationService

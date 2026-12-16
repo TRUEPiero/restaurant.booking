@@ -22,14 +22,21 @@ $tabs = [
     ['DIV' => 'integrations', 'TAB' => GetMessage('RB_INTEGRATIONS'), 'TITLE' => GetMessage('RB_INTEGRATIONS')],
 ];
 $tabControl = new CAdminTabControl('bookingSettings', $tabs);
-$settings = BookingSettings::get();
+$restaurants = \Restaurant\Booking\RestaurantService::list();
+$restaurantId = (int)($_GET['restaurant_id'] ?? 1);
+if (!isset($restaurants[$restaurantId]) || ($_SERVER['REQUEST_METHOD'] === 'POST'
+    && (int)($_POST['restaurant_id'] ?? 0) !== $restaurantId)) {
+    CAdminMessage::ShowMessage(GetMessage('RB_CHECK_SETTINGS'));
+    return;
+}
+$settings = BookingSettings::get($restaurantId);
 $savedSettings = $settings;
 $message = null;
 $affectedIds = [];
-$crmSettings = CrmSettings::get();
+$crmSettings = CrmSettings::get($restaurantId);
 $crmCatalog = null;
 $crmError = '';
-$crmWebhook = (string)($_POST['CRM_WEBHOOK'] ?? CrmSettings::webhook());
+$crmWebhook = CrmSettings::webhook($restaurantId);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
     try {
@@ -45,9 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
             'FIELD_MAP' => $_POST['CRM_FIELD_MAP'] ?? null,
             'LEAD_FIELD_MAP' => $_POST['CRM_LEAD_FIELD_MAP'] ?? null,
         ];
-        CrmSettings::save($crmSettings, trim($crmWebhook));
-        $crmSettings = CrmSettings::get();
-        $crmWebhook = CrmSettings::webhook();
+        CrmSettings::save($crmSettings, trim((string)($_POST['CRM_WEBHOOK'] ?? '')), $restaurantId);
+        $crmSettings = CrmSettings::get($restaurantId);
+        $crmWebhook = CrmSettings::webhook($restaurantId);
         $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_INTEGRATION_SAVED'), 'TYPE' => 'OK']);
     } catch (\Throwable $error) {
         $crmError = $error instanceof \InvalidArgumentException ? $error->getMessage() : GetMessage('RB_INTEGRATION_ERROR');
@@ -95,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
                     break;
                 }
             }
-            $affectedIds = $calendarChanged ? AvailabilityService::affectedBySettings($settings) : [];
+            $affectedIds = $calendarChanged ? AvailabilityService::affectedBySettings($settings, $restaurantId) : [];
             if ($affectedIds && ($_POST['confirm_availability'] ?? '') !== 'Y') {
                 $message = new CAdminMessage([
                     'MESSAGE' => GetMessage('RB_SCHEDULE_WARNING', ['#COUNT#' => count($affectedIds)]),
@@ -106,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['save']) || isset($_P
                     'TYPE' => 'ERROR',
                 ]);
             } else {
-                BookingSettings::save($settings);
+                BookingSettings::save($settings, $restaurantId);
                 $message = new CAdminMessage(['MESSAGE' => GetMessage('RB_SETTINGS_SAVED'), 'TYPE' => 'OK']);
             }
         } finally {
@@ -185,7 +192,19 @@ $emailRows = is_array($emailValues)
 $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
 ?>
 
-<form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>?mid=restaurant.booking&amp;lang=<?= LANGUAGE_ID ?>">
+<?php if (count($restaurants) > 1): ?>
+    <p><label><?= GetMessage('RB_RESTAURANT_SELECT') ?>
+        <select onchange="location.href=this.value">
+            <?php foreach ($restaurants as $key => $restaurant): ?>
+                <option value="?mid=restaurant.booking&amp;lang=<?= LANGUAGE_ID ?>&amp;restaurant_id=<?= $key ?>" <?= $restaurantId === $key ? 'selected' : '' ?>>
+                    <?= htmlspecialcharsbx($restaurant['LABEL']) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+    </label></p>
+<?php endif; ?>
+<form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>?mid=restaurant.booking&amp;lang=<?= LANGUAGE_ID ?>&amp;restaurant_id=<?= $restaurantId ?>">
+    <input type="hidden" name="restaurant_id" value="<?= $restaurantId ?>">
     <?= bitrix_sessid_post() ?>
     <?php
     $tabControl->Begin();
@@ -243,7 +262,7 @@ $emailRows = array_pad($emailRows, max(5, count($emailRows)), '');
     <tr class="heading"><td colspan="2"><?= GetMessage('RB_BITRIX24') ?></td></tr>
     <tr><td><?= GetMessage('RB_INTEGRATION') ?>:</td><td><label><input type="checkbox" name="CRM_ENABLED" value="Y" <?= $crmSettings['ENABLED'] === 'Y' ? 'checked' : '' ?>> <?= GetMessage('RB_ENABLED') ?></label></td></tr>
     <tr><td><?= GetMessage('RB_WEBHOOK') ?>:</td><td>
-        <input type="url" name="CRM_WEBHOOK" id="booking-crm-webhook" size="55" autocomplete="off" value="<?= htmlspecialcharsbx($crmWebhook) ?>" placeholder="https://portal.bitrix24.ru/rest/1/token/">
+        <input type="url" name="CRM_WEBHOOK" id="booking-crm-webhook" size="55" autocomplete="off" value="" placeholder="https://portal.bitrix24.ru/rest/1/token/">
         <div id="booking-crm-connection"><?= $crmWebhook !== '' ? GetMessage('RB_WEBHOOK_SET') : GetMessage('RB_WEBHOOK_HINT') ?></div>
     </td></tr>
     <tr><td><?= GetMessage('RB_MODE') ?>:</td><td><select name="CRM_MODE" id="booking-crm-mode">
@@ -376,6 +395,7 @@ async function loadCrmCatalog() {
     crmConnection.textContent = t('loadingCatalog');
     const form = new FormData();
     form.append('sessid', '<?= bitrix_sessid() ?>');
+    form.append('restaurant_id', '<?= $restaurantId ?>');
     form.append('webhook', webhook);
     try {
         const response = await fetch('/bitrix/admin/booking_crm_catalog.php?lang=<?= LANGUAGE_ID ?>', {

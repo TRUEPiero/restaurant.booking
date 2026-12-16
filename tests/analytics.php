@@ -188,3 +188,24 @@ assert(count(Fixture::$queries) < 100);
 if (getenv('RB_ANALYTICS_PROFILE')) {
     printf("%d queries, %.2f MB peak, %.2f s\n", count(Fixture::$queries), memory_get_peak_usage(true) / 1048576, microtime(true) - $started);
 }
+Fixture::$records[Restaurant\Booking\Repo\RestaurantTable::class] = [
+    ['ID' => 1, 'NAME' => 'A', 'ADDRESS' => '1', 'TIMEZONE' => 'UTC'],
+    ['ID' => 2, 'NAME' => 'A', 'ADDRESS' => '2', 'TIMEZONE' => 'Asia/Yekaterinburg'],
+];
+Fixture::$records[Hall::class] = [
+    ['ID' => 1, 'NAME' => 'B', 'RESTAURANT_ID' => 1],
+    ['ID' => 2, 'NAME' => 'B', 'RESTAURANT_ID' => 2],
+];
+Fixture::$records[Visit::class] = [
+    ['RESTAURANT_ID' => 1, 'USER_ID' => 3] + $make(1, '2024-01-02'),
+    ['RESTAURANT_ID' => 2, 'USER_ID' => 3, 'GUEST_COUNT' => 8, 'HALL_ID' => 2] + $make(2, '2024-01-03'),
+];
+Fixture::$records[Queue::class] = [];
+Fixture::$records[Assignment::class] = [];
+foreach ([0 => 5, 1 => 2, 2 => 8] as $owner => $size) {
+    $data = (new BookingAnalytics($owner))->report($params, false);
+    $values = array_column($data['metrics'], 'values', 'key');
+    assert($values['PARTY'][0] === (float)$size);
+    assert($values['RETURNING'][0] === ($owner ? 0.0 : 1.0));
+    assert(count(array_unique(array_column($data['ranking'], 'name'))) === ($owner ? 1 : 2));
+}

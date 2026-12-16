@@ -6,10 +6,12 @@ BookingWorkspace.mount('booking-dashboard', (root, config) => {
     let version = 0;
 
     const PeriodPicker = {
+        components: {RestaurantFilter: BookingWorkspace.restaurantFilter(config)},
         props: ['data', 'days'],
         methods: {t},
         template: `
-            <div class="rb-toolbar">
+            <div class="rb-toolbar rb-period-toolbar">
+                <restaurant-filter></restaurant-filter>
                 <label>{{ t('PERIOD') }}
                     <select :value="days" @change="$emit('change', Number($event.target.value))">
                         <option :value="7">7 {{ t('DAYS') }}</option>
@@ -69,8 +71,8 @@ BookingWorkspace.mount('booking-dashboard', (root, config) => {
         el: root,
         components: {PeriodPicker, MetricCards, DailyChart, HallOccupancy: BookingWorkspace.occupancy,
             BookingReports: window.BookingReports(config, request)},
-        mixins: [BookingWorkspace.occupancyState(request)],
-        data: {reports: false, days: 7, data: null, loading: false, error: ''},
+        mixins: [BookingWorkspace.occupancyState(request, config.now)],
+        data: {reports: new URLSearchParams(location.search).get('reports') === 'Y', days: 7, data: null, loading: false, error: ''},
         methods: {
             t,
             link(params) {

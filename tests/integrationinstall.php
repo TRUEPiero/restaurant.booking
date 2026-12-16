@@ -21,7 +21,7 @@ namespace Bitrix\Main\Config {
     {
         public static function get($module, $key, $default)
         {
-            return ['schema_version' => '17', 'schema_checked' => '17', 'crm_agent_interval' => '15'][$key] ?? $default;
+            return ['schema_version' => '18', 'schema_checked' => '18', 'crm_agent_interval' => '15'][$key] ?? $default;
         }
     }
 }
@@ -61,18 +61,42 @@ namespace Bitrix\Main\Type {
 namespace Bitrix\Main\Entity {
     class DataManager
     {
+        public static function getCount() { return count(\Restaurant\Booking\HallService::$halls); }
+
         public static function getList(array $query)
         {
+            if (in_array(static::getTableName(), ['booking_hall', 'booking_restaurant'], true)) {
+                return new static();
+            }
             assert(static::getTableName() === 'booking_integration_log');
             assert(isset($query['filter']['<=CREATED_AT']));
             return new static();
         }
 
+        public function fetchAll() { return []; }
         public function fetch() { return false; }
     }
 }
 
+namespace Bitrix\Main\Web {
+    class Json
+    {
+        public static function encode($data, $flags) { return json_encode($data, $flags); }
+    }
+}
+
 namespace Restaurant\Booking {
+    class HallService
+    {
+        public static array $halls = [];
+
+        public static function save($id, $fields, $map)
+        {
+            assert($fields['RESTAURANT_ID'] === 1 && json_decode($map, true));
+            self::$halls[] = $fields['CODE'];
+        }
+    }
+
     class ManagerNotificationService
     {
         public static function ensureMailTemplate() {}
@@ -130,6 +154,11 @@ namespace {
     assert(Loc::$keys['ru'] === Loc::$keys['en']);
     $module = new restaurant_booking();
     $module->InstallEvents();
+    $seed = new ReflectionMethod($module, 'installStarterHall');
+    $seed->setAccessible(true);
+    $seed->invoke($module);
+    $seed->invoke($module);
+    assert(Restaurant\Booking\HallService::$halls === ['sample-main-hall', 'sample-garden-hall']);
     $agent = CrmSyncService::runAgent();
     assert(CAgent::$registered === [[$agent, 'restaurant.booking']]);
     Restaurant\Booking\SchemaMigrator::ensureAgent();

@@ -112,6 +112,9 @@ final class PlacementService
                         $fields['JOIN_IDS'] = \Bitrix\Main\Web\Json::encode($partners);
                     }
                     if ($old && $parent !== (int)$old['HALL_ID']) {
+                        if (RestaurantService::forHall($parent) !== RestaurantService::forHall((int)$old['HALL_ID'])) {
+                            throw new \DomainException(Loc::getMessage('RB_PLACEMENT_MISSING'));
+                        }
                         self::requireUnused(false, $id, $old);
                     }
                 }

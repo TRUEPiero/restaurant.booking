@@ -2,7 +2,6 @@
 
 namespace Restaurant\Booking;
 
-use Bitrix\Main\Config\Option;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Type\DateTime as BitrixDateTime;
 use Restaurant\Booking\Repo\ReservationRepositoryTable;
@@ -30,12 +29,13 @@ class AvailabilityService
         return ReservationAvailabilityService::formatIntervals($availability->getClosedIntervals($tableIds));
     }
 
-    public static function affectedReservations(\DateTimeImmutable $start, \DateTimeImmutable $end, ?int $tableId = null): array
+    public static function affectedReservations(\DateTimeImmutable $start, \DateTimeImmutable $end, ?int $tableId = null, int $restaurantId = 1): array
     {
+        $now = RestaurantService::wallNow($restaurantId);
         $filter = [
             '@STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
             '<START_AT' => self::date($end),
-            '>END_AT' => self::date($start > new \DateTimeImmutable() ? $start : new \DateTimeImmutable()),
+            '>END_AT' => self::date($start > $now ? $start : $now),
         ];
         if ($tableId !== null) {
             $links = ReservationTableRepositoryTable::getList([
@@ -61,13 +61,14 @@ class AvailabilityService
         return $result;
     }
 
-    public static function affectedBySettings(array $settings): array
+    public static function affectedBySettings(array $settings, int $restaurantId = 1): array
     {
         $rows = ReservationRepositoryTable::getList([
             'select' => ['ID', 'START_AT', 'END_AT'],
             'filter' => [
+                '=RESTAURANT_ID' => $restaurantId,
                 '@STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
-                '>END_AT' => self::date(new \DateTimeImmutable()),
+                '>END_AT' => self::date(RestaurantService::wallNow($restaurantId)),
             ],
         ]);
         $ids = [];
@@ -81,9 +82,9 @@ class AvailabilityService
         return $ids;
     }
 
-    public static function addClosure(int $tableId, \DateTimeImmutable $start, \DateTimeImmutable $end, string $reason): int
+    public static function addClosure(int $tableId, \DateTimeImmutable $start, \DateTimeImmutable $end, string $reason, int $restaurantId = 1): int
     {
-        if ($tableId < 1 || $end <= $start || $end <= new \DateTimeImmutable() || mb_strlen($reason) > 1000) {
+        if ($tableId < 1 || $end <= $start || $end <= RestaurantService::wallNow($restaurantId) || mb_strlen($reason) > 1000) {
             throw new BookingValidationException(
                 BookingFailure::CLOSURE_REQUIRED,
                 Loc::getMessage('RB_AVAIL_CHECK_CLOSURE')
@@ -100,15 +101,19 @@ class AvailabilityService
         return (int)$result->getId();
     }
 
-    public static function createTableClosure(int $tableId, string $startValue, string $endValue, string $reason, ?array $confirmedIds = null): array
+    public static function createTableClosure(int $tableId, string $startValue, string $endValue, string $reason, ?array $confirmedIds = null, ?int $restaurantId = null): array
     {
-        $timeZoneName = Option::get('main', 'default_time_zone', '');
-        $timeZone = $timeZoneName !== '' ? new \DateTimeZone($timeZoneName) : null;
-        $start = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $startValue, $timeZone);
-        $end = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $endValue, $timeZone);
+        $table = $tableId > 0 ? TableRepositoryTable::getById($tableId)->fetch() : false;
+        $owner = $table ? RestaurantService::forHall((int)$table['HALL_ID']) : 0;
+        if (!$owner || ($restaurantId !== null && $restaurantId !== $owner)) {
+            throw new BookingValidationException(BookingFailure::TABLE_NOT_FOUND, Loc::getMessage('RB_AVAIL_TABLE_NOT_FOUND'));
+        }
+        $restaurantId = $owner;
+        $start = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $startValue);
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $endValue);
         if (!$start || !$end || $start->format('Y-m-d\TH:i') !== $startValue
             || $end->format('Y-m-d\TH:i') !== $endValue || $end <= $start
-            || $end <= new \DateTimeImmutable() || mb_strlen($reason) > 1000) {
+            || $end <= RestaurantService::wallNow($restaurantId) || mb_strlen($reason) > 1000) {
             throw new BookingValidationException(
                 BookingFailure::INVALID_CLOSURE,
                 Loc::getMessage('RB_AVAIL_INVALID_CLOSURE')
@@ -128,7 +133,7 @@ class AvailabilityService
             }
             $affectedIds = array_map(static function (array $reservation): int {
                 return (int)$reservation['ID'];
-            }, self::affectedReservations($start, $end, $tableId));
+            }, self::affectedReservations($start, $end, $tableId, $restaurantId));
             sort($affectedIds);
             if ($confirmedIds !== null) {
                 $confirmedIds = array_map('intval', $confirmedIds);
@@ -138,7 +143,7 @@ class AvailabilityService
                 return ['id' => null, 'affectedIds' => $affectedIds];
             }
 
-            return ['id' => self::addClosure($tableId, $start, $end, $reason), 'affectedIds' => []];
+            return ['id' => self::addClosure($tableId, $start, $end, $reason, $restaurantId), 'affectedIds' => []];
         } finally {
             $locks->release();
         }

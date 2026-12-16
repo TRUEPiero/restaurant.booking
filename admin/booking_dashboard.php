@@ -16,11 +16,19 @@ foreach (['DASHBOARD_TITLE', 'BOOKINGS', 'GUESTS', 'NEW', 'UNASSIGNED', 'CANCELE
     'DAYS', 'AT', 'EMPTY', 'ERROR', 'LOADING', 'PERIOD', 'HALL', 'BUSY', 'CLOSED', 'TOTAL'] as $key) {
     $messages[$key] = GetMessage('RB_' . $key);
 }
-$today = BookingAnalytics::clock();
-$config = ['api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
+$restaurants = \Restaurant\Booking\RestaurantService::list();
+$allowAll = true;
+$defaultId = $allowAll && count($restaurants) > 1 ? 0 : (int)array_key_first($restaurants);
+$restaurantId = (int)($_GET['restaurant_id'] ?? $defaultId);
+if (!isset($restaurants[$restaurantId]) && !($allowAll && !$restaurantId)) {
+    $restaurantId = $defaultId;
+}
+$today = $restaurantId ? \Restaurant\Booking\RestaurantService::now($restaurantId) : BookingAnalytics::clock();
+$config = ['api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID . '&restaurant_id=' . $restaurantId,
+    'now' => $today->format('Y-m-d\TH:i'),
     'reports' => BookingAnalytics::messages(), 'sessid' => bitrix_sessid(),
     'from' => $today->modify('-6 days')->format('Y-m-d'), 'to' => $today->format('Y-m-d'),
-    'messages' => $messages, 'listUrl' => 'booking_reservation_board.php?lang=' . LANGUAGE_ID];
+    'messages' => $messages, 'listUrl' => 'booking_reservation_board.php?lang=' . LANGUAGE_ID . '&restaurant_id=' . $restaurantId];
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/workspace.css');
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/analytics.css');
 $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime(__DIR__ . '/../include/css/date-time-picker.css'));
@@ -34,13 +42,14 @@ foreach (['konva.min.js', 'admin/map-themes.js', 'admin/map-background.js', 'map
 }
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/dashboard.js?v=' . filemtime(__DIR__ . '/../include/js/admin/dashboard.js'));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
+require __DIR__ . '/../include/restaurant-filter.php';
 ?>
 <div id="booking-dashboard" class="rb-workspace" v-cloak
     data-booking-config="<?= htmlspecialcharsbx(Json::encode($config)) ?>">
     <header class="rb-heading"><h1><?= htmlspecialcharsbx(GetMessage('RB_TABS_LABEL')) ?></h1></header>
     <nav class="rb-booking-tabs" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_TABS_LABEL')) ?>">
-        <a href="booking_reservation_board.php?lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>"><?= htmlspecialcharsbx(GetMessage('RB_TAB_LIST')) ?></a>
-        <a href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>" aria-current="page"><?= htmlspecialcharsbx(GetMessage('RB_TAB_STATISTICS')) ?></a>
+        <a href="booking_reservation_board.php?lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>"><?= htmlspecialcharsbx(GetMessage('RB_TAB_LIST')) ?></a>
+        <a href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>" aria-current="page"><?= htmlspecialcharsbx(GetMessage('RB_TAB_STATISTICS')) ?></a>
     </nav>
     <div class="rb-report-tabs">
         <button type="button" class="rb-button" :aria-pressed="String(!reports)" @click="reports = false">{{ t('OVERVIEW') }}</button>

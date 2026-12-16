@@ -31,6 +31,7 @@ class HallService {
                 throw new \DomainException(Loc::getMessage('RB_LAYOUT_CHANGED'));
             }
             $fields = $layout->fields();
+            $fields['RESTAURANT_ID'] = $id ? RestaurantService::forHall($id) : (int)($input['restaurant_id'] ?? 1);
             $fields['CONFIRM'] = $preview['confirmation'];
             $target = $layout->isNew() ? 0 : $id;
             return ['id' => self::saveLocked($target, $fields, $layout->materialize(), [], $layout)];
@@ -39,6 +40,13 @@ class HallService {
 
     private static function saveLocked(int $hallId, array $fields, string $mapJson, array $backgroundFile, ?HallLayouts $layout = null): int
     {
+        $existingHall = $hallId > 0 ? HallRepositoryTable::getById($hallId)->fetch() : null;
+        $restaurantId = (int)($existingHall['RESTAURANT_ID'] ?? $fields['RESTAURANT_ID'] ?? 1);
+        if (!$hallId) {
+            RestaurantService::find($restaurantId);
+        } elseif (isset($fields['RESTAURANT_ID']) && (int)$fields['RESTAURANT_ID'] !== $restaurantId) {
+            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_TARGET_HALL_UNAVAILABLE'));
+        }
         $map = HallMap::decode($mapJson);
         $artIds = [];
         foreach ($map['children'] ?? [] as $layer) {
@@ -69,7 +77,7 @@ class HallService {
             }
             $targets = HallRepositoryTable::getList([
                 'select' => ['ID'],
-                'filter' => ['@ID' => array_keys($transitions), '=ACTIVE' => 'Y'],
+                'filter' => ['@ID' => array_keys($transitions), '=RESTAURANT_ID' => $restaurantId, '=ACTIVE' => 'Y'],
             ]);
             $activeTargets = [];
             while ($target = $targets->fetch()) {
@@ -79,7 +87,6 @@ class HallService {
                 throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_TARGET_HALL_UNAVAILABLE'));
             }
         }
-        $existingHall = $hallId > 0 ? HallRepositoryTable::getById($hallId)->fetch() : null;
         if ($hallId > 0 && !$existingHall) {
             throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_HALL_NOT_FOUND'));
         }
@@ -163,6 +170,7 @@ class HallService {
             }
 
             if ($hallId === 0) {
+                $hallFields['RESTAURANT_ID'] = $restaurantId;
                 $result = HallRepositoryTable::add($hallFields);
                 self::requireSuccess($result);
                 $hallId = (int)$result->getId();
@@ -284,9 +292,9 @@ class HallService {
         }
     }
 
-    public static function getWithTables()
+    public static function getWithTables(int $restaurantId = 1)
     {
-        $halls = HallRepositoryTable::getList(['order' => ['ID' => 'ASC']])->fetchAll();
+        $halls = HallRepositoryTable::getList(['filter' => ['=RESTAURANT_ID' => $restaurantId], 'order' => ['ID' => 'ASC']])->fetchAll();
         $tables = TableRepositoryTable::getGroupedByHallIds(array_column($halls, 'ID'));
 
         foreach ($halls as $index => $arItem) {

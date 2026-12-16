@@ -11,6 +11,7 @@ window.bookingHostessTables = function (context) {
                 <div class="rb-picker-field rb-hostess-filter-date"><span class="rb-picker-label">{{ t('DATE') }}</span><rb-date-picker :value="date" @change="$emit('filter', {date: $event})"></rb-date-picker></div>
                 <div class="rb-picker-field rb-hostess-filter-time"><span class="rb-picker-label">{{ t(mapView === 'timeline' ? 'TIMELINE_START' : 'TIME') }}</span><rb-time-picker :value="time" @change="$emit('filter', {time: $event})"></rb-time-picker></div>
                 <button type="button" class="rb-button" :aria-pressed="String(live)" @click="$emit('now')">{{ t('NOW') }}</button>
+                <slot></slot>
                 <label class="rb-hostess-filter-hall">{{ t('HALL') }}
                     <select :value="hallId" @change="$emit('filter', {hallId: Number($event.target.value)})">
                         <option v-if="!halls.length" :value="0">—</option>

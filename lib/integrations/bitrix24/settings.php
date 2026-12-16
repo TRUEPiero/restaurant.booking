@@ -26,9 +26,9 @@ class CrmSettings
         'STATUS' => ['string', 'text'],
     ];
 
-    public static function get(): array
+    public static function get(int $restaurantId = 1): array
     {
-        $stored = Option::get(self::MODULE_ID, self::OPTION_NAME, '');
+        $stored = Option::get(self::MODULE_ID, self::OPTION_NAME . '_' . $restaurantId, '');
         if ($stored === '') {
             return self::defaults();
         }
@@ -47,9 +47,9 @@ class CrmSettings
         return array_merge(self::defaults(), $values);
     }
 
-    public static function webhook(): string
+    public static function webhook(int $restaurantId = 1): string
     {
-        return Option::get(self::MODULE_ID, self::WEBHOOK_OPTION, '');
+        return Option::get(self::MODULE_ID, self::WEBHOOK_OPTION . '_' . $restaurantId, '');
     }
 
     public static function portalId(string $webhook): string
@@ -85,9 +85,9 @@ class CrmSettings
         return 'https://' . $host . $parts['path'] . (substr($parts['path'], -1) === '/' ? '' : '/');
     }
 
-    public static function save(array $values, string $replacementWebhook = ''): void
+    public static function save(array $values, string $replacementWebhook = '', int $restaurantId = 1): void
     {
-        $webhook = $replacementWebhook !== '' ? self::validateWebhook($replacementWebhook) : self::webhook();
+        $webhook = $replacementWebhook !== '' ? self::validateWebhook($replacementWebhook) : self::webhook($restaurantId);
         $enabled = ($values['ENABLED'] ?? 'N') === 'Y' ? 'Y' : 'N';
         $mode = (string)($values['MODE'] ?? self::MODE_CONTACT_DEAL);
         if (!in_array($mode, [self::MODE_CONTACT_DEAL, self::MODE_DEAL, self::MODE_LEAD], true)) {
@@ -122,7 +122,7 @@ class CrmSettings
             );
         }
         $portalId = $webhook === '' ? '' : self::portalId($webhook);
-        $previous = self::get();
+        $previous = self::get($restaurantId);
         $samePortal = $portalId === $previous['PORTAL_ID'];
         $mappedKeys = $samePortal ? ($previous['MAPPED_KEYS'] ?? []) : [];
         $activeKey = $mode === self::MODE_LEAD ? 'LEAD_FIELD_MAP' : 'FIELD_MAP';
@@ -143,9 +143,9 @@ class CrmSettings
         }
         $settings['MAPPED_KEYS'] = array_values(array_unique($mappedKeys));
         if ($replacementWebhook !== '') {
-            Option::set(self::MODULE_ID, self::WEBHOOK_OPTION, $webhook);
+            Option::set(self::MODULE_ID, self::WEBHOOK_OPTION . '_' . $restaurantId, $webhook);
         }
-        Option::set(self::MODULE_ID, self::OPTION_NAME, Json::encode($settings));
+        Option::set(self::MODULE_ID, self::OPTION_NAME . '_' . $restaurantId, Json::encode($settings));
     }
 
     private static function defaults(): array

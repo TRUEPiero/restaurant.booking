@@ -24,7 +24,9 @@ try {
     }
     $webhook = trim((string)$request->getPost('webhook'));
     if ($webhook === '') {
-        $webhook = CrmSettings::webhook();
+        $restaurantId = (int)$request->getPost('restaurant_id');
+        \Restaurant\Booking\RestaurantService::find($restaurantId);
+        $webhook = CrmSettings::webhook($restaurantId);
     }
     if ($webhook === '') {
         throw new \InvalidArgumentException(GetMessage('RB_WEBHOOK_REQUIRED'));

@@ -69,6 +69,8 @@ $data = $templateOptions + [
     'sessid' => bitrix_sessid(),
     'messages' => $messages,
     'locale' => LANGUAGE_ID,
-    'serverUtcOffsetMinutes' => (int)(date('Z') / 60),
+    'serverUtcOffsetMinutes' => $arResult['OFFSET'],
+    'restaurantId' => $arResult['RESTAURANT_ID'],
+    'restaurantContext' => $arResult['CONTEXT'],
 ];
 $config = htmlspecialcharsbx(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT));

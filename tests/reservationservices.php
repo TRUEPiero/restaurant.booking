@@ -111,7 +111,7 @@ foreach ([1, 2] as $id) {
 Fixture::$records[ClosureTable::class] = [['TABLE_ID' => 3, 'START_AT' => $start, 'END_AT' => $end]];
 
 
-assert(Admin::halls() === [['id' => 1, 'name' => 'A']]);
+assert(Admin::halls() === [['restaurantId' => 1, 'id' => 1, 'name' => 'A']]);
 $list = Admin::listing([]);
 assert(array_column($list['items'], 'id') === [7, 8]);
 assert($list['items'][0] === Admin::detail(7));
@@ -140,7 +140,7 @@ $reads = [
 ];
 $counts = array_map('queryCount', $reads);
 // Один дополнительный агрегат для ближайших визитов всех столов.
-foreach ([3, 2, 9, 5, 4, 6, 1, 1] as $index => $limit) {
+foreach ([3, 2, 10, 6, 5, 6, 2, 2] as $index => $limit) {
     assert($counts[$index] <= $limit);
 }
 for ($id = 9; $id <= 35; $id++) {

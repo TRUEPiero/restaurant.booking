@@ -53,6 +53,11 @@ if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
 }
 
 $ID = (int)($_REQUEST['ID'] ?? 0);
+$restaurants = \Restaurant\Booking\RestaurantService::list();
+$restaurantId = $ID ? \Restaurant\Booking\RestaurantService::forHall($ID) : (int)($_POST['restaurant_id'] ?? $_GET['restaurant_id'] ?? 1);
+if (!isset($restaurants[$restaurantId])) {
+    LocalRedirect('booking_hall_list.php?lang=' . LANGUAGE_ID);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['layoutAction'])) {
     $APPLICATION->RestartBuffer();
     header('Content-Type: application/json');
@@ -60,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['layoutAction'])) {
         if (!check_bitrix_sessid()) {
             throw new \DomainException(GetMessage('RB_SESSION_EXPIRED'));
         }
-        $result = HallService::layout($ID, $_POST, (int)$USER->GetID());
+        $result = HallService::layout($ID, ['restaurant_id' => $restaurantId] + $_POST, (int)$USER->GetID());
         unset($result['confirmation']);
         echo \Bitrix\Main\Web\Json::encode($result);
     } catch (\Throwable $error) {
@@ -145,6 +150,7 @@ if (
     && ($_POST['action'] ?? '') !== 'delete'
 ) {
     $arFields = [
+        'RESTAURANT_ID' => $restaurantId,
         'CODE' => trim($_POST['CODE'] ?? ''),
         'NAME' => trim($_POST['NAME'] ?? ''),
         'MAP' => trim($_POST['MAP'] ?? ''),
@@ -339,6 +345,19 @@ if ($message) {
     <!-- ************************************************************ -->
 
     <?php $tabControl->BeginNextTab(); ?>
+    <?php if (count($restaurants) > 1): ?>
+        <tr><td><?= GetMessage('RB_HALL_RESTAURANT') ?></td><td>
+            <?php if ($ID): ?>
+                <?= htmlspecialcharsbx($restaurants[$restaurantId]['LABEL']) ?>
+            <?php else: ?>
+                <select name="restaurant_id" onchange="location.href='?lang=<?= LANGUAGE_ID ?>&amp;restaurant_id='+this.value">
+                    <?php foreach ($restaurants as $key => $restaurant): ?>
+                        <option value="<?= $key ?>" <?= $restaurantId === $key ? 'selected' : '' ?>><?= htmlspecialcharsbx($restaurant['LABEL']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
+        </td></tr>
+    <?php endif; ?>
 
     <?php if ($ID > 0): ?>
         <tr>
@@ -414,7 +433,7 @@ if ($message) {
 
             <input id="rb-versions" type="hidden" value="<?= htmlspecialcharsbx(json_encode($versions)) ?>">
             <input id="rb-art-urls" type="hidden" value="<?= htmlspecialcharsbx(json_encode($mapSettings['attrs']['artUrls'] ?? (object)[])) ?>">
-            <div id="restaurant-editor" class="hall-editor" :class="{'hall-editor--expanded': expanded, 'hall-editor--palette-collapsed': paletteCollapsed, 'hall-editor--settings-collapsed': settingsCollapsed}" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>" data-hall-id="<?= $ID ?>" data-combine-halls="<?= htmlspecialcharsbx(\Restaurant\Booking\BookingSettings::get()['COMBINE_HALLS']) ?>" data-halls="<?= htmlspecialcharsbx(json_encode(array_map(static function ($hall) { return ['id' => (int)$hall['ID'], 'name' => $hall['NAME'], 'map' => $hall['MAP'], 'active' => $hall['ACTIVE']]; }, \Restaurant\Booking\HallService::getWithTables()), JSON_UNESCAPED_UNICODE)) ?>" data-messages="<?= htmlspecialcharsbx(json_encode($editorMessages, JSON_UNESCAPED_UNICODE)) ?>">
+            <div id="restaurant-editor" class="hall-editor" :class="{'hall-editor--expanded': expanded, 'hall-editor--palette-collapsed': paletteCollapsed, 'hall-editor--settings-collapsed': settingsCollapsed}" data-background-url="<?= htmlspecialcharsbx($backgroundUrl) ?>" data-hall-id="<?= $ID ?>" data-restaurant-id="<?= $restaurantId ?>" data-combine-halls="<?= htmlspecialcharsbx(\Restaurant\Booking\BookingSettings::get($restaurantId)['COMBINE_HALLS']) ?>" data-halls="<?= htmlspecialcharsbx(json_encode(array_map(static function ($hall) { return ['id' => (int)$hall['ID'], 'name' => $hall['NAME'], 'map' => $hall['MAP'], 'active' => $hall['ACTIVE']]; }, \Restaurant\Booking\HallService::getWithTables($restaurantId)), JSON_UNESCAPED_UNICODE)) ?>" data-messages="<?= htmlspecialcharsbx(json_encode($editorMessages, JSON_UNESCAPED_UNICODE)) ?>">
                 <div class="hall-editor__palette">
                     <button type="button" class="hall-editor__panel-toggle" :aria-expanded="String(!paletteCollapsed)" aria-controls="hall-editor-palette-content" @click="paletteCollapsed = !paletteCollapsed" :title="paletteCollapsed ? '<?= htmlspecialcharsbx(GetMessage('RB_EXPAND_ELEMENTS')) ?>' : '<?= htmlspecialcharsbx(GetMessage('RB_COLLAPSE_ELEMENTS')) ?>'">
                         <span v-show="!paletteCollapsed"><?= htmlspecialcharsbx(GetMessage('RB_ELEMENTS')) ?></span>

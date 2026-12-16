@@ -10,7 +10,8 @@ $templateOptions = [
 $templateKeys = ['LOADING', 'TABLE_REQUIRED', 'MODAL_BOOKING', 'CHOOSE_TABLE', 'BOOK_TABLE', 'NO_BOOKINGS'];
 require __DIR__ . '/../../view.php';
 ?>
-<section id="restaurant-booking" class="restaurant-booking restaurant-booking--map-modal" data-config="<?= $config ?>">
+<section id="restaurant-booking<?= $arResult['INSTANCE'] > 1 ? '-' . (int)$arResult['INSTANCE'] : '' ?>" class="restaurant-booking restaurant-booking--map-modal" data-config="<?= $config ?>">
+    <?php require dirname(__DIR__, 2) . '/address.php'; ?>
     <header class="booking-header">
         <h2><?= htmlspecialcharsbx(GetMessage('RB_TITLE')) ?></h2>
         <p>{{ t.CHOOSE_TABLE }}</p>

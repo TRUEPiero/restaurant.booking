@@ -1,5 +1,8 @@
 function initializeRestaurantBooking() {
-    const root = document.getElementById('restaurant-booking');
+    document.querySelectorAll('.restaurant-booking[data-config]').forEach(mountRestaurantBooking);
+}
+
+function mountRestaurantBooking(root) {
 
     if (!root || root.__vue__ || !window.Vue) {
         return;
@@ -19,6 +22,8 @@ function initializeRestaurantBooking() {
             filters: [],
             filterReset: false,
             endpoint: config.endpoint,
+            restaurantId: config.restaurantId,
+            restaurantContext: config.restaurantContext,
             sessid: config.sessid,
             bookingSettings: config.bookingSettings,
             t: config.messages,

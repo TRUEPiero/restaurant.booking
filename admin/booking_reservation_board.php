@@ -26,9 +26,18 @@ foreach (['CAPACITY_WARNING', 'SEARCH', 'FROM', 'TO', 'HALL', 'STATUS', 'UNASSIG
     'SOURCE', 'SOURCE_PUBLIC', 'SOURCE_PHONE', 'SOURCE_WALK_IN', 'SOURCE_WAITLIST', 'NO_CONTACT', 'NO_PHONE'] as $key) {
     $messages[$key] = GetMessage('RB_' . $key);
 }
+$restaurants = \Restaurant\Booking\RestaurantService::list();
+$allowAll = true;
+$defaultId = $allowAll && count($restaurants) > 1 ? 0 : (int)array_key_first($restaurants);
+$restaurantId = (int)($_GET['restaurant_id'] ?? $defaultId);
+if (!isset($restaurants[$restaurantId]) && !($allowAll && !$restaurantId)) {
+    $restaurantId = $defaultId;
+}
 $config = [
-    'capacityMode' => \Restaurant\Booking\BookingSettings::get()['CAPACITY_MODE'],
-    'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
+    'restaurantId' => $restaurantId,
+    'now' => ($restaurantId ? \Restaurant\Booking\RestaurantService::now($restaurantId)
+        : \Restaurant\Booking\BookingAnalytics::clock())->format('Y-m-d\TH:i'),
+    'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID . '&restaurant_id=' . $restaurantId,
     'sessid' => bitrix_sessid(),
     'messages' => $messages,
     'statuses' => [
@@ -49,13 +58,14 @@ $APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/workspace.js?v=' . filemtime(__DIR__ . '/../include/js/admin/workspace.js'));
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/reservation-board.js?v=' . filemtime(__DIR__ . '/../include/js/admin/reservation-board.js'));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
+require __DIR__ . '/../include/restaurant-filter.php';
 ?>
 <div id="booking-board" class="rb-workspace" v-cloak
     data-booking-config="<?= htmlspecialcharsbx(Json::encode($config)) ?>">
     <header class="rb-heading"><h1><?= htmlspecialcharsbx(GetMessage('RB_TABS_LABEL')) ?></h1></header>
     <nav class="rb-booking-tabs" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_TABS_LABEL')) ?>">
-        <a href="booking_reservation_board.php?lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>" aria-current="page"><?= htmlspecialcharsbx(GetMessage('RB_TAB_LIST')) ?></a>
-        <a href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>"><?= htmlspecialcharsbx(GetMessage('RB_TAB_STATISTICS')) ?></a>
+        <a href="booking_reservation_board.php?lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>" aria-current="page"><?= htmlspecialcharsbx(GetMessage('RB_TAB_LIST')) ?></a>
+        <a href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>"><?= htmlspecialcharsbx(GetMessage('RB_TAB_STATISTICS')) ?></a>
     </nav>
     <board-filters :value="filters" :halls="halls" :statuses="statuses" @apply="applyFilters" @reset="resetFilters"></board-filters>
     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }}</p><p v-if="notice" class="rb-alert rb-success" role="status">{{ notice }}</p>

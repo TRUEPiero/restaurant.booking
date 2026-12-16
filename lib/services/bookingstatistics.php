@@ -50,7 +50,7 @@ final class BookingStatisticsService
             'select' => ['ID', 'HALL_ID'],
             'runtime' => [new Entity\ReferenceField('ASSIGNMENT', ReservationTableRepositoryTable::class,
                 ['=this.ID' => 'ref.RESERVATION_ID'], ['join_type' => 'left'])],
-            'filter' => [
+            'filter' => $this->reservations->scope() + [
                 '@STATUS' => ReservationRepositoryTable::OCCUPYING_STATUSES,
                 '<=START_AT' => $at, '>END_AT' => $at,
                 '=ASSIGNMENT.TABLE_ID' => null,
@@ -78,7 +78,8 @@ final class BookingStatisticsService
             throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_INVALID_PERIOD'));
         }
         $days = (int)$days;
-        $today = new \DateTimeImmutable('today');
+        $id = $this->reservations->restaurantId();
+        $today = $id ? RestaurantService::wallNow($id)->setTime(0, 0) : new \DateTimeImmutable('today');
         $first = $today->modify('-' . ($days - 1) . ' days');
         $series = [];
         for ($i = 0; $i < $days; $i++) {
@@ -88,7 +89,7 @@ final class BookingStatisticsService
         $metrics = ['total' => 0, 'guests' => 0, 'new' => 0, 'unassigned' => 0, 'canceled' => 0];
         $rows = ReservationRepositoryTable::getList([
             'select' => ['ID', 'STATUS', 'GUEST_COUNT', 'START_AT'],
-            'filter' => [
+            'filter' => $this->reservations->scope() + [
                 '>=START_AT' => ReservationReadService::bitrixDate($first),
                 '<START_AT' => ReservationReadService::bitrixDate($today->modify('+1 day')),
             ],

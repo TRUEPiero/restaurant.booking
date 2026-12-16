@@ -52,6 +52,8 @@ class ReservationRepositoryTable extends Entity\DataManager
     {
         return array(
             new Entity\IntegerField('ID', array('primary' => true, 'autocomplete' => true)),
+            new Entity\IntegerField('RESTAURANT_ID'),
+            new Entity\ReferenceField('RESTAURANT', RestaurantTable::class, ['=this.RESTAURANT_ID' => 'ref.ID']),
             new Entity\IntegerField('USER_ID'),
             new Entity\ReferenceField(
                 'USER',

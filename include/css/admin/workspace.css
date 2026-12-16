@@ -13,6 +13,12 @@
 .rb-workspace input:focus, .rb-workspace select:focus, .rb-button:focus, .rb-icon-button:focus { outline: 2px solid #4bb7aa; outline-offset: 1px; }
 .rb-check { flex-direction: row !important; align-items: center; color: var(--rb-ink) !important; }
 .rb-check input { accent-color: var(--rb-accent); }
+.rb-period-toolbar { flex-wrap: wrap; }
+.rb-toolbar .rb-restaurant-filter { width: min(260px, 100%); }
+.rb-filters > label { min-width: 0; }
+@media (min-width: 1251px) {
+    .rb-filters:has(.rb-restaurant-filter) { grid-template-columns: minmax(180px, 1.5fr) repeat(2, minmax(130px, 1fr)) minmax(150px, 1.25fr) repeat(2, minmax(120px, 1fr)); }
+}
 .rb-filter-actions { grid-column: -3 / -1; justify-content: flex-end; }
 .rb-button { display: inline-flex; align-items: center; justify-content: center; min-height: 39px; padding: 8px 15px; border: 1px solid #ced8e2; border-radius: 8px; background: #fff; color: var(--rb-ink); cursor: pointer; font: inherit; text-decoration: none; white-space: nowrap; }
 .rb-button:hover { border-color: var(--rb-accent); color: var(--rb-accent); }

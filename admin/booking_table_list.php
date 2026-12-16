@@ -31,6 +31,7 @@ $arSelect = [
     'NAME',
     'CODE',
     'ACTIVE',
+    'HALL_OWNER' => 'HALL.RESTAURANT_ID',
     'HALL_NAME' => 'HALL.NAME'
 ];
 
@@ -151,7 +152,7 @@ function headtags($row)
     global $arHeaders;
     foreach ($row as $key => $value) {
         //if($key !== 'PRICE_GUI_ADD')
-        if($key === 'HALL_NAME') continue;
+        if (in_array($key, ['HALL_NAME', 'HALL_OWNER'], true)) continue;
 
         $arHeaders[] = array(
             'id' => $key,
@@ -201,12 +202,14 @@ $lAdmin->AddHeaders([
 ]);
 
 // Тело
+$restaurants = \Restaurant\Booking\RestaurantService::list();
 while ($arRes = $rsData->NavNext(true, "f_")):
+    $prefix = count($restaurants) > 1 ? ($restaurants[$arRes['HALL_OWNER']]['LABEL'] ?? '') . ' / ' : '';
     $row = $lAdmin->AddRow($f_ID, $arRes);
     $row->AddInputField('NAME', array("size" => 20));
     $row->AddCheckField("ACTIVE");
 
-    $row->AddViewField('HALL', '<a href="/bitrix/admin/booking_hall_list.php?PAGEN_1=&SIZEN_1=20&lang=' . LANGUAGE_ID . '&set_filter=Y&adm_filter_applied=0&find_id=' . (int)$arRes['HALL_ID'] . '">' . htmlspecialcharsbx($arRes['HALL_NAME']) . '</a>');
+    $row->AddViewField('HALL', '<a href="/bitrix/admin/booking_hall_list.php?PAGEN_1=&SIZEN_1=20&lang=' . LANGUAGE_ID . '&set_filter=Y&adm_filter_applied=0&find_id=' . (int)$arRes['HALL_ID'] . '">' . htmlspecialcharsbx($prefix . $arRes['HALL_NAME']) . '</a>');
 
     // сформируем контекстное меню
     $arActions = array();

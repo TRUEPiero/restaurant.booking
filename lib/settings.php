@@ -17,9 +17,9 @@ class BookingSettings
     private const OPTION_NAME = 'booking_settings';
     private const TIME_STEP_MINUTES = 10;
 
-    public static function get(): array
+    public static function get(int $restaurantId = 1): array
     {
-        $stored = Option::get(self::MODULE_ID, self::OPTION_NAME, '');
+        $stored = Option::get(self::MODULE_ID, self::OPTION_NAME . '_' . $restaurantId, '');
         if ($stored === '') {
             return self::defaults();
         }
@@ -31,14 +31,14 @@ class BookingSettings
         }
     }
 
-    public static function save(array $values): void
+    public static function save(array $values, int $restaurantId = 1): void
     {
         $settings = self::validate($values);
         if ($settings['NOTIFY_MANAGER'] === 'Y') {
             ManagerNotificationService::ensureMailTemplate();
         }
         unset($settings['TIME_STEP']);
-        Option::set(self::MODULE_ID, self::OPTION_NAME, Json::encode($settings));
+        Option::set(self::MODULE_ID, self::OPTION_NAME . '_' . $restaurantId, Json::encode($settings));
     }
 
     public static function validate($values): array

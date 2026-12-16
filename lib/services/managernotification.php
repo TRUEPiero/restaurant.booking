@@ -79,14 +79,9 @@ class ManagerNotificationService
     public static function notifyCreated(int $reservationId): void
     {
         try {
-            $settings = BookingSettings::get();
-            if ($settings['NOTIFY_MANAGER'] !== 'Y') {
-                return;
-            }
-
             $reservation = ReservationRepositoryTable::getList([
                 'select' => [
-                    'ID', 'HALL_ID', 'CONTACT_NAME', 'CONTACT_PHONE', 'GUEST_COUNT',
+                    'ID', 'RESTAURANT_ID', 'HALL_ID', 'CONTACT_NAME', 'CONTACT_PHONE', 'GUEST_COUNT',
                     'START_AT', 'END_AT', 'COMMENT_TEXT',
                 ],
                 'filter' => ['=ID' => $reservationId],
@@ -96,6 +91,12 @@ class ManagerNotificationService
                 throw new \RuntimeException(Loc::getMessage('RB_NOTIFY_RESERVATION_NOT_FOUND'));
             }
 
+            $restaurantId = (int)$reservation['RESTAURANT_ID'];
+            $settings = BookingSettings::get($restaurantId);
+            if ($settings['NOTIFY_MANAGER'] !== 'Y') {
+                return;
+            }
+            $restaurant = RestaurantService::find($restaurantId);
             $hallName = Loc::getMessage('RB_NOTIFY_UNASSIGNED');
             if ((int)$reservation['HALL_ID'] > 0) {
                 $hall = HallRepositoryTable::getList([
@@ -126,7 +127,8 @@ class ManagerNotificationService
                     'GUEST_COUNT' => (string)$reservation['GUEST_COUNT'],
                     'START_AT' => $reservation['START_AT']->format('d.m.Y H:i'),
                     'END_AT' => $reservation['END_AT']->format('d.m.Y H:i'),
-                    'HALL' => $hallName,
+                    'RESTAURANT' => $restaurant['LABEL'],
+                    'HALL' => $restaurant['LABEL'] . ' / ' . $hallName,
                     'TABLES' => $tableNames ? implode(', ', $tableNames) : Loc::getMessage('RB_NOTIFY_UNASSIGNED'),
                     'COMMENT' => trim((string)$reservation['COMMENT_TEXT']) ?: Loc::getMessage('RB_NOTIFY_NO_COMMENT'),
                 ],

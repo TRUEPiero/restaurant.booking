@@ -6,6 +6,8 @@ window.RestaurantBookingRequests = {
         const form = new URLSearchParams();
 
         form.append('sessid', this.sessid);
+        form.append('restaurant_id', this.restaurantId);
+        form.append('restaurant_context', this.restaurantContext);
         form.append('language', this.language);
 
         Object.entries(fields).forEach(([key, value]) => {

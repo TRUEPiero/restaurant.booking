@@ -2,11 +2,24 @@
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 IncludeModuleLangFile(__FILE__);
 
+$restaurants = [];
+if (\Bitrix\Main\Loader::includeModule('restaurant.booking')) {
+    $restaurants = array_column(\Restaurant\Booking\RestaurantService::list(true), 'LABEL', 'ID');
+}
+
 $arComponentParameters = array(
     'GROUPS' => array(
         
     ),
     'PARAMETERS' => array(
+        'RESTAURANT_IDS' => [
+            'PARENT' => 'BASE',
+            'NAME' => GetMessage('RB_ADDRESS_LABEL'),
+            'TYPE' => 'LIST',
+            'MULTIPLE' => 'Y',
+            'VALUES' => $restaurants,
+            'DEFAULT' => ['1'],
+        ],
         'SHOW_MAP' => [
 			'PARENT' => 'VISUAL',
             "NAME" => GetMessage('PARAM_SHOW_MAP'),

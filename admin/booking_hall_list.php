@@ -28,6 +28,7 @@ $arFilter = [];
 $arSelect = [];
 $arSelect = [
     'ID',
+    'RESTAURANT_ID',
     'CODE',
     'NAME',
     'ACTIVE'
@@ -163,6 +164,7 @@ $lAdmin->NavText($rsData->GetNavPrint("nav"));
 // Заряжаем заголовки
 $lAdmin->AddHeaders([
     ['id' => 'ID', 'content' => 'ID', 'sort' => 'ID', 'default' => true],
+    ['id' => 'RESTAURANT_ID', 'content' => GetMessage('RB_ADDRESS'), 'default' => true],
     ['id' => 'CODE', 'content' => GetMessage('RB_CODE'), 'default' => true],
     ['id' => 'NAME', 'content' => GetMessage('RB_NAME'), 'default' => true],
     ['id' => 'ACTIVE', 'content' => GetMessage('RB_ACTIVE'), 'default' => true],
@@ -170,8 +172,10 @@ $lAdmin->AddHeaders([
 
 
 // Тело
+$restaurants = \Restaurant\Booking\RestaurantService::list();
 while ($arRes = $rsData->NavNext(true, "f_")):
     $row = $lAdmin->AddRow($f_ID, $arRes);
+    $row->AddViewField('RESTAURANT_ID', htmlspecialcharsbx($restaurants[$f_RESTAURANT_ID]['LABEL'] ?? ''));
     $row->AddInputField('NAME', array("size" => 20));
     $row->AddCheckField("ACTIVE");
 

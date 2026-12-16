@@ -15,7 +15,7 @@ final class ReservationValidator
     public const MAX_TABLES = 50;
     public const MAX_COMMENT_LENGTH = 8000;
 
-    public static function parseStart($value): \DateTimeImmutable
+    public static function parseStart($value, int $restaurantId = 1): \DateTimeImmutable
     {
         if (
             !is_string($value)
@@ -35,7 +35,7 @@ final class ReservationValidator
         if (
             !$time
             || $time->format('Y-m-d\TH:i') !== $value
-            || $time->getTimestamp() <= time()
+            || $time <= RestaurantService::wallNow($restaurantId)
         ) {
             throw new BookingValidationException(
                 BookingFailure::START_IN_PAST,

@@ -25,6 +25,7 @@ class WaitlistRepositoryTable extends Entity\DataManager
             new Entity\StringField('CONTACT_NAME'),
             new Entity\StringField('CONTACT_PHONE'),
             new Entity\TextField('COMMENT_TEXT'),
+            new Entity\IntegerField('RESTAURANT_ID'),
             new Entity\IntegerField('HALL_ID'),
             new Entity\IntegerField('TABLE_ID'),
             new Entity\EnumField('STATUS', [

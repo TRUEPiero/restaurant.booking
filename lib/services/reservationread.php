@@ -15,6 +15,21 @@ final class ReservationReadService
 {
     private const PAGE_SIZE = 25;
 
+    public function __construct(private int $restaurantId = 0)
+    {
+    }
+
+    public function restaurantId(): int
+    {
+        return $this->restaurantId;
+    }
+
+    public function scope(): array
+    {
+        return $this->restaurantId ? ['=RESTAURANT_ID' => $this->restaurantId] : [];
+    }
+
+
     private static function date(string $value): \DateTimeImmutable
     {
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
@@ -32,20 +47,22 @@ final class ReservationReadService
     public function halls(): array
     {
         $rows = HallRepositoryTable::getList([
-            'select' => ['ID', 'NAME'],
-            'filter' => ['=ACTIVE' => 'Y'],
+            'select' => ['ID', 'NAME', 'RESTAURANT_ID'],
+            'filter' => $this->scope() + ['=ACTIVE' => 'Y'],
             'order' => ['NAME' => 'ASC'],
         ]);
+        $restaurants = $this->restaurantId ? [] : RestaurantService::list();
         $halls = [];
         while ($row = $rows->fetch()) {
-            $halls[] = ['id' => (int)$row['ID'], 'name' => (string)$row['NAME']];
+            $prefix = count($restaurants) > 1 ? $restaurants[$row['RESTAURANT_ID']]['LABEL'] . ' / ' : '';
+            $halls[] = ['restaurantId' => (int)$row['RESTAURANT_ID'], 'id' => (int)$row['ID'], 'name' => $prefix . $row['NAME']];
         }
         return $halls;
     }
 
     public function listing(array $input): array
     {
-        $filter = [];
+        $filter = $this->scope();
         $runtime = [];
         $search = trim((string)($input['search'] ?? ''));
         if (mb_strlen($search) > 100) {
@@ -130,7 +147,8 @@ final class ReservationReadService
     private static function selectFields(): array
     {
         return [
-            'ID', 'USER_ID', 'HALL_ID', 'CONTACT_NAME', 'CONTACT_PHONE', 'SOURCE', 'GUEST_COUNT',
+            'ID', 'RESTAURANT_ID', 'USER_ID', 'HALL_ID',
+            'ADDRESS' => 'RESTAURANT.ADDRESS', 'RESTAURANT_NAME' => 'RESTAURANT.NAME', 'CONTACT_NAME', 'CONTACT_PHONE', 'SOURCE', 'GUEST_COUNT',
             'START_AT', 'END_AT', 'STATUS', 'COMMENT_TEXT', 'CREATED_AT',
             'HALL_NAME' => 'HALL.NAME', 'USER_LOGIN' => 'USER.LOGIN',
             'USER_NAME' => 'USER.NAME', 'USER_LAST_NAME' => 'USER.LAST_NAME',
@@ -141,6 +159,8 @@ final class ReservationReadService
     {
         $status = (int)$row['STATUS'];
         return [
+            'restaurantId' => (int)$row['RESTAURANT_ID'],
+            'restaurant' => implode(' · ', array_filter([$row['RESTAURANT_NAME'] ?? '', $row['ADDRESS'] ?? ''])),
             'id' => (int)$row['ID'], 'userId' => (int)$row['USER_ID'],
             'userName' => trim((string)$row['USER_NAME'] . ' ' . (string)$row['USER_LAST_NAME']) ?: (string)$row['USER_LOGIN'],
             'hallId' => (int)$row['HALL_ID'], 'hallName' => (string)$row['HALL_NAME'],
@@ -192,7 +212,7 @@ final class ReservationReadService
     {
         $row = ReservationRepositoryTable::getList([
             'select' => self::selectFields(),
-            'filter' => ['=ID' => ReservationValidator::positiveId($id)], 'limit' => 1,
+            'filter' => $this->scope() + ['=ID' => ReservationValidator::positiveId($id)], 'limit' => 1,
         ])->fetch();
         if (!$row) {
             throw new \InvalidArgumentException(Loc::getMessage('RB_ADMIN_READ_RESERVATION_NOT_FOUND'));
@@ -208,7 +228,7 @@ final class ReservationReadService
         $day = $moment->setTime(0, 0);
         $rows = ReservationRepositoryTable::getList([
             'select' => self::selectFields(),
-            'filter' => [
+            'filter' => $this->scope() + [
                 '<START_AT' => self::bitrixDate($day->modify('+1 day')),
                 '>END_AT' => self::bitrixDate($day),
                 ['LOGIC' => 'OR', '@HALL_ID' => $hallIds, ['=HALL_ID' => null]],

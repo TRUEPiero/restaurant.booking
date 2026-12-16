@@ -196,6 +196,7 @@ class restaurant_booking extends CModule
         $map = $this->loadStarterMap('starter-hall.json');
         \Restaurant\Booking\HallService::save(0, [
             'CODE' => 'sample-main-hall',
+            'RESTAURANT_ID' => \Restaurant\Booking\Repo\RestaurantTable::PRIMARY_ID,
             'NAME' => GetMessage('RB_SEED_MAIN_HALL'),
             'ACTIVE' => 'Y',
         ], $map);
@@ -203,6 +204,7 @@ class restaurant_booking extends CModule
         $gardenMap = $this->loadStarterMap('starter-garden-hall.json');
         \Restaurant\Booking\HallService::save(0, [
             'CODE' => 'sample-garden-hall',
+            'RESTAURANT_ID' => \Restaurant\Booking\Repo\RestaurantTable::PRIMARY_ID,
             'NAME' => GetMessage('RB_SEED_GARDEN_HALL'),
             'ACTIVE' => 'Y',
         ], $gardenMap);

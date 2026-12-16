@@ -100,7 +100,7 @@
             this.layoutBusy = true;
             this.layoutMessage = '';
             const body = new URLSearchParams({
-                ID: this.hallId, sessid: BX.bitrix_sessid(), layoutAction: action,
+                ID: this.hallId, restaurant_id: this.$el.dataset.restaurantId, sessid: BX.bitrix_sessid(), layoutAction: action,
                 label: this.layoutName, source: this.layoutSource, create: this.createHall ? 'Y' : 'N',
                 stamp: this.preview?.stamp || '', confirmed: this.planConfirmed ? 'Y' : 'N'
             });

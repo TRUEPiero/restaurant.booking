@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_ADDRESS'] = 'Ресторан';
 $MESS['RB_RECORD_NOT_FOUND'] = 'Запись с ID #ID# не найдена';
 $MESS['RB_HALLS'] = 'Залы';
 $MESS['RB_CODE'] = 'Код';

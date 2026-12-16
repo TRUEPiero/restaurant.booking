@@ -30,9 +30,13 @@ foreach (['CAPACITY_WARNING', 'TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP'
     $messages[$key] = GetMessage('RB_HOSTESS_' . $key);
 }
 
-$siteTimeZone = Option::get('main', 'default_time_zone', '');
-$now = new \DateTimeImmutable('now', $siteTimeZone !== ''
-    ? new \DateTimeZone($siteTimeZone) : null);
+$restaurants = \Restaurant\Booking\RestaurantService::list();
+$defaultId = (int)array_key_first($restaurants);
+$restaurantId = (int)($_GET['restaurant_id'] ?? $defaultId);
+if (!isset($restaurants[$restaurantId])) {
+    $restaurantId = $defaultId;
+}
+$now = \Restaurant\Booking\RestaurantService::now($restaurantId);
 
 $pull = \Restaurant\Booking\HostessUpdates::watch((int)$USER->GetID());
 if ($pull) {
@@ -40,8 +44,10 @@ if ($pull) {
 }
 $config = [
     'pull' => $pull,
-    'capacityMode' => \Restaurant\Booking\BookingSettings::get()['CAPACITY_MODE'],
-    'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID,
+    'restaurantId' => $restaurantId,
+    'restaurants' => array_column($restaurants, 'LABEL', 'ID'),
+    'capacityMode' => \Restaurant\Booking\BookingSettings::get($restaurantId ?: 1)['CAPACITY_MODE'],
+    'api' => 'booking_workspace_api.php?lang=' . LANGUAGE_ID . '&restaurant_id=' . $restaurantId,
     'sessid' => bitrix_sessid(),
     'now' => $now->format('Y-m-d\TH:i'),
     'messages' => $messages,
@@ -80,6 +86,7 @@ $pickerScript = __DIR__ . '/../include/js/date-time-picker.js';
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js');
 $APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($pickerScript));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
+IncludeModuleLangFile(__DIR__ . '/../include/restaurant-filter.php');
 ?>
 <div id="booking-hostess" class="rb-workspace" :class="{'rb-expanded': expanded, 'rb-moving': moving}" v-cloak
     data-booking-config="<?= htmlspecialcharsbx(Json::encode($config)) ?>">
@@ -87,7 +94,7 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
     <template v-else>
     <header class="rb-heading">
         <h1>{{ t('TITLE') }}</h1>
-        <a class="rb-button" href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>">{{ t('OVERVIEW') }}</a>
+        <a class="rb-button" href="booking_reservation_board.php?view=statistics&amp;lang=<?= htmlspecialcharsbx(LANGUAGE_ID) ?>&amp;restaurant_id=<?= $restaurantId ?>">{{ t('OVERVIEW') }}</a>
         <button type="button" class="rb-button rb-screen-toggle" :aria-pressed="String(expanded)" @click="toggleScreen"
             :title="t(expanded ? 'EXIT_FULL' : 'FULL')" :aria-label="t(expanded ? 'EXIT_FULL' : 'FULL')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -96,7 +103,15 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_a
         </button>
     </header>
     <shift-filter :date="date" :time="time" :hall-id="hallId" :halls="halls" :map-view="mapView"
-        :live="live" @now="showNow" @filter="changeFilter" @create="openCreate" @waitlist="openWaitlist"></shift-filter>
+        :live="live" @now="showNow" @filter="changeFilter" @create="openCreate" @waitlist="openWaitlist">
+        <?php if (count($restaurants) > 1): ?>
+            <label class="rb-hostess-filter-hall"><?= GetMessage('RB_ADDRESS') ?>
+                <select @change="changeRestaurant" :value="restaurantId">
+                    <option v-for="(label, id) in restaurants" :key="id" :value="Number(id)">{{ label }}</option>
+                </select>
+            </label>
+        <?php endif; ?>
+    </shift-filter>
     <p v-if="stale" class="rb-alert rb-error" role="alert">{{ t('STALE') }}</p>
     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }} <button type="button" class="rb-button" @click="load">{{ t('RELOAD') }}</button></p>
     <p v-if="notice" class="rb-alert rb-hostess-success rb-hostess-notice" role="status">

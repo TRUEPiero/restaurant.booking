@@ -129,7 +129,7 @@ Fixture::$queries = [];
 assert(Admin::manualAvailableTables(1, '2090-05-01T19:03', 120, 'phone') === [
     ['id' => 4, 'name' => '4', 'capacity' => 4],
 ]);
-assert(count(Fixture::$queries) === 4);
+assert(count(Fixture::$queries) === 5);
 assert(array_column(Admin::availableTables(7, 1, true), 'id') === [1, 2, 4]);
 assert(array_column(Admin::availableTables(8, 1), 'id') === [4]);
 $hall = Admin::occupancy('2090-05-01T19:03')['halls'][0];
@@ -141,8 +141,8 @@ $request = ['REQUESTED_AT' => $start, 'END_AT' => $end, 'HALL_ID' => 1, 'GUEST_C
 Fixture::$queries = [];
 assert($suggest->invoke(null, 1, [
     ['ID' => 9] + $request, ['ID' => 5, 'GUEST_COUNT' => 8] + $request, ['ID' => 4] + $request,
-]) === [4 => [9, 4]]);
-assert(count(Fixture::$queries) === 3);
+], 1) === [4 => [9, 4]]);
+assert(count(Fixture::$queries) === 4);
 
 $night = ['ALL_DAY' => 'N', 'OPEN_TIME' => '18:00', 'CLOSE_TIME' => '02:00'];
 $close = new DateTimeImmutable('2090-05-02 02:00');

@@ -19,9 +19,9 @@ class CrmSyncService
     private const MAX_ATTEMPTS = 5;
     public const PROVIDER_CODE = CrmSyncRepositoryTable::PROVIDER_BITRIX24;
 
-    public static function deliveryRoute(?array $previous): ?array
+    public static function deliveryRoute(?array $previous, int $restaurantId = 1): ?array
     {
-        $settings = CrmSettings::get();
+        $settings = CrmSettings::get($restaurantId);
         if ($settings['ENABLED'] !== 'Y') {
             return null;
         }
@@ -48,10 +48,6 @@ class CrmSyncService
 
     public static function enqueue(int $reservationId): ?int
     {
-        $settings = CrmSettings::get();
-        if ($settings['ENABLED'] !== 'Y') {
-            return null;
-        }
         $connection = Application::getConnection();
         $lockName = self::lockName($reservationId);
         if (!$connection->lock($lockName, 5)) {
@@ -65,6 +61,11 @@ class CrmSyncService
             ])->fetch();
             $reservation = ReservationRepositoryTable::getById($reservationId)->fetch();
             if (!$reservation) {
+                return null;
+            }
+            $restaurantId = (int)($reservation['RESTAURANT_ID'] ?? 1);
+            $settings = CrmSettings::get($restaurantId);
+            if ($settings['ENABLED'] !== 'Y') {
                 return null;
             }
             $route = self::route($reservation);
@@ -97,7 +98,7 @@ class CrmSyncService
                 'RESERVATION_ID' => $reservationId,
                 'PROVIDER' => self::PROVIDER_CODE,
                 'PORTAL_ID' => $settings['PORTAL_ID'],
-                'PORTAL_HOST' => (string)parse_url(CrmSettings::webhook(), PHP_URL_HOST),
+                'PORTAL_HOST' => (string)parse_url(CrmSettings::webhook($restaurantId), PHP_URL_HOST),
                 'MODE' => $settings['MODE'],
                 'RESPONSIBLE_ID' => $settings['RESPONSIBLE_ID'],
                 'CATEGORY_ID' => $settings['CATEGORY_ID'],
@@ -150,12 +151,12 @@ class CrmSyncService
         });
     }
 
-    private static function recoverMissing(): void
+    private static function recoverMissing(array $enabled): void
     {
         $cursor = (int)Option::get('restaurant.booking', 'crm_recovery_cursor', '0');
         $rows = ReservationRepositoryTable::getList([
             'select' => ['ID', 'SYNC_ROUTES'],
-            'filter' => ['>ID' => $cursor, '>SYNC_REVISION' => 0],
+            'filter' => ['@RESTAURANT_ID' => array_values($enabled), '>ID' => $cursor, '>SYNC_REVISION' => 0],
             'order' => ['ID' => 'ASC'],
             'limit' => 100,
         ]);
@@ -197,11 +198,14 @@ class CrmSyncService
     {
         IntegrationJournal::purge();
         $agent = '\\Restaurant\\Booking\\CrmSyncService::runAgent();';
-        if (CrmSettings::get()['ENABLED'] !== 'Y') {
+        $enabled = array_filter(array_keys(RestaurantService::list()), static function (int $id): bool {
+            return CrmSettings::get($id)['ENABLED'] === 'Y';
+        });
+        if (!$enabled) {
             return $agent;
         }
         try {
-            self::recoverMissing();
+            self::recoverMissing($enabled);
         } catch (\Throwable $error) {
             \AddMessage2Log('CRM_RECOVERY_ERROR', 'restaurant.booking');
         }
@@ -211,6 +215,7 @@ class CrmSyncService
             'select' => ['ID', 'RESERVATION_ID'],
             'filter' => [
                 '=PROVIDER' => self::PROVIDER_CODE,
+                '@RESERVATION.RESTAURANT_ID' => array_values($enabled),
                 [
                     'LOGIC' => 'OR',
                     ['=STATUS' => CrmSyncRepositoryTable::STATUS_PENDING, '<=NEXT_ATTEMPT_AT' => $now],
@@ -297,7 +302,16 @@ class CrmSyncService
         $webhook = '';
         try {
             $task = CrmSyncRepositoryTable::getById($id)->fetch();
-            if (!$task || CrmSettings::get()['ENABLED'] !== 'Y') {
+            if (!$task) {
+                return;
+            }
+            $owner = ReservationRepositoryTable::getById((int)$task['RESERVATION_ID'])->fetch();
+            if (!$owner) {
+                return;
+            }
+            $restaurantId = (int)($owner['RESTAURANT_ID'] ?? 1);
+            $settings = CrmSettings::get($restaurantId);
+            if ($settings['ENABLED'] !== 'Y') {
                 return;
             }
             $now = time();
@@ -308,8 +322,7 @@ class CrmSyncService
             if (!$isDue && !$isStale) {
                 return;
             }
-            $settings = CrmSettings::get();
-            $webhook = CrmSettings::webhook();
+            $webhook = CrmSettings::webhook($restaurantId);
             if (empty($task['PORTAL_ID']) || $task['PORTAL_ID'] !== $settings['PORTAL_ID']
                 || $task['PORTAL_ID'] !== CrmSettings::portalId($webhook)) {
                 self::recordAttempt($task, 'CRM_PORTAL_CHANGED');

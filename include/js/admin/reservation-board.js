@@ -15,6 +15,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
     };
 
     const BoardFilters = {
+        components: {RestaurantFilter: BookingWorkspace.restaurantFilter(config)},
         props: ['value', 'halls', 'statuses'],
         data() { return {filters: {...this.value}}; },
         watch: {
@@ -31,6 +32,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                     <input v-model.trim="filters.search" type="search" @keyup.enter="applyFilters"></label>
                 <div class="rb-picker-field"><span class="rb-picker-label">{{ t('FROM') }}</span><rb-date-picker v-model="filters.from"></rb-date-picker></div>
                 <div class="rb-picker-field"><span class="rb-picker-label">{{ t('TO') }}</span><rb-date-picker v-model="filters.to"></rb-date-picker></div>
+                <restaurant-filter></restaurant-filter>
                 <label>{{ t('HALL') }}
                     <select v-model="filters.hall">
                         <option value="">{{ t('ALL') }}</option>
@@ -97,7 +99,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                                     <small>{{ item.phone || t('NO_PHONE') }} · {{ item.guests }}</small>
                                     <small>{{ sourceName(item) }}</small>
                                 </td>
-                                <td>{{ item.hallName || t('WITHOUT_HALL') }}
+                                <td><small v-if="item.restaurant">{{ item.restaurant }}</small>{{ item.hallName || t('WITHOUT_HALL') }}
                                     <small :class="{'rb-warning': !item.tables.length}">{{ tableNames(item) }}</small>
                                 </td>
                                 <td>
@@ -120,7 +122,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
         props: ['detail', 'halls', 'saving'],
         computed: {
             capacityWarning() {
-                return config.capacityMode !== 'off' && this.selectedTables.length > 0
+                return this.detail.capacityMode !== 'off' && this.selectedTables.length > 0
                     && this.available.filter(table => this.selectedTables.includes(table.id))
                         .reduce((sum, table) => sum + table.capacity, 0) < this.detail.guests;
             }
@@ -141,7 +143,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                 }
                 if (!this.assignHall) return;
                 try {
-                    const tables = await request('available', {id: this.detail.id, hallId: this.assignHall});
+                    const tables = await request('available', {restaurant_id: this.detail.restaurantId, id: this.detail.id, hallId: this.assignHall});
                     if (version !== this.version) return;
                     this.available = tables;
                     this.selectedTables = this.selectedTables.filter(id => tables.some(table => table.id === id));
@@ -197,7 +199,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                 this.saving = true;
                 this.error = '';
                 try {
-                    this.detail = await request(action, {id: this.id, ...params, includeJournal: 'Y'}, true);
+                    this.detail = await request(action, {restaurant_id: this.detail.restaurantId, id: this.id, ...params, includeJournal: 'Y'}, true);
                     this.$emit('saved', action);
                 } catch (error) {
                     this.error = error.message;
@@ -224,7 +226,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                         <dt>{{ t('VISIT') }}</dt>
                         <dd>{{ detail.start }} – {{ detail.end }}</dd>
                         <dt>{{ t('HALL') }}</dt>
-                        <dd>{{ detail.hallName || t('WITHOUT_HALL') }}</dd>
+                        <dd><small>{{ detail.restaurant }}</small>{{ detail.hallName || t('WITHOUT_HALL') }}</dd>
                         <dt>{{ t('TABLES') }}</dt>
                         <dd>{{ tableNames(detail) }}</dd>
                         <dt>{{ t('USER') }}</dt>
@@ -257,7 +259,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                         <button v-for="status in detail.transitions" :key="status" class="rb-button" :disabled="saving" @click="changeStatus(status)">{{ statuses[status] }}</button>
                     </div>
                     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }}</p>
-                    <table-assignment v-if="!detail.tables.length && detail.transitions.length" ref="assignment" :detail="detail" :saving="saving" :halls="halls" @assign="save('assign', $event)" @error="error = $event"></table-assignment>
+                    <table-assignment v-if="!detail.tables.length && detail.transitions.length" ref="assignment" :detail="detail" :saving="saving" :halls="halls.filter(hall => hall.restaurantId === detail.restaurantId)" @assign="save('assign', $event)" @error="error = $event"></table-assignment>
                 </section>
             </div>`
     };
@@ -265,7 +267,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
     new Vue({
         el: root,
         components: {BoardFilters, ReservationTable, ReservationDrawer, HallOccupancy: BookingWorkspace.occupancy},
-        mixins: [BookingWorkspace.occupancyState(request)],
+        mixins: [BookingWorkspace.occupancyState(request, config.now)],
         data: {
             filters: initial, statuses: config.statuses, halls: [], items: [], total: 0,
             page: Math.max(1, Number(query.get('page')) || 1), loading: false,

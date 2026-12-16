@@ -1,4 +1,5 @@
 <?php
+$MESS['RB_HALL_RESTAURANT'] = 'Ресторан';
 $MESS['RB_FULL_SCREEN'] = 'На весь экран';
 $MESS['RB_EXIT_SCREEN'] = 'Выйти из полноэкранного режима';
 $MESS['RB_LAYOUTS'] = 'Планировки';

@@ -28,6 +28,17 @@ final class BookingAnalytics
 
     private const PAGE = 500;
     private DateTimeImmutable $now;
+    private array $restaurants = [];
+
+    public function __construct(private int $restaurantId = 0)
+    {
+    }
+
+    private function scope(): array
+    {
+        return $this->restaurantId ? ['=RESTAURANT_ID' => $this->restaurantId] : [];
+    }
+
     private int $since;
     private bool $actual;
     private int $hall;
@@ -40,7 +51,8 @@ final class BookingAnalytics
 
     public function report(array $params, bool $withMap = true): array
     {
-        $this->now = self::clock();
+        $this->restaurants = RestaurantService::list();
+        $this->now = $this->restaurantId ? RestaurantService::now($this->restaurantId) : self::clock();
         $zone = $this->now->getTimezone();
         $this->since = (int)Option::get('restaurant.booking', 'analytics_since', '0');
         $mode = $params['mode'] ?? 'plan';
@@ -65,7 +77,14 @@ final class BookingAnalytics
             $ranges[] = new AnalyticsPeriod((string)($params['otherFrom'] ?? ''), (string)($params['otherTo'] ?? ''), $zone);
         }
 
-        $halls = array_column(Hall::getList(['select' => ['ID', 'NAME'], 'order' => ['NAME' => 'ASC']])->fetchAll(), 'NAME', 'ID');
+        $halls = [];
+        $rows = Hall::getList([
+            'filter' => $this->scope(), 'select' => ['ID', 'NAME', 'RESTAURANT_ID'], 'order' => ['NAME' => 'ASC'],
+        ]);
+        while ($row = $rows->fetch()) {
+            $prefix = count($this->restaurants) > 1 ? $this->restaurants[$row['RESTAURANT_ID']]['LABEL'] . ' / ' : '';
+            $halls[$row['ID']] = $prefix . $row['NAME'];
+        }
         if ($this->hall && !isset($halls[$this->hall])) {
             AnalyticsPeriod::invalid();
         }
@@ -118,7 +137,7 @@ final class BookingAnalytics
     private function tableRows(array $periods, array $halls): array
     {
         $rows = [];
-        $filter = $this->hall ? ['=HALL_ID' => $this->hall] : [];
+        $filter = $this->hall ? ['=HALL_ID' => $this->hall] : ['@HALL_ID' => array_keys($halls) ?: [0]];
         $result = DiningTable::getList(['select' => ['ID', 'NAME', 'CODE', 'HALL_ID'], 'filter' => $filter]);
         while ($table = $result->fetch()) {
             $key = $table['HALL_ID'] . ':' . $table['ID'];
@@ -155,12 +174,27 @@ final class BookingAnalytics
         return ReservationReadService::bitrixDate(new DateTimeImmutable($day->format('Y-m-d')));
     }
 
+    // Сводный отчёт группирует фактические события по местным часам каждого ресторана.
+    private function localTime($date, int $id): int
+    {
+        if ($this->restaurantId || count($this->restaurants) === 1) {
+            return $date->getTimestamp();
+        }
+        $zone = new DateTimeZone($this->restaurants[$id]['TIMEZONE']);
+        return $this->plannedTime($this->now->setTimestamp($date->getTimestamp())->setTimezone($zone));
+    }
+
     private function calculate(AnalyticsPeriod $period): array
     {
         $stats = new AnalyticsMetrics($period, $this->actual, $this->since, $this->now->getTimestamp());
-        $hall = $this->hall ? ['=HALL_ID' => $this->hall] : [];
+        $hall = $this->scope() + ($this->hall ? ['=HALL_ID' => $this->hall] : []);
         $from = ReservationReadService::bitrixDate($period->start);
         $to = ReservationReadService::bitrixDate($period->end);
+        $network = !$this->restaurantId && count($this->restaurants) > 1;
+        if ($network) {
+            $from = ReservationReadService::bitrixDate($period->start->modify('-2 days'));
+            $to = ReservationReadService::bitrixDate($period->end->modify('+2 days'));
+        }
         $planFrom = $this->plannedBoundary($period->start);
         $planTo = $this->plannedBoundary($period->end);
         $start = $this->actual ? 'ARRIVED_AT' : 'START_AT';
@@ -171,7 +205,7 @@ final class BookingAnalytics
         $offset = 0;
         do {
             $batch = Reservation::getList([
-                'select' => ['ID', 'HALL_ID', 'GUEST_COUNT', $start, $end],
+                'select' => ['ID', 'RESTAURANT_ID', 'HALL_ID', 'GUEST_COUNT', $start, $end],
                 'filter' => $hall + ['@STATUS' => $statuses, '<' . $start => $this->actual ? $to : $planTo,
                     '>' . $end => $this->actual ? $from : $planFrom],
                 'order' => [$start => 'ASC', 'ID' => 'ASC'], 'limit' => self::PAGE, 'offset' => $offset,
@@ -187,8 +221,8 @@ final class BookingAnalytics
             }
             foreach ($batch as $row) {
                 $stats->visit(
-                    $this->actual ? $row[$start]->getTimestamp() : $this->plannedTime($row[$start]),
-                    $this->actual ? $row[$end]->getTimestamp() : $this->plannedTime($row[$end]),
+                    $this->actual ? $this->localTime($row[$start], (int)$row['RESTAURANT_ID']) : $this->plannedTime($row[$start]),
+                    $this->actual ? $this->localTime($row[$end], (int)$row['RESTAURANT_ID']) : $this->plannedTime($row[$end]),
                     (int)$row['GUEST_COUNT'], (int)$row['HALL_ID'], $assigned[$row['ID']] ?? []);
             }
             $offset += count($batch);
@@ -208,10 +242,13 @@ final class BookingAnalytics
                 $missing++;
             }
         }
-        $queue = Queue::getList(['select' => ['STATUS', 'RESERVATION_ID'],
+        $queue = Queue::getList(['select' => ['STATUS', 'RESERVATION_ID', 'RESTAURANT_ID', 'CREATED_AT'],
             'filter' => $hall + ['>=CREATED_AT' => $from, '<CREATED_AT' => $to]]);
         $requests = $converted = 0;
         while ($row = $queue->fetch()) {
+            if ($network && !$period->contains($this->localTime($row['CREATED_AT'], (int)$row['RESTAURANT_ID']))) {
+                continue;
+            }
             $requests++;
             if ($row['STATUS'] === Queue::STATUS_BOOKED && $row['RESERVATION_ID']) {
                 $converted++;
@@ -225,7 +262,7 @@ final class BookingAnalytics
 
     private function returning(AnalyticsPeriod $period): int
     {
-        $filter = ['=STATUS' => Reservation::STATUS_SUCCESS, '<START_AT' => $this->plannedBoundary($period->end)];
+        $filter = $this->scope() + ['=STATUS' => Reservation::STATUS_SUCCESS, '<START_AT' => $this->plannedBoundary($period->end)];
         $first = $returned = [];
         $lastId = 0;
         do {

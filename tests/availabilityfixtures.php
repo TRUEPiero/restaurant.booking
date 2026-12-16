@@ -98,8 +98,10 @@ namespace Bitrix\Main\Config;
 
 class Option
 {
+    public static array $values = [];
+    public static function set($module, $key, $value) { self::$values[$key] = $value; }
     public static bool $parallel = false;
-    public static function get($module, $key, $default) { return $key === 'parallel_hall_locks' && self::$parallel ? 'Y' : $default; }
+    public static function get($module, $key, $default) { return $key === 'parallel_hall_locks' && self::$parallel ? 'Y' : (self::$values[$key] ?? $default); }
 }
 
 namespace Bitrix\Main\Type;
@@ -153,6 +155,11 @@ class DataManager
         throw new \LogicException('Unknown fixture link');
     }
 
+    public static function getById($id)
+    {
+        return static::getList(['filter' => ['=ID' => $id]]);
+    }
+
     public static function getCount(array $filter): int
     {
         return count(static::getList(['filter' => $filter, 'select' => []])->fetchAll());
@@ -162,6 +169,13 @@ class DataManager
     {
         self::$queries[] = static::class;
         $rows = self::$records[static::class] ?? [];
+        if (static::getTableName() === 'booking_restaurant' && !isset(self::$records[static::class])) {
+            $rows = [['ID' => 1, 'NAME' => 'A', 'ADDRESS' => '', 'TIMEZONE' => date_default_timezone_get(), 'ACTIVE' => 'Y']];
+        }
+        foreach ($rows as &$record) {
+            $record['RESTAURANT_ID'] ??= 1;
+        }
+        unset($record);
         foreach ($query['filter'] ?? [] as $condition => $expected) {
             if (is_int($condition) && isset($expected['@HALL_ID'])) {
                 $rows = array_filter($rows, static fn($row) =>
@@ -184,7 +198,7 @@ class DataManager
                 };
             });
         }
-        if (in_array('NEXT_START', $query['select'], true)) {
+        if (in_array('NEXT_START', $query['select'] ?? [], true)) {
             $byTable = [];
             foreach ($rows as $record) {
                 $id = $record['TABLE_ID'];
@@ -197,7 +211,7 @@ class DataManager
             $rows = array_slice($rows, $query['offset'] ?? 0, $query['limit']);
         }
         foreach ($rows as &$row) {
-            foreach ($query['select'] as $alias => $field) {
+            foreach ($query['select'] ?? [] as $alias => $field) {
                 if (is_string($alias)) {
                     $row[$alias] = $row[$field] ?? null;
                 }
@@ -225,10 +239,12 @@ class ReservationSyncService
     public static function reservationChanged($id) { self::$calls[] = $id; }
 }
 
-class ManagerNotificationService
-{
-    public static $calls = [];
-    public static function notifyCreated($id) { self::$calls[] = $id; }
+if (!defined('RB_TEST_MAIL')) {
+    class ManagerNotificationService
+    {
+        public static $calls = [];
+        public static function notifyCreated($id) { self::$calls[] = $id; }
+    }
 }
 
 class CrmSyncService
@@ -244,7 +260,8 @@ class CrmSyncService
 require_once __DIR__ . '/../lib/services/hostessupdates.php';
 require_once __DIR__ . '/../lib/bookingfailure.php';
 require_once __DIR__ . '/../lib/settings.php';
-foreach (['hall', 'table', 'reservation', 'reservationtable', 'tableclosure', 'waitlist'] as $repository) {
+require_once __DIR__ . '/../lib/services/restaurant.php';
+foreach (['restaurant', 'hall', 'table', 'reservation', 'reservationtable', 'tableclosure', 'waitlist'] as $repository) {
     require_once __DIR__ . '/../lib/repositories/' . $repository . '.php';
 }
 foreach (['availabilitylocks', 'reservationinterval', 'reservationavailability', 'bookingstatistics', 'hostessworkspace', 'reservationread', 'reservationstatus', 'reservationvalidator', 'reservationinput', 'reservation', 'availability', 'adminreservationread', 'waitlist'] as $service) {

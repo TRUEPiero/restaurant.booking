@@ -31,6 +31,7 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
     function detailUrl(id) {
         const url = new URL('booking_reservation_board.php', location.href);
         url.searchParams.set('booking', id);
+        url.searchParams.set('restaurant_id', config.restaurantId);
         url.searchParams.set('lang', new URL(config.api, location.href).searchParams.get('lang'));
         return url.href;
     }
@@ -48,6 +49,8 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
             ...window.bookingHostessForms(context)
         },
         data: {
+            restaurantId: config.restaurantId,
+            restaurants: config.restaurants,
             date: config.now.slice(0, 10),
             live: true,
             expanded: false,
@@ -127,6 +130,12 @@ BookingWorkspace.mount('booking-hostess', (root, config) => {
             },
         },
         methods: {
+            changeRestaurant(event) {
+                const url = new URL(location.pathname, location.origin);
+                url.searchParams.set('lang', new URL(config.api, location.href).searchParams.get('lang'));
+                url.searchParams.set('restaurant_id', event.target.value);
+                location.assign(url.href);
+            },
             t, detailUrl, guestName,
             changeFilter(values) {
                 if ('date' in values || 'time' in values) this.live = false;

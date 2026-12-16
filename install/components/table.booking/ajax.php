@@ -32,8 +32,30 @@ try {
         throw new \RuntimeException(Loc::getMessage('RB_AJAX_MODULE_MISSING'));
     }
     $request = \Bitrix\Main\Context::getCurrent()->getRequest();
+    $token = $request->getPost('restaurant_context');
+    $restaurantId = (int)$request->getPost('restaurant_id');
+    if ($token === null && !$restaurantId) {
+        $active = \Restaurant\Booking\RestaurantService::list(true);
+        $restaurantId = count($active) === 1 ? (int)array_key_first($active) : 0;
+    } else {
+        try {
+            $allowed = (new \Bitrix\Main\Security\Sign\Signer())->unsign((string)$token, 'restaurant.booking.address');
+        } catch (\Bitrix\Main\Security\Sign\BadSignatureException $error) {
+            $allowed = '';
+        }
+        if (!in_array((string)$restaurantId, explode(',', $allowed), true)) {
+            $restaurantId = 0;
+        }
+    }
+    if (!$restaurantId) {
+        throw new BookingValidationException(BookingFailure::INVALID_REQUEST, Loc::getMessage('RB_AJAX_INVALID_REQUEST'));
+    }
+    \Restaurant\Booking\RestaurantService::find($restaurantId, true);
     $action = (string)$request->getPost('action');
     $hallId = (int)$request->getPost('hall_id');
+    if ($hallId > 0) {
+        ReservationService::validateHall($hallId, $restaurantId);
+    }
 
     switch ($action) {
         case "availability":
@@ -48,7 +70,7 @@ try {
             $range = new ReservationInterval($dayStart, $dayStart->modify('+2 days'));
             $visit = null;
             if ($request->getPost('start_at')) {
-                $start = ReservationService::parseStart($request->getPost('start_at'));
+                $start = ReservationService::parseStart($request->getPost('start_at'), $restaurantId);
                 if ($start->format('Y-m-d') !== $dateValue) {
                     throw new BookingValidationException(
                         BookingFailure::INVALID_REQUEST,
@@ -75,7 +97,8 @@ try {
                 $request->getPost('guest_count'),
                 $request->getPost('name'),
                 $request->getPost('phone'),
-                $request->getPost('comment')
+                $request->getPost('comment'),
+                $restaurantId
             )];
             break;
 
@@ -100,7 +123,8 @@ try {
                 $request->getPost('name'),
                 $request->getPost('phone'),
                 $request->getPost('guest_count'),
-                $request->getPost('comment')
+                $request->getPost('comment'),
+                $restaurantId
             ));
 
             break;

@@ -16,7 +16,7 @@ class ReservationSyncService
         $revision = (int)($reservation['SYNC_REVISION'] ?? 0) + 1;
         $changed = false;
         foreach (self::HANDLERS as $provider => [$service]) {
-            $route = $service::deliveryRoute($routes[$provider] ?? null);
+            $route = $service::deliveryRoute($routes[$provider] ?? null, (int)($reservation['RESTAURANT_ID'] ?? 1));
             if ($route !== null) {
                 $route['revision'] = $revision;
                 $routes[$provider] = $route;
