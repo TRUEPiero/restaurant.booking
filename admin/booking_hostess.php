@@ -28,7 +28,7 @@ foreach (['CAPACITY_WARNING', 'TITLE', 'OVERVIEW', 'DATE', 'TIME', 'HALL', 'MAP'
     'WAITLIST_PREFERRED', 'WAITLIST_NO_TABLE', 'WAITLIST_CHOOSE_TABLE', 'WAITLIST_CHANGE_TIME', 'WAITLIST_TIME_SAVED',
     'CLOSE_TABLE', 'CLOSURE_START', 'CLOSURE_END', 'CLOSURE_REASON', 'CLOSURE_WARNING', 'CLOSURE_CONFIRM', 'CLOSURE_SAVED', 'RELOAD',
     'DAY_UNIT', 'HOUR_UNIT', 'MINUTE_UNIT',
-    'NOW', 'STALE', 'DENIED', 'REMAINING', 'NEXT_IN', 'FULL', 'EXIT_FULL', 'MOVE_VISIT', 'MOVE_CONFLICT', 'FROM_PLACE', 'TO_PLACE',
+    'POS_OPEN', 'POS_STALE', 'NOW', 'STALE', 'DENIED', 'REMAINING', 'NEXT_IN', 'FULL', 'EXIT_FULL', 'MOVE_VISIT', 'MOVE_CONFLICT', 'FROM_PLACE', 'TO_PLACE',
     'MAP_LABEL_EXIT', 'MAP_LABEL_BAR', 'MAP_LABEL_HOST'] as $key) {
     $messages[$key] = GetMessage('RB_HOSTESS_' . $key);
 }
@@ -147,6 +147,13 @@ IncludeModuleLangFile(__DIR__ . '/../include/restaurant-filter.php');
                     <button type="button" :aria-pressed="mapView === 'timeline'" @click="setMapView('timeline')">{{ t('TIMELINE_VIEW') }}</button>
                 </div>
             </div>
+                <p v-if="tables.some(table => table.pos === 'stale')" role="status">{{ t('POS_STALE') }}</p>
+                <div v-if="mapView === 'map'">
+                    <template v-for="table in tables">
+                        <button v-if="table.pos && table.pos !== 'stale'" :key="table.id" type="button" class="rb-button"
+                            @click="openTableFromList(table)">{{ table.name }} · {{ t('POS_OPEN') }} {{ table.pos }}</button>
+                    </template>
+                </div>
                 <rb-hall-map ref="map" v-if="hasMap" v-show="mapView === 'map'" fixed
                     :hall="mapHall" :tables="mapTables" :messages="mapMessages"
                     :focus="selectedMapTable ? mapKey(selectedMapTable) : null"
@@ -157,6 +164,7 @@ IncludeModuleLangFile(__DIR__ . '/../include/restaurant-filter.php');
                         </div>
                     </template>
                     <template #default="{table: selectedMapTable}">
+                        <p v-if="selectedMapTable.pos && selectedMapTable.pos !== 'stale'">{{ t('POS_OPEN') }} {{ selectedMapTable.pos }}</p>
                         <p>{{ t('SEATS') }}: {{ selectedMapTable.capacity }} · {{ t(selectedMapTable.state.toUpperCase()) }}</p>
                         <div class="rb-hostess-actions">
                             <button v-if="selectedMapTable.state === 'free'" type="button" class="rb-button" @click="openCreate('phone', selectedMapTable)">{{ t('NEW_BOOKING') }}</button>

@@ -129,6 +129,7 @@ class restaurant_booking extends CModule
 
 	function UnInstallEvents()
 	{
+        \CAgent::RemoveAgent('\\Restaurant\\Booking\\RKeeperService::runAgent();', $this->MODULE_ID);
         \CAgent::RemoveAgent('\\Restaurant\\Booking\\CrmSyncService::runAgent();', $this->MODULE_ID);
         UnRegisterModuleDependences(
             'main',

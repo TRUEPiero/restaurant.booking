@@ -32,6 +32,7 @@ window.bookingHostessTables = function (context) {
                     :data-selected="selected.includes(table.id) ? 'Y' : null">
                     <button type="button" class="rb-hostess-table-button" :disabled="loading" @click="$emit('select', table)">
                         <strong>{{ table.name }}</strong>
+                        <span v-if="table.pos && table.pos !== 'stale'">{{ t('POS_OPEN') }} {{ table.pos }}</span>
                         <span v-if="table.hallName">{{ table.hallName }}</span>
                         <span>{{ t('SEATS') }}: {{ table.capacity }}</span>
                         <span class="rb-hostess-table-state">{{ t(table.state.toUpperCase()) }}</span>
@@ -233,7 +234,9 @@ window.bookingHostessTables = function (context) {
                         </div>
                         <template v-for="row in timelineRows">
                             <div :key="'label-' + row.table.id" class="rb-hostess-timeline-label">
-                                <strong>{{ row.table.name }}</strong><small v-if="row.table.hallName">{{ row.table.hallName }}</small><small>{{ row.table.capacity }} {{ t('SEATS') }}</small>
+                                <strong>{{ row.table.name }}</strong>
+                                <small v-if="row.table.pos && row.table.pos !== 'stale'">{{ t('POS_OPEN') }} {{ row.table.pos }}</small>
+                                <small v-if="row.table.hallName">{{ row.table.hallName }}</small><small>{{ row.table.capacity }} {{ t('SEATS') }}</small>
                             </div>
                             <div :key="'track-' + row.table.id" class="rb-hostess-timeline-track" :data-shift-table="row.table.id">
                                 <span v-for="(segment, index) in timelineOpenSegments" :key="'open-' + index"

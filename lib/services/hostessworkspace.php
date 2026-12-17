@@ -154,6 +154,7 @@ final class HostessWorkspaceService
             }
         }
 
+        $pos = class_exists(RKeeperService::class) ? RKeeperService::status($this->reservations->restaurantId()) : [];
         $next = $this->nextStarts(array_column($tableRows, 'ID'), $moment);
         $tables = [];
         foreach ($tableRows as $row) {
@@ -167,6 +168,7 @@ final class HostessWorkspaceService
                 'joinIds' => json_decode($row['JOIN_IDS'] ?? '[]', true) ?: [],
                 'code' => (string)$row['CODE'],
                 'state' => isset($busyUntil[$id]) ? 'busy' : (isset($closed[$id]) ? 'closed' : 'free'),
+                'pos' => $pos[$id] ?? null,
                 'busyUntil' => $busyUntil[$id] ?? null,
                 'nextStart' => $next[$id] ?? null,
             ];

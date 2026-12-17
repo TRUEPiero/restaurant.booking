@@ -144,6 +144,31 @@ assert($suggest->invoke(null, 1, [
 ], 1) === [4 => [9, 4]]);
 assert(count(Fixture::$queries) === 4);
 
+require __DIR__ . '/../lib/repositories/rkeeper.php';
+require __DIR__ . '/../lib/integrations/rkeeper/service.php';
+\Bitrix\Main\Config\Option::$values['rk_configured'] = 'Y';
+Fixture::$records[\Restaurant\Booking\Repo\RKeeperTable::class] = [[
+    'CODE' => 'restaurant:1',
+    'SNAPSHOT' => json_encode(['enabled' => true, 'mode' => 'block', 'at' => time(), 'busy' => [4]]),
+]];
+Fixture::$records[DiningTable::class][3] += ['HALL.RESTAURANT_ID' => 1, 'HALL.ACTIVE' => 'Y', 'ROOM' => 'A'];
+$now = new DateTimeImmutable();
+$currentVisit = ReservationInterval::fromDuration($now, 120);
+$currentAvailability = new ReservationAvailabilityService($currentVisit);
+assert($currentAvailability->hallAvailability(1, $currentVisit)['closed_table_ids'] === [4]);
+assert(!in_array(4, array_column($currentAvailability->getAvailableTables(1), 'id'), true));
+$waiting = ['ID' => 12, 'REQUESTED_AT' => $now, 'END_AT' => $currentVisit->getEnd()] + $request;
+assert(!isset($suggest->invoke(null, 1, [$waiting], 1)[4]));
+$check = new ReflectionMethod(ReservationService::class, 'assertTablesAvailable');
+try {
+    $check->invoke(null, $currentVisit, 1, [4], 0);
+    assert(false);
+} catch (\Restaurant\Booking\BookingConflictException $error) {
+    assert($error->reason() === 'TABLE_CLOSED');
+}
+$check->invoke(null, $visit, 1, [4], 0);
+unset(\Bitrix\Main\Config\Option::$values['rk_configured']);
+
 $night = ['ALL_DAY' => 'N', 'OPEN_TIME' => '18:00', 'CLOSE_TIME' => '02:00'];
 $close = new DateTimeImmutable('2090-05-02 02:00');
 assert(BookingSettings::isOpenInterval($start, $close, $night));

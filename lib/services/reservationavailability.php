@@ -137,7 +137,7 @@ final class ReservationAvailabilityService
             ],
             'order' => ['START_AT' => 'ASC'],
         ]);
-        $result = [];
+        $result = class_exists(RKeeperService::class) ? RKeeperService::closures($tableIds, $this->range) : [];
         while ($row = $rows->fetch()) {
             $result[(int)$row['TABLE_ID']][] = self::fromDates(
                 $row['START_AT'], $row['END_AT']

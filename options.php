@@ -51,12 +51,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['CRM_SAVE'])) {
         if (!check_bitrix_sessid()) {
             throw new \RuntimeException(GetMessage('RB_SESSION_EXPIRED'));
         }
+        $rkChanged = isset($_POST['RK_SAVE']);
+        if ($rkChanged) {
+            try {
+                \Restaurant\Booking\RKeeperService::save($restaurantId, $_POST['RK'] ?? []);
+            } catch (\Throwable $error) {
+                throw new \InvalidArgumentException(GetMessage(\Restaurant\Booking\RKeeperService::errorKey($error)));
+            }
+        }
         $amoChanged = isset($_POST['AMO_SAVE']);
         if ($amoChanged) {
             $input = $_POST['AMO'] ?? [];
             AmoSettings::save($restaurantId, $input);
         }
-        if (!$amoChanged || isset($_POST['B24_SAVE'])) {
+        if ((!$amoChanged && !$rkChanged) || isset($_POST['B24_SAVE'])) {
             $crmSettings = [
                 'ENABLED' => isset($_POST['CRM_ENABLED']) ? 'Y' : 'N',
                 'MODE' => (string)($_POST['CRM_MODE'] ?? ''),
@@ -302,6 +310,7 @@ $emailRows = array_pad($emailRows, max(1, count($emailRows)), '');
     <tr id="rb-amo-end" hidden><td colspan="2"></td></tr>
     </tbody></table>
     </section>
+    <?php require __DIR__ . '/admin/rkeeper_settings.php'; ?>
     </div>
     </td></tr>
     <?php $tabControl->Buttons(['disabled' => false]); ?>
@@ -482,6 +491,7 @@ window.addEventListener('message', async event => {
 });
 integrationForm.addEventListener('change', event => {
     const name = event.target.name || '';
+    if (name.startsWith('RK[')) integrationForm.dataset.rk = 'Y';
     if (name.startsWith('AMO[')) integrationForm.dataset.amo = 'Y';
     if (name.startsWith('CRM_')) integrationForm.dataset.b24 = 'Y';
 });
@@ -494,7 +504,7 @@ integrationForm.addEventListener('submit', function (event) {
         loadCrmCatalog();
         return;
     }
-    for (const key of ['amo', 'b24']) {
+    for (const key of ['amo', 'b24', 'rk']) {
         if (!this.dataset[key]) continue;
         const dirty = document.createElement('input');
         dirty.type = 'hidden';

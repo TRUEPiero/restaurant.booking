@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS booking_rkeeper;
 DROP TABLE IF EXISTS booking_amo_storage;
 DROP TABLE IF EXISTS booking_feature;
 DROP TABLE IF EXISTS booking_table_feature;

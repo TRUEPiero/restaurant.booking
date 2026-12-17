@@ -21,7 +21,7 @@ namespace Bitrix\Main\Config {
     {
         public static function get($module, $key, $default)
         {
-            return ['schema_version' => '20', 'schema_checked' => '20', 'crm_agent_interval' => '15'][$key] ?? $default;
+            return ['schema_version' => '21', 'schema_checked' => '21', 'crm_agent_interval' => '15'][$key] ?? $default;
         }
     }
 }
@@ -139,8 +139,10 @@ namespace {
 
         public static function RemoveAgent($name, $module)
         {
-            assert(self::$registered === [[$name, $module]]);
-            self::$registered = [];
+            $index = array_search([$name, $module], self::$registered, true);
+            if ($index !== false) {
+                unset(self::$registered[$index]);
+            }
         }
     }
 
@@ -164,6 +166,7 @@ namespace {
     assert(CAgent::$registered === [[$agent, 'restaurant.booking']]);
     Restaurant\Booking\SchemaMigrator::ensureAgent();
     assert(count(CAgent::$registered) === 1);
+    CAgent::AddAgent('\\Restaurant\\Booking\\RKeeperService::runAgent();', 'restaurant.booking', 'N', 60);
     $module->UnInstallEvents();
     assert(!CAgent::$registered);
     echo "OK\n";

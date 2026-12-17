@@ -84,6 +84,27 @@ test('polling, coalescing, suspension and reconnect', async () => {
     assert.equal(receive, null);
 });
 
+test('POS state refreshes without Push and Pull', async () => {
+    const env = fixture();
+    const app = env.app;
+    const table = {id: 5, pos: null};
+    const data = {hallId: 1, tables: [table], map: {}, items: [], siteClock: '2026-12-15T12:00:00'};
+    env.request = async () => data;
+    await app.load();
+    app.selectedMapTable = table;
+    const timer = new env.BookingShift.ShiftRefresh(() => app.load(true), () => false);
+    timer.start(false);
+    for (const pos of ['12:00', 'stale', null]) {
+        data.tables = [{id: 5, pos}];
+        env.now += 10000;
+        env.tick();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(app.tables[0].pos, pos);
+        assert.equal(app.selectedMapTable.pos, pos);
+    }
+    timer.stop();
+});
+
 test('background responses preserve selection, draft, map and last good data', async () => {
     const env = fixture();
     const app = env.app;

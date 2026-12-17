@@ -1,6 +1,8 @@
 <?php
 $MESS['RB_HOSTESS_APPROVE_VISIT'] = 'Подтвердить бронь';
 $MESS['RB_HOSTESS_CANCEL_VISIT'] = 'Отменить бронь';
+$MESS['RB_HOSTESS_POS_OPEN'] = 'r_keeper · Открытый заказ на';
+$MESS['RB_HOSTESS_POS_STALE'] = 'Нет свежих данных кассы. Уточните занятость перед посадкой.';
 $MESS['RB_HOSTESS_NOW'] = 'Сейчас';
 $MESS['RB_HOSTESS_STALE'] = 'Нет связи. Показаны последние полученные данные.';
 $MESS['RB_HOSTESS_REMAINING'] = 'Ещё #TIME#';

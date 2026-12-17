@@ -1,6 +1,8 @@
 <?php
 $MESS['RB_HOSTESS_APPROVE_VISIT'] = 'Confirm booking';
 $MESS['RB_HOSTESS_CANCEL_VISIT'] = 'Cancel booking';
+$MESS['RB_HOSTESS_POS_OPEN'] = 'r_keeper · Open order as of';
+$MESS['RB_HOSTESS_POS_STALE'] = 'POS data unavailable. Verify seating with the cashier.';
 $MESS['RB_HOSTESS_NOW'] = 'Now';
 $MESS['RB_HOSTESS_STALE'] = 'Connection lost. Showing the last known data.';
 $MESS['RB_HOSTESS_REMAINING'] = 'Ends in #TIME#';

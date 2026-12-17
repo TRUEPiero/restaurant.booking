@@ -60,6 +60,7 @@ namespace {
     }
     define('LANGUAGE_ID', 'ru');
     require __DIR__ . '/../lib/integrations/delivery.php';
+    require __DIR__ . '/../lib/integrations/secrets.php';
     foreach (['connection', 'client', 'sender', 'settings', 'sync'] as $name) {
         require __DIR__ . '/../lib/integrations/amocrm/' . $name . '.php';
     }

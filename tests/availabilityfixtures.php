@@ -94,6 +94,15 @@ class Loc
     }
 }
 
+namespace Bitrix\Main\Web;
+
+if (!class_exists(Json::class)) {
+    class Json
+    {
+        public static function decode($json) { return json_decode($json, true, 512, JSON_THROW_ON_ERROR); }
+    }
+}
+
 namespace Bitrix\Main\Config;
 
 class Option
