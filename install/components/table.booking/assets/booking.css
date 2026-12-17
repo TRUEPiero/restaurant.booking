@@ -65,7 +65,7 @@
 :where(.restaurant-booking) .booking-place { padding: 0; }
 :where(.restaurant-booking) .booking-place summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 19px 22px; cursor: pointer; font-weight: 700; list-style: none; }
 :where(.restaurant-booking) .booking-place summary::-webkit-details-marker { display: none; }
-:where(.restaurant-booking) .booking-place summary::after { content: '⌄'; order: 2; color: var(--booking-accent); font-size: 22px; }
+:where(.restaurant-booking) .booking-place summary::after { content: '\2304'; order: 2; color: var(--booking-accent); font-size: 22px; }
 :where(.restaurant-booking) .booking-place[open] summary::after { transform: rotate(180deg); }
 :where(.restaurant-booking) .booking-place__count { margin-left: auto; color: var(--booking-muted); font-size: 13px; font-weight: 400; }
 :where(.restaurant-booking) .booking-place__body { padding: 0 22px 22px; }

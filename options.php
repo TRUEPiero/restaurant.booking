@@ -14,10 +14,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
 }
 IncludeModuleLangFile(__FILE__);
 
-if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+if (!$USER->IsAdmin() || !Loader::includeModule('truepiero.booking')) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
 }
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/options.css');
+$APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/admin/options.css');
 
 $tabs = [
     ['DIV' => 'main', 'TAB' => GetMessage('RB_SETTINGS'), 'TITLE' => GetMessage('RB_MODULE_SETTINGS')],
@@ -158,7 +158,7 @@ function ShowParamsHTMLByArray($arParams)
 {
 	foreach($arParams as $Option)
 	{
-		__AdmSettingsDrawRow("restaurant.booking", $Option);
+		__AdmSettingsDrawRow("truepiero.booking", $Option);
 	}
 }
 
@@ -194,7 +194,7 @@ $emailRows = array_pad($emailRows, max(1, count($emailRows)), '');
     <p><label><?= GetMessage('RB_RESTAURANT_SELECT') ?>
         <select onchange="location.href=this.value">
             <?php foreach ($restaurants as $key => $restaurant): ?>
-                <option value="?mid=restaurant.booking&amp;lang=<?= LANGUAGE_ID ?>&amp;restaurant_id=<?= $key ?>" <?= $restaurantId === $key ? 'selected' : '' ?>>
+                <option value="?mid=truepiero.booking&amp;lang=<?= LANGUAGE_ID ?>&amp;restaurant_id=<?= $key ?>" <?= $restaurantId === $key ? 'selected' : '' ?>>
                     <?= htmlspecialcharsbx($restaurant['LABEL']) ?>
                 </option>
             <?php endforeach; ?>
@@ -205,7 +205,7 @@ $emailRows = array_pad($emailRows, max(1, count($emailRows)), '');
     <?= bitrix_sessid_post() ?>
     <input type="hidden" name="restaurant_id" value="<?= $restaurantId ?>">
 </form>
-<form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>?mid=restaurant.booking&amp;lang=<?= LANGUAGE_ID ?>&amp;restaurant_id=<?= $restaurantId ?>">
+<form method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>?mid=truepiero.booking&amp;lang=<?= LANGUAGE_ID ?>&amp;restaurant_id=<?= $restaurantId ?>">
     <input type="hidden" name="restaurant_id" value="<?= $restaurantId ?>">
     <?= bitrix_sessid_post() ?>
     <?php
@@ -336,7 +336,7 @@ document.getElementById('booking-add-manager-email').addEventListener('click', f
     input.focus();
 });
 </script>
-<script src="/local/js/restaurant.booking/admin/schedule.js"></script>
+<script src="/local/js/truepiero.booking/admin/schedule.js"></script>
 <script>
 const crmMode = document.getElementById('booking-crm-mode');
 const crmCategory = document.getElementById('booking-crm-category');

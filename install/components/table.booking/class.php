@@ -14,7 +14,7 @@ class TableBookingComponent extends CBitrixComponent {
 
         Loc::loadMessages(__FILE__);
 
-        if (!\Bitrix\Main\Loader::includeModule('restaurant.booking')) {
+        if (!\Bitrix\Main\Loader::includeModule('truepiero.booking')) {
             ShowError(GetMessage('RB_MODULE_UNAVAILABLE'));
             return;
         }
@@ -48,7 +48,7 @@ class TableBookingComponent extends CBitrixComponent {
         $this->arResult['ADDRESS_LABEL'] = GetMessage('RB_ADDRESS_LABEL');
         $this->arResult['OFFSET'] = (int)(RestaurantService::now($id)->getOffset() / 60);
         $this->arResult['CONTEXT'] = (new \Bitrix\Main\Security\Sign\Signer())->sign(
-            implode(',', array_keys($allowed)), 'restaurant.booking.address'
+            implode(',', array_keys($allowed)), 'truepiero.booking.address'
         );
         $this->arResult['HALLS'] = array_values(array_filter(HallService::getWithTables($id), function ($hall) {
             return $hall['ACTIVE'] === 'Y';

@@ -11,11 +11,16 @@ require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_before.
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: frame-ancestors 'none'");
-if (!Loader::includeModule('restaurant.booking')) {
+if (!Loader::includeModule('truepiero.booking')) {
     http_response_code(503);
     exit;
 }
-IncludeModuleLangFile($_SERVER['DOCUMENT_ROOT'] . '/local/modules/restaurant.booking/options.php');
+$optionsPath = getLocalPath('modules/truepiero.booking/options.php');
+if (!$optionsPath) {
+    http_response_code(503);
+    exit;
+}
+IncludeModuleLangFile($_SERVER['DOCUMENT_ROOT'] . $optionsPath);
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $webhook = $post && ($_GET['secrets'] ?? '') === 'Y';
 try {
@@ -42,7 +47,7 @@ try {
             window.opener.postMessage({type: 'rb-amo-connected', restaurant: <?= (int)$id ?>}, location.origin);
             window.close();
         } else {
-            location.replace('/bitrix/admin/settings.php?mid=restaurant.booking&restaurant_id=<?= (int)$id ?>&bookingSettings_active_tab=integrations');
+            location.replace('/bitrix/admin/settings.php?mid=truepiero.booking&restaurant_id=<?= (int)$id ?>&bookingSettings_active_tab=integrations');
         }
         </script>
         <?php
@@ -54,7 +59,7 @@ try {
         'state' => $state, 'mode' => 'post_message', 'origin' => $origin,
         'name' => GetMessage('RB_AMO_NAME'), 'description' => GetMessage('RB_AMO_DESCRIPTION'),
         'redirect_uri' => $callback, 'secrets_uri' => $callback . '?secrets=Y',
-        'logo' => $origin . '/local/modules/restaurant.booking/include/images/booking_icon.png',
+        'logo' => $origin . $modulePath . '/include/images/booking_icon.png',
         'scopes[]' => 'crm',
     ];
     header('Location: https://www.amocrm.ru/oauth/?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986), true, 303);

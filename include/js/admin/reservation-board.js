@@ -227,7 +227,7 @@ BookingWorkspace.mount('booking-board', (root, config) => {
                 <section class="rb-drawer" role="dialog" aria-modal="true">
                     <div class="rb-section-heading">
                         <h2>#{{ detail.id }} · {{ detail.name || t('NO_CONTACT') }}</h2>
-                        <button class="rb-icon-button" :aria-label="t('CLOSE')" @click="closeDetail">×</button>
+                        <button class="rb-icon-button" :aria-label="t('CLOSE')" @click="closeDetail">\u00d7</button>
                     </div>
                     <dl class="rb-details">
                         <dt>{{ t('SOURCE') }}</dt>

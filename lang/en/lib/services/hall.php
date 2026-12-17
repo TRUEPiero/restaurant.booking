@@ -9,5 +9,5 @@ $MESS['RB_HALL_SERVICE_HALL_NAME_REQUIRED'] = 'Enter a hall name.';
 $MESS['RB_HALL_SERVICE_DEFAULT_TABLE_NAME'] = 'Table #NUMBER#';
 $MESS['RB_HALL_SERVICE_BACKGROUND_UPLOAD_FAILED'] = 'Could not upload the background image (maximum 5 MB).';
 $MESS['RB_HALL_SERVICE_BACKGROUND_TYPE'] = 'Only PNG, JPEG and WebP images are supported.';
-$MESS['RB_HALL_SERVICE_BACKGROUND_INVALID'] = 'The background image failed validation.';
+$MESS['RB_HALL_SERVICE_BACKGROUND_INVALID'] = 'Check the background image. Width and height must not exceed 5000 pixels.';
 $MESS['RB_HALL_SERVICE_BACKGROUND_SAVE_FAILED'] = 'Could not save the background image.';

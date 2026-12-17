@@ -193,7 +193,7 @@
                         </button>
                     </div>
                     <div v-if="focused" class="booking-list-info" role="status">
-                        <button type="button" class="booking-table-dialog__close" :aria-label="t('CLOSE')" @click="$emit('close')">×</button>
+                        <button type="button" class="booking-table-dialog__close" :aria-label="t('CLOSE')" @click="$emit('close')">\u00d7</button>
                         <strong>{{ focused.table.NAME }}</strong>
                         <rb-table-profile :table="focused.table"></rb-table-profile>
                         <span>{{ t('CAPACITY') }}: {{ focused.table.CAPACITY }} {{ focused.seats }}</span>
@@ -220,9 +220,9 @@
             props: {notice: Object},
             template: `
                 <div class="booking-notice" :class="'booking-notice--' + notice.type" :role="notice.type === 'error' ? 'alert' : 'status'">
-                    <span class="booking-notice__icon" aria-hidden="true">{{ notice.type === 'error' ? '!' : '✓' }}</span>
+                    <span class="booking-notice__icon" aria-hidden="true">{{ notice.type === 'error' ? '!' : '\u2713' }}</span>
                     <span>{{ notice.text }}</span>
-                    <button type="button" class="booking-notice__close" :aria-label="t('CLOSE')" @click="$emit('close')">×</button>
+                    <button type="button" class="booking-notice__close" :aria-label="t('CLOSE')" @click="$emit('close')">\u00d7</button>
                 </div>
             `
         }

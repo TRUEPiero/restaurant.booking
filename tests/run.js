@@ -27,7 +27,7 @@ function main() {
         return 2;
     }
 
-    const jobs = suites.map(name => [php, [...flags, name + '.php']]);
+    const jobs = [...suites, 'installfiles', 'transfer'].map(name => [php, [...flags, name + '.php']]);
     for (const file of fs.readdirSync(__dirname).filter(name => name.endsWith('.test.js'))) {
         jobs.push([process.execPath, [file]]);
     }

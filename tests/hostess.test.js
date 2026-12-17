@@ -43,7 +43,7 @@ test('polling, coalescing, suspension and reconnect', async () => {
     const refresh = new env.BookingShift.ShiftRefresh(() => calls++, () => false);
     refresh.start({
         subscribe({moduleId, command, callback}) {
-            assert.equal(moduleId, 'restaurant.booking');
+            assert.equal(moduleId, 'truepiero.booking');
             assert.equal(command, 'shiftChanged');
             receive = callback;
             return () => { receive = null; };

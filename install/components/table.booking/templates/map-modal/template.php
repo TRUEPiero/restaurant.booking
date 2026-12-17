@@ -65,7 +65,7 @@ require __DIR__ . '/../../view.php';
                         <h3>{{ focused.NAME }}</h3>
                         <span>{{ t.CAPACITY }}: {{ focused.CAPACITY }} {{ seatLabel(focused.CAPACITY) }}</span>
                     </div>
-                    <button type="button" class="booking-map-modal__close" :aria-label="t.CLOSE" @click="closeTableForm">×</button>
+                    <button type="button" class="booking-map-modal__close" :aria-label="t.CLOSE" @click="closeTableForm">&times;</button>
                 </div>
                 <p class="booking-map-modal__status" :class="tableClass(focused)">{{ tableStatus(focused) }}</p>
                 <p v-if="isClosed(focused)" class="booking-help">{{ t.CLOSED_PERIOD }}:

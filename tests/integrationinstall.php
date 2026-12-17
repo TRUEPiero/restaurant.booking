@@ -1,10 +1,33 @@
 <?php
 
 namespace Bitrix\Main {
+    class FileTable
+    {
+        public static array $owners = [7 => 'truepiero.booking', 8 => 'foreign'];
+        public static function getList(array $params)
+        {
+            $ids = array_keys(self::$owners, $params['filter']['=MODULE_ID'], true);
+            return new class($ids) {
+                public function __construct(private array $ids) {}
+                public function fetch() { return $this->ids ? ['ID' => array_shift($this->ids)] : false; }
+            };
+        }
+        public static function getCount(array $filter)
+        {
+            return count(array_keys(self::$owners, $filter['=MODULE_ID'], true));
+        }
+    }
+
+    class Application
+    {
+        public static function getConnection() { return $GLOBALS['DB']; }
+    }
+
     class Loader
     {
         public static function registerAutoLoadClasses($module, $classes)
         {
+            assert($module === 'truepiero.booking');
             spl_autoload_register(static function ($class) use ($classes) {
                 if (isset($classes[$class])) {
                     require dirname(__DIR__) . '/' . $classes[$class];
@@ -19,8 +42,15 @@ namespace Bitrix\Main {
 namespace Bitrix\Main\Config {
     class Option
     {
+        public static array $values = [];
+        public static function getForModule($module) { return self::$values; }
+        public static function set($module, $key, $value) { self::$values[$key] = $value; }
+        public static function delete($module) { self::$values = []; }
         public static function get($module, $key, $default)
         {
+            if (isset(self::$values[$key])) {
+                return self::$values[$key];
+            }
             return ['schema_version' => '20', 'schema_checked' => '20', 'crm_agent_interval' => '15'][$key] ?? $default;
         }
     }
@@ -112,6 +142,14 @@ namespace {
     }
 
     class CModule {}
+    class CFile
+    {
+        public static function Delete($id) { unset(\Bitrix\Main\FileTable::$owners[$id]); }
+    }
+    function check_bitrix_sessid() { return $GLOBALS['validSession']; }
+    function IsModuleInstalled($id) { return isset($GLOBALS['installed'][$id]); }
+    function RegisterModule($id) { $GLOBALS['installed'][$id] = true; }
+    function UnRegisterModule($id) { unset($GLOBALS['installed'][$id]); }
     function IncludeModuleLangFile($file) {}
     function GetMessage($key) { return $key; }
     function RegisterModuleDependences(...$args) {}
@@ -152,7 +190,7 @@ namespace {
     sort(Loc::$keys['ru']);
     sort(Loc::$keys['en']);
     assert(Loc::$keys['ru'] === Loc::$keys['en']);
-    $module = new restaurant_booking();
+    $module = new truepiero_booking();
     $module->InstallEvents();
     $seed = new ReflectionMethod($module, 'installStarterHall');
     $seed->setAccessible(true);
@@ -161,10 +199,11 @@ namespace {
     assert(Restaurant\Booking\HallService::$halls === ['sample-main-hall', 'sample-garden-hall']);
     $agent = CrmSyncService::runAgent();
     assert($agent === '\\Restaurant\\Booking\\CrmSyncService::runAgent();');
-    assert(CAgent::$registered === [[$agent, 'restaurant.booking']]);
+    assert(CAgent::$registered === [[$agent, 'truepiero.booking']]);
     Restaurant\Booking\SchemaMigrator::ensureAgent();
     assert(count(CAgent::$registered) === 1);
     $module->UnInstallEvents();
     assert(!CAgent::$registered);
+    require __DIR__ . '/installcycle.php';
     echo "OK\n";
 }

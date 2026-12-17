@@ -3,7 +3,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 IncludeModuleLangFile(__FILE__);
 
 $restaurants = [];
-if (\Bitrix\Main\Loader::includeModule('restaurant.booking')) {
+if (\Bitrix\Main\Loader::includeModule('truepiero.booking')) {
     $restaurants = array_column(\Restaurant\Booking\RestaurantService::list(true), 'LABEL', 'ID');
 }
 

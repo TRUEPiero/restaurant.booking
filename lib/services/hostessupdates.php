@@ -19,7 +19,7 @@ final class HostessUpdates
         try {
             return self::enabled() && \CPullWatch::Add($userId, self::TAG . '_' . $restaurantId, true) !== false;
         } catch (\Throwable $error) {
-            error_log('restaurant.booking: pull subscription failed ' . get_class($error));
+            error_log('truepiero.booking: pull subscription failed ' . get_class($error));
             return false;
         }
     }
@@ -29,14 +29,14 @@ final class HostessUpdates
         try {
             if (self::enabled()) {
                 \CPullWatch::AddToStack(self::TAG . '_' . $restaurantId, [
-                    'module_id' => 'restaurant.booking',
+                    'module_id' => 'truepiero.booking',
                     'command' => 'shiftChanged',
                     'params' => [],
                 ]);
             }
         } catch (\Throwable $error) {
             // The write is already complete. Clients also reconcile by polling.
-            error_log('restaurant.booking: pull notification failed ' . get_class($error));
+            error_log('truepiero.booking: pull notification failed ' . get_class($error));
         }
     }
 }

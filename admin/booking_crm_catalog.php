@@ -13,7 +13,7 @@ IncludeModuleLangFile(__FILE__);
 header('Content-Type: application/json; charset=UTF-8');
 
 try {
-    if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+    if (!$USER->IsAdmin() || !Loader::includeModule('truepiero.booking')) {
         http_response_code(403);
         throw new \RuntimeException(GetMessage('RB_ACCESS_DENIED'));
     }

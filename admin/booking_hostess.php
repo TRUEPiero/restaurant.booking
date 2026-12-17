@@ -9,7 +9,7 @@ use Restaurant\Booking\Repo\ReservationRepositoryTable as Reservation;
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
-$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$access = Loader::includeModule('truepiero.booking') ? StaffAccess::current() : null;
 $restaurants = $access ? $access->restaurants(StaffAccess::HOSTESS) : [];
 if (!$restaurants) {
     $APPLICATION->AuthForm(GetMessage('RB_HOSTESS_DENIED'));
@@ -76,10 +76,10 @@ $config = [
 $APPLICATION->SetTitle($messages['TITLE']);
 foreach (['workspace', 'hostess'] as $style) {
     $cssPath = __DIR__ . '/../include/css/admin/' . $style . '.css';
-    $APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/' . $style . '.css?v=' . filemtime($cssPath));
+    $APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/admin/' . $style . '.css?v=' . filemtime($cssPath));
 }
 $pickerCss = __DIR__ . '/../include/css/date-time-picker.css';
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime($pickerCss));
+$APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/date-time-picker.css?v=' . filemtime($pickerCss));
 $scripts = [
     'vue.min.js', 'konva.min.js', 'admin/map-themes.js', 'admin/map-background.js', 'map-labels.js', 'hall-map.js',
     'admin/workspace.js', 'admin/hostess-live.js', 'admin/hostess-forms.js', 'admin/hostess-visits.js', 'admin/hostess-tables.js',
@@ -87,11 +87,11 @@ $scripts = [
 ];
 foreach ($scripts as $script) {
     $scriptPath = __DIR__ . '/../include/js/' . $script;
-    $APPLICATION->AddHeadScript('/local/js/restaurant.booking/' . $script . '?v=' . filemtime($scriptPath));
+    $APPLICATION->AddHeadScript('/local/js/truepiero.booking/' . $script . '?v=' . filemtime($scriptPath));
 }
 $pickerScript = __DIR__ . '/../include/js/date-time-picker.js';
-$APPLICATION->AddHeadScript('/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js');
-$APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($pickerScript));
+$APPLICATION->AddHeadScript('/local/js/truepiero.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js');
+$APPLICATION->AddHeadScript('/local/js/truepiero.booking/date-time-picker.js?v=' . filemtime($pickerScript));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 IncludeModuleLangFile(__DIR__ . '/../include/restaurant-filter.php');
 ?>
@@ -124,11 +124,11 @@ IncludeModuleLangFile(__DIR__ . '/../include/restaurant-filter.php');
     <p v-if="stale" class="rb-alert rb-error" role="alert">{{ t('STALE') }}</p>
     <p v-if="error" class="rb-alert rb-error" role="alert">{{ error }} <button type="button" class="rb-button" @click="load">{{ t('RELOAD') }}</button></p>
     <p v-if="notice" class="rb-alert rb-hostess-success rb-hostess-notice" role="status">
-        <span>{{ notice }}</span><button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="notice = ''">×</button>
+        <span>{{ notice }}</span><button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="notice = ''">&times;</button>
     </p>
     <p v-if="createdReservation" class="rb-alert rb-hostess-success rb-hostess-notice" role="status">
         <span>{{ t('CREATED') }} <a :href="detailUrl(createdReservation.id)">#{{ createdReservation.id }}</a></span>
-        <button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="createdReservation = null">×</button>
+        <button type="button" class="rb-hostess-notice-close" :aria-label="t('CLOSE')" @click="createdReservation = null">&times;</button>
     </p>
 
     <output v-if="dragHint" class="rb-drag-hint" :style="{left: dragHint.x + 'px', top: dragHint.y + 'px'}">{{ dragHint.text }}</output>
@@ -215,5 +215,5 @@ IncludeModuleLangFile(__DIR__ . '/../include/restaurant-filter.php');
     </div>
     </template>
 </div>
-<script src="/local/js/restaurant.booking/admin/hostess.js?v=<?= filemtime(__DIR__ . '/../include/js/admin/hostess.js') ?>"></script>
+<script src="/local/js/truepiero.booking/admin/hostess.js?v=<?= filemtime(__DIR__ . '/../include/js/admin/hostess.js') ?>"></script>
 <?php require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

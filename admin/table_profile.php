@@ -26,7 +26,7 @@ $urls = \Restaurant\Booking\HallMedia::urls(array_column($data['media'], 'FILE_I
 <html lang="<?= LANGUAGE_ID ?>">
 <head>
     <meta charset="<?= LANG_CHARSET ?>">
-    <link rel="stylesheet" href="/local/css/restaurant.booking/admin/map-editor.css?v=<?= filemtime(__DIR__ . '/../include/css/admin/map-editor.css') ?>">
+    <link rel="stylesheet" href="/local/css/truepiero.booking/admin/map-editor.css?v=<?= filemtime(__DIR__ . '/../include/css/admin/map-editor.css') ?>">
     <title><?= GetMessage('RB_PROFILE') ?></title>
 </head>
 <body class="rb-profile">

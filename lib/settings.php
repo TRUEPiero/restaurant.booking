@@ -13,7 +13,7 @@ class BookingSettings
     public const CAPACITY_WARN = 'warn';
     public const CAPACITY_STRICT = 'strict';
     public const CAPACITY_OFF = 'off';
-    private const MODULE_ID = 'restaurant.booking';
+    private const MODULE_ID = 'truepiero.booking';
     private const OPTION_NAME = 'booking_settings';
     private const TIME_STEP_MINUTES = 10;
 

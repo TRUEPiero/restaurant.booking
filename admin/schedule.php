@@ -95,6 +95,6 @@ const bookingMessages = <?= \Bitrix\Main\Web\Json::encode([
     'delete' => GetMessage('RB_DELETE'),
 ]) ?>;
 </script>
-<script src="/local/js/restaurant.booking/admin/schedule.js"></script>
+<script src="/local/js/truepiero.booking/admin/schedule.js"></script>
 <?php
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

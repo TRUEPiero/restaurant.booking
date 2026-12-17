@@ -149,14 +149,14 @@ abstract class CrmDelivery
             try {
                 self::process($taskId);
             } catch (\Throwable $error) {
-                \AddMessage2Log('CRM_INTERNAL_ERROR reservation #' . $reservationId, 'restaurant.booking');
+                \AddMessage2Log('CRM_INTERNAL_ERROR reservation #' . $reservationId, 'truepiero.booking');
             }
         });
     }
 
     private static function recoverMissing(array $enabled): void
     {
-        $cursor = (int)Option::get('restaurant.booking', static::CURSOR, '0');
+        $cursor = (int)Option::get('truepiero.booking', static::CURSOR, '0');
         $rows = ReservationRepositoryTable::getList([
             'select' => ['ID', 'SYNC_ROUTES'],
             'filter' => ['@RESTAURANT_ID' => array_values($enabled), '>ID' => $cursor, '>SYNC_REVISION' => 0],
@@ -188,12 +188,12 @@ abstract class CrmDelivery
                     self::enqueue($id);
                 } catch (\Throwable $error) {
                     IntegrationJournal::record($id, static::PROVIDER_CODE, 'recover', $missing[$id], 1, 'CRM_RECOVERY_ERROR');
-                    \AddMessage2Log('CRM_RECOVERY_ERROR reservation #' . $id, 'restaurant.booking');
+                    \AddMessage2Log('CRM_RECOVERY_ERROR reservation #' . $id, 'truepiero.booking');
                 }
             }
         }
         if ($last !== $cursor) {
-            Option::set('restaurant.booking', static::CURSOR, (string)$last);
+            Option::set('truepiero.booking', static::CURSOR, (string)$last);
         }
     }
 
@@ -205,7 +205,7 @@ abstract class CrmDelivery
         try {
             self::recoverMissing($enabled);
         } catch (\Throwable $error) {
-            \AddMessage2Log('CRM_RECOVERY_ERROR', 'restaurant.booking');
+            \AddMessage2Log('CRM_RECOVERY_ERROR', 'truepiero.booking');
         }
         $now = new BitrixDateTime();
         $stale = BitrixDateTime::createFromTimestamp(time() - 600);
@@ -227,7 +227,7 @@ abstract class CrmDelivery
             try {
                 self::process((int)$row['ID']);
             } catch (\Throwable $error) {
-                \AddMessage2Log('CRM_INTERNAL_ERROR reservation #' . (int)$row['RESERVATION_ID'], 'restaurant.booking');
+                \AddMessage2Log('CRM_INTERNAL_ERROR reservation #' . (int)$row['RESERVATION_ID'], 'truepiero.booking');
             }
         }
     }

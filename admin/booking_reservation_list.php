@@ -9,7 +9,7 @@ use Restaurant\Booking\ReservationTableService;
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
 
-if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+if (!$USER->IsAdmin() || !Loader::includeModule('truepiero.booking')) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
 }
 

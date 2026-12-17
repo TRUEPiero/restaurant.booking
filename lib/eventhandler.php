@@ -15,7 +15,7 @@ class EventHandler
         }
 
         $APPLICATION->SetAdditionalCSS(
-            '/local/modules/restaurant.booking/include/themes/.default/booking.css'
+            getLocalPath('modules/truepiero.booking/include/themes/.default/booking.css')
         );
     }
 

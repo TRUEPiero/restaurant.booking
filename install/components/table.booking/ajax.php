@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !check_bitrix_sessid()) {
 
 $moduleLoaded = false;
 try {
-    $moduleLoaded = Loader::includeModule('restaurant.booking');
+    $moduleLoaded = Loader::includeModule('truepiero.booking');
     if (!$moduleLoaded) {
         throw new \RuntimeException(Loc::getMessage('RB_AJAX_MODULE_MISSING'));
     }
@@ -39,7 +39,7 @@ try {
         $restaurantId = count($active) === 1 ? (int)array_key_first($active) : 0;
     } else {
         try {
-            $allowed = (new \Bitrix\Main\Security\Sign\Signer())->unsign((string)$token, 'restaurant.booking.address');
+            $allowed = (new \Bitrix\Main\Security\Sign\Signer())->unsign((string)$token, 'truepiero.booking.address');
         } catch (\Bitrix\Main\Security\Sign\BadSignatureException $error) {
             $allowed = '';
         }

@@ -10,7 +10,7 @@ Loc::loadMessages(__FILE__);
 
 class CrmSettings
 {
-    private const MODULE_ID = 'restaurant.booking';
+    private const MODULE_ID = 'truepiero.booking';
     private const OPTION_NAME = 'crm_integration';
     private const WEBHOOK_OPTION = 'crm_webhook';
     public const MODE_CONTACT_DEAL = 'contact_deal';

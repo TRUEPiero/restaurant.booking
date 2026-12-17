@@ -66,7 +66,7 @@ class AmoSync extends CrmDelivery
                     $enabled[] = $id;
                 }
             } catch (\Throwable $error) {
-                \AddMessage2Log('AMO_REFRESH_ERROR #' . $id, 'restaurant.booking');
+                \AddMessage2Log('AMO_REFRESH_ERROR #' . $id, 'truepiero.booking');
             }
         }
         self::processQueue($enabled);

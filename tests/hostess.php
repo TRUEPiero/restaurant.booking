@@ -61,7 +61,7 @@ namespace {
     assert(HostessUpdates::watch(1));
     HostessUpdates::changed();
     assert(CPullWatch::$signals === [[
-        'module_id' => 'restaurant.booking', 'command' => 'shiftChanged', 'params' => [],
+        'module_id' => 'truepiero.booking', 'command' => 'shiftChanged', 'params' => [],
     ]]);
     $start = new DateTimeImmutable('2090-05-01 19:03');
     $end = $start->modify('+1 hour');

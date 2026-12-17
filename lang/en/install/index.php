@@ -1,4 +1,12 @@
 <?php
+$MESS['RB_INSTALL_ENV'] = 'Installation requires PHP 8.1 or later with mbstring and a MySQL connection.';
+$MESS['RB_INSTALL_ROLLBACK'] = 'Rollback incomplete. Check your database backup, settings and files before retrying.';
+$MESS['RB_INSTALL_FAILED'] = 'Installation failed. Check database access, file permissions and the installation state before retrying.';
+$MESS['RB_INSTALL_CONFLICT'] = 'An existing installation, file or table conflicts with this module. Check the site before installing.';
+$MESS['RB_REMOVE_TITLE'] = 'Uninstall Restaurant Booking';
+$MESS['RB_REMOVE_HINT'] = 'By default, reservations and settings are kept for reinstallation.';
+$MESS['RB_REMOVE_DATA'] = 'Permanently delete module tables, reservations, images and settings for all restaurants';
+$MESS['RB_REMOVE_FAILED'] = 'Uninstallation is incomplete. Check files and database access.';
 $MESS ['MODULE_NAME'] = 'Restaurant Booking';
 $MESS ['MODULE_DESCRIPTION'] = 'Table reservations and restaurant hall management.';
 $MESS['RB_MAIL_MODULE_MISSING'] = 'Could not load the module to create the email template.';

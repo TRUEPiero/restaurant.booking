@@ -14,7 +14,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 
 IncludeModuleLangFile(__FILE__);
 
-if (!$USER->IsAdmin() || !Loader::includeModule('restaurant.booking')) {
+if (!$USER->IsAdmin() || !Loader::includeModule('truepiero.booking')) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
 }
 
@@ -228,7 +228,7 @@ foreach ($availableStatuses as $status) {
 
 $APPLICATION->SetTitle(GetMessage('RB_EDIT_RESERVATION') . ' #' . $ID);
 
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/workspace.css');
+$APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/admin/workspace.css');
 require $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_after.php';
 

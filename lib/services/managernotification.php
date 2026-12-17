@@ -141,7 +141,7 @@ class ManagerNotificationService
                 $logId = \CEventLog::Add([
                     'SEVERITY' => 'ERROR',
                     'AUDIT_TYPE_ID' => 'RESTAURANT_BOOKING_MAIL_ERROR',
-                    'MODULE_ID' => 'restaurant.booking',
+                    'MODULE_ID' => 'truepiero.booking',
                     'ITEM_ID' => (string)$reservationId,
                     'DESCRIPTION' => $error->getMessage(),
                 ]);

@@ -21,7 +21,7 @@ class CrmSyncService extends CrmDelivery
                 AmoSync::runAgent();
             }
         } catch (\Throwable $error) {
-            \AddMessage2Log('AMO_AGENT_ERROR', 'restaurant.booking');
+            \AddMessage2Log('AMO_AGENT_ERROR', 'truepiero.booking');
         }
         $enabled = array_filter(array_keys(RestaurantService::list()), static function (int $id): bool {
             return self::settings($id)['ENABLED'] === 'Y';

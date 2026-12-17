@@ -3,13 +3,13 @@
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Context;
 
-if ($USER->IsAdmin() && CModule::IncludeModule('restaurant.booking')):
+if ($USER->IsAdmin() && CModule::IncludeModule('truepiero.booking')):
 
     $request = Context::getCurrent()->getRequest();
 
     // if ($request->getRequestMethod() == 'POST' && !empty($request->getPost('apply')) && check_bitrix_sessid()) {
-    //     Option::set("restaurant.booking", "TEST_OPTION1", $request->getPost("TestOption1"));
-    //     Option::set("restaurant.booking", "TEST_OPTION2", $request->getPost("TestOption2"));
+    //     Option::set("truepiero.booking", "TEST_OPTION1", $request->getPost("TestOption1"));
+    //     Option::set("truepiero.booking", "TEST_OPTION2", $request->getPost("TestOption2"));
     // }
 
     $arTabs = [
@@ -41,7 +41,7 @@ if ($USER->IsAdmin() && CModule::IncludeModule('restaurant.booking')):
 
                 <select name="TestOption1">
                     <? foreach ($arOptionVariants as $option): ?>
-                        <option <?= ($option == Option::get("restaurant.booking", "TEST_OPTION1")) ? "selected" : "" ?>
+                        <option <?= ($option == Option::get("truepiero.booking", "TEST_OPTION1")) ? "selected" : "" ?>
                             value="<?= $option ?>"><?= $option ?></option>
                     <? endforeach; ?>
                 </select>
@@ -53,7 +53,7 @@ if ($USER->IsAdmin() && CModule::IncludeModule('restaurant.booking')):
                 опция 2
             </td>
             <td valign="middle" width="60%" class="adm-detail-content-cell-r">
-                <input value="<?= Option::get("restaurant.booking", "TEST_OPTION2") ?>" type="text" name="TestOption2"
+                <input value="<?= Option::get("truepiero.booking", "TEST_OPTION2") ?>" type="text" name="TestOption2"
                     style="width: 50px;">
             </td>
 

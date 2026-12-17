@@ -32,6 +32,22 @@ namespace {
     class CFile
     {
         public static array $deleted = [];
+        public static array $images = [];
+        public static bool $reject = false;
+        public static function CheckImageFile($file, $bytes, $width, $height)
+        {
+            assert($bytes === 5242880 && $width === $height);
+            assert($file['type'] === 'image/png' && $file['size'] === filesize($file['tmp_name']));
+            assert(preg_match('/^[a-f0-9]{24}\.png$/D', $file['name']));
+            return self::$reject;
+        }
+        public static function SaveFile($file, $directory)
+        {
+            assert($directory === 'truepiero.booking' && $file['MODULE_ID'] === $directory);
+            assert(!isset($file['full_path']));
+            self::$images[] = $file['name'];
+            return count(self::$images);
+        }
         public static function Delete($id) { self::$deleted[] = $id; }
     }
 }
@@ -99,6 +115,40 @@ namespace Restaurant\Booking {
     }
     require dirname(__DIR__) . '/lib/services/hall.php';
     require dirname(__DIR__) . '/lib/services/hallmedia.php';
+    function is_uploaded_file($path) { return $path === $GLOBALS['uploadPath']; }
+
+    $uploadPath = tempnam(sys_get_temp_dir(), 'rb-img-');
+    try {
+        $png = file_get_contents(dirname(__DIR__) . '/include/images/booking_icon.png');
+        file_put_contents($uploadPath, $png);
+        $upload = ['tmp_name' => $uploadPath, 'name' => 'client.php', 'type' => 'text/plain',
+            'size' => 1, 'full_path' => 'client.php', 'error' => UPLOAD_ERR_OK];
+        assert(HallMedia::saveImage($upload, true) === 1);
+        assert(HallMedia::saveImage($upload) === 2);
+        assert(\CFile::$images[0] !== \CFile::$images[1]);
+        $reject = static function (array $file, string $message) {
+            clearstatcache();
+            try {
+                HallMedia::saveImage($file, true);
+                throw new \LogicException('Unexpected upload');
+            } catch (\DomainException $error) {
+                assert($error->getMessage() === $message);
+            }
+            assert(count(\CFile::$images) === 2);
+        };
+        $reject(['tmp_name' => __FILE__] + $upload, 'RB_HALL_SERVICE_BACKGROUND_UPLOAD_FAILED');
+        \CFile::$reject = true;
+        $reject($upload, 'RB_HALL_SERVICE_BACKGROUND_INVALID');
+        \CFile::$reject = false;
+        file_put_contents($uploadPath, substr_replace($png, pack('N', 5001), 16, 4));
+        $reject($upload, 'RB_HALL_SERVICE_BACKGROUND_INVALID');
+        file_put_contents($uploadPath, str_repeat('a', 64));
+        $reject($upload, 'RB_HALL_SERVICE_BACKGROUND_TYPE');
+        file_put_contents($uploadPath, str_repeat('a', 5242881));
+        $reject($upload, 'RB_HALL_SERVICE_BACKGROUND_UPLOAD_FAILED');
+    } finally {
+        unlink($uploadPath);
+    }
     HallMedia::release([42, 43, 43]);
     assert(\CFile::$deleted === [43]);
 

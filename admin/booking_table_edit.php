@@ -12,7 +12,7 @@ require_once $_SERVER['DOCUMENT_ROOT']
 
 IncludeModuleLangFile(__FILE__);
 
-$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$access = Loader::includeModule('truepiero.booking') ? StaffAccess::current() : null;
 if (!$access || !$access->has(StaffAccess::MANAGER)) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
     return;
@@ -269,7 +269,7 @@ $APPLICATION->SetTitle(
         ? GetMessage('RB_EDIT_TABLE') . ' #' . $ID
         : GetMessage('RB_ADD_TABLE')
 );
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/table-edit.css?v='
+$APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/admin/table-edit.css?v='
     . filemtime(__DIR__ . '/../include/css/admin/table-edit.css'));
 
 require $_SERVER['DOCUMENT_ROOT']

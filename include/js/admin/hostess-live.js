@@ -19,7 +19,7 @@
             if (pull?.subscribe && pull.isConnected) {
                 try {
                     this.unsubscribe = pull.subscribe({
-                        moduleId: 'restaurant.booking',
+                        moduleId: 'truepiero.booking',
                         command: 'shiftChanged',
                         callback: this.resume
                     });

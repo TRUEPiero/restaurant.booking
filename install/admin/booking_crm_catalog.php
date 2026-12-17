@@ -1,5 +1,5 @@
 <?php
-$moduleRoot = is_dir($_SERVER['DOCUMENT_ROOT'] . '/local/modules/restaurant.booking')
-    ? $_SERVER['DOCUMENT_ROOT'] . '/local/modules/restaurant.booking'
-    : $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/restaurant.booking';
+$moduleRoot = is_dir($_SERVER['DOCUMENT_ROOT'] . '/local/modules/truepiero.booking')
+    ? $_SERVER['DOCUMENT_ROOT'] . '/local/modules/truepiero.booking'
+    : $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/truepiero.booking';
 require $moduleRoot . '/admin/booking_crm_catalog.php';

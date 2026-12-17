@@ -10,7 +10,7 @@ Loc::loadMessages(__FILE__);
 class SchemaMigrator
 {
     private const VERSION = 20;
-    private const MODULE = 'restaurant.booking';
+    private const MODULE = 'truepiero.booking';
     private const LOCK = 'restaurant_booking_schema';
 
     public static function upgrade(): void
@@ -34,7 +34,7 @@ class SchemaMigrator
             }
             // После ожидания блокировки кеш Option текущего процесса может содержать старую версию.
             $row = $connection->query(
-                "SELECT VALUE FROM b_option WHERE MODULE_ID = 'restaurant.booking' AND NAME = 'schema_version'"
+                "SELECT VALUE FROM b_option WHERE MODULE_ID = 'truepiero.booking' AND NAME = 'schema_version'"
             )->fetch();
             $version = (int)($row['VALUE'] ?? 0);
             if ($version > self::VERSION) {
@@ -447,9 +447,9 @@ class SchemaMigrator
     public static function ensureAgent(): void
     {
         $name = '\\Restaurant\\Booking\\CrmSyncService::runAgent();';
-        $existing = \CAgent::GetList([], ['MODULE_ID' => 'restaurant.booking', 'NAME' => $name])->Fetch();
+        $existing = \CAgent::GetList([], ['MODULE_ID' => 'truepiero.booking', 'NAME' => $name])->Fetch();
         if (!$existing) {
-            if (!\CAgent::AddAgent($name, 'restaurant.booking', 'N', 15, '', 'Y')) {
+            if (!\CAgent::AddAgent($name, 'truepiero.booking', 'N', 15, '', 'Y')) {
                 throw new \RuntimeException(Loc::getMessage('RB_SCHEMA_AGENT_REGISTER_FAILED'));
             }
         } elseif ((int)$existing['AGENT_INTERVAL'] !== 15) {

@@ -12,7 +12,7 @@ if (($_GET['view'] ?? '') === 'statistics') {
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
-$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$access = Loader::includeModule('truepiero.booking') ? StaffAccess::current() : null;
 $restaurants = $access ? $access->restaurants(StaffAccess::MANAGER) : [];
 if (!$restaurants) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
@@ -59,13 +59,13 @@ $config = [
     ],
     'lang' => LANGUAGE_ID,
 ];
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/admin/workspace.css');
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime(__DIR__ . '/../include/css/date-time-picker.css'));
-$APPLICATION->AddHeadScript('/local/js/restaurant.booking/vue.min.js');
-$APPLICATION->AddHeadScript('/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js');
-$APPLICATION->AddHeadScript('/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime(__DIR__ . '/../include/js/date-time-picker.js'));
-$APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/workspace.js?v=' . filemtime(__DIR__ . '/../include/js/admin/workspace.js'));
-$APPLICATION->AddHeadScript('/local/js/restaurant.booking/admin/reservation-board.js?v=' . filemtime(__DIR__ . '/../include/js/admin/reservation-board.js'));
+$APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/admin/workspace.css');
+$APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/date-time-picker.css?v=' . filemtime(__DIR__ . '/../include/css/date-time-picker.css'));
+$APPLICATION->AddHeadScript('/local/js/truepiero.booking/vue.min.js');
+$APPLICATION->AddHeadScript('/local/js/truepiero.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js');
+$APPLICATION->AddHeadScript('/local/js/truepiero.booking/date-time-picker.js?v=' . filemtime(__DIR__ . '/../include/js/date-time-picker.js'));
+$APPLICATION->AddHeadScript('/local/js/truepiero.booking/admin/workspace.js?v=' . filemtime(__DIR__ . '/../include/js/admin/workspace.js'));
+$APPLICATION->AddHeadScript('/local/js/truepiero.booking/admin/reservation-board.js?v=' . filemtime(__DIR__ . '/../include/js/admin/reservation-board.js'));
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 require __DIR__ . '/../include/restaurant-filter.php';
 ?>

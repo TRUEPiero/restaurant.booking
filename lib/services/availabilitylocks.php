@@ -23,7 +23,7 @@ final class AvailabilityLocks
     // Переключать только после остановки старых писателей и проверки GET_LOCK на СУБД.
     private static function parallel(): bool
     {
-        return Option::get('restaurant.booking', 'parallel_hall_locks', 'N') === 'Y';
+        return Option::get('truepiero.booking', 'parallel_hall_locks', 'N') === 'Y';
     }
 
     public static function acquire(?int $hallId, int $reservationId = 0, int $requestId = 0): self

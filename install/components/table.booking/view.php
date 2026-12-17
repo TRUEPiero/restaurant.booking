@@ -2,21 +2,21 @@
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
     die();
 }
-\CJSCore::RegisterExt('restaurant_booking_vue', ['js' => '/local/js/restaurant.booking/vue.min.js']);
+\CJSCore::RegisterExt('restaurant_booking_vue', ['js' => '/local/js/truepiero.booking/vue.min.js']);
 \CJSCore::RegisterExt('restaurant_booking_pickers', [
     'js' => [
-        '/local/js/restaurant.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js',
-        '/local/js/restaurant.booking/date-time-picker.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/date-time-picker.js'),
+        '/local/js/truepiero.booking/lang/' . (LANGUAGE_ID === 'en' ? 'en' : 'ru') . '/date-time-picker.js',
+        '/local/js/truepiero.booking/date-time-picker.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/truepiero.booking/date-time-picker.js'),
     ],
     'rel' => ['restaurant_booking_vue'],
 ]);
-\CJSCore::RegisterExt('restaurant_booking_konva', ['js' => '/local/js/restaurant.booking/konva.min.js']);
+\CJSCore::RegisterExt('restaurant_booking_konva', ['js' => '/local/js/truepiero.booking/konva.min.js']);
 \CJSCore::RegisterExt('restaurant_booking_map_background', [
     'js' => [
-        '/local/js/restaurant.booking/admin/map-themes.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-themes.js'),
-        '/local/js/restaurant.booking/admin/map-background.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/admin/map-background.js'),
-        '/local/js/restaurant.booking/map-labels.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/map-labels.js'),
-        '/local/js/restaurant.booking/hall-map.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/restaurant.booking/hall-map.js'),
+        '/local/js/truepiero.booking/admin/map-themes.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/truepiero.booking/admin/map-themes.js'),
+        '/local/js/truepiero.booking/admin/map-background.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/truepiero.booking/admin/map-background.js'),
+        '/local/js/truepiero.booking/map-labels.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/truepiero.booking/map-labels.js'),
+        '/local/js/truepiero.booking/hall-map.js?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/js/truepiero.booking/hall-map.js'),
     ],
     'rel' => ['restaurant_booking_konva', 'restaurant_booking_vue'],
 ]);
@@ -31,7 +31,7 @@ $asset = static function (string $file) use ($componentPath): string {
     'rel' => ['restaurant_booking_pickers', 'restaurant_booking_map_background'],
 ]);
 \CJSCore::Init(['restaurant_booking_form']);
-$APPLICATION->SetAdditionalCSS('/local/css/restaurant.booking/date-time-picker.css?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/css/restaurant.booking/date-time-picker.css'));
+$APPLICATION->SetAdditionalCSS('/local/css/truepiero.booking/date-time-picker.css?v=' . filemtime($_SERVER['DOCUMENT_ROOT'] . '/local/css/truepiero.booking/date-time-picker.css'));
 $APPLICATION->SetAdditionalCSS($asset('booking.css'));
 
 IncludeModuleLangFile(__FILE__);

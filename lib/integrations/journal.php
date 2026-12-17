@@ -39,7 +39,7 @@ final class IntegrationJournal
             }
         } catch (\Throwable $error) {
             // Сбой журнала не должен приводить к повторному созданию сделки.
-            \AddMessage2Log('JOURNAL_WRITE_FAILED', 'restaurant.booking');
+            \AddMessage2Log('JOURNAL_WRITE_FAILED', 'truepiero.booking');
         }
     }
 
@@ -63,7 +63,7 @@ final class IntegrationJournal
             }
             return $entries;
         } catch (\Throwable $error) {
-            \AddMessage2Log('JOURNAL_READ_FAILED', 'restaurant.booking');
+            \AddMessage2Log('JOURNAL_READ_FAILED', 'truepiero.booking');
             return [];
         }
     }
@@ -81,7 +81,7 @@ final class IntegrationJournal
                 }
             }
         } catch (\Throwable $error) {
-            \AddMessage2Log('JOURNAL_PURGE_FAILED', 'restaurant.booking');
+            \AddMessage2Log('JOURNAL_PURGE_FAILED', 'truepiero.booking');
         }
     }
 }

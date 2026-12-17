@@ -11,28 +11,49 @@ Loc::loadMessages(__FILE__);
 
 final class HallMedia
 {
+    private const MAX_BYTES = 5242880;
+    private const EXTENSIONS = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
+
+    public static function saveImage(array $upload, bool $background = false): int
+    {
+        $path = $upload['tmp_name'] ?? null;
+        $valid = ($upload['error'] ?? null) === UPLOAD_ERR_OK && is_string($path) && is_uploaded_file($path);
+        $size = $valid ? filesize($path) : false;
+        if ($size === false || $size < 1 || $size > self::MAX_BYTES) {
+            throw new \DomainException(Loc::getMessage($background ? 'RB_HALL_SERVICE_BACKGROUND_UPLOAD_FAILED' : 'RB_INVALID_UPLOAD'));
+        }
+
+        $image = getimagesize($path);
+        $mime = $image['mime'] ?? '';
+        if (!isset(self::EXTENSIONS[$mime])) {
+            throw new \DomainException(Loc::getMessage($background ? 'RB_HALL_SERVICE_BACKGROUND_TYPE' : 'RB_INVALID_UPLOAD'));
+        }
+        $limit = $background ? 5000 : 4096;
+        $file = [
+            'name' => bin2hex(random_bytes(12)) . '.' . self::EXTENSIONS[$mime],
+            'tmp_name' => $path,
+            'type' => $mime,
+            'size' => $size,
+            'error' => UPLOAD_ERR_OK,
+            'MODULE_ID' => 'truepiero.booking',
+        ];
+        if (min($image[0], $image[1]) < 1 || max($image[0], $image[1]) > $limit
+            || \CFile::CheckImageFile($file, self::MAX_BYTES, $limit, $limit)) {
+            throw new \DomainException(Loc::getMessage($background ? 'RB_HALL_SERVICE_BACKGROUND_INVALID' : 'RB_INVALID_UPLOAD'));
+        }
+        $id = (int)\CFile::SaveFile($file, 'truepiero.booking');
+        if ($id <= 0) {
+            throw new \RuntimeException($background ? Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_SAVE_FAILED') : 'FILE_SAVE_FAILED');
+        }
+        return $id;
+    }
+
     public static function upload(int $hallId, array $file, string $kind, int $tableId = 0, int $zoneId = 0): int
     {
-        if (!$hallId || !HallRepositoryTable::getById($hallId)->fetch()
-            || ($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])
-            || filesize($file['tmp_name']) > 5242880) {
+        if (!$hallId || !HallRepositoryTable::getById($hallId)->fetch()) {
             throw new \DomainException(Loc::getMessage('RB_INVALID_UPLOAD'));
         }
-        $image = getimagesize($file['tmp_name']);
-        $extensions = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
-        if (!$image || !isset($extensions[$image['mime']]) || max($image[0], $image[1]) > 4096) {
-            throw new \DomainException(Loc::getMessage('RB_INVALID_UPLOAD'));
-        }
-        $file['name'] = bin2hex(random_bytes(12)) . '.' . $extensions[$image['mime']];
-        $file['type'] = $image['mime'];
-        $file['MODULE_ID'] = 'restaurant.booking';
-        if (\CFile::CheckImageFile($file, 5242880, 4096, 4096)) {
-            throw new \DomainException(Loc::getMessage('RB_INVALID_UPLOAD'));
-        }
-        $id = (int)\CFile::SaveFile($file, 'restaurant.booking');
-        if (!$id) {
-            throw new \RuntimeException('FILE_SAVE_FAILED');
-        }
+        $id = self::saveImage($file);
         try {
             $result = HallMediaTable::add([
                 'FILE_ID' => $id, 'HALL_ID' => $hallId, 'TABLE_ID' => $tableId,

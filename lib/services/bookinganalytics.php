@@ -60,7 +60,7 @@ final class BookingAnalytics
         }
         $this->now = $this->restaurantId ? RestaurantService::now($this->restaurantId) : self::clock();
         $zone = $this->now->getTimezone();
-        $this->since = (int)Option::get('restaurant.booking', 'analytics_since', '0');
+        $this->since = (int)Option::get('truepiero.booking', 'analytics_since', '0');
         $mode = $params['mode'] ?? 'plan';
         $compare = $params['compare'] ?? 'none';
         $hall = $params['hall'] ?? '0';

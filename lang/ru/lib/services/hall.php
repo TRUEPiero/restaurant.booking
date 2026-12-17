@@ -9,5 +9,5 @@ $MESS['RB_HALL_SERVICE_HALL_NAME_REQUIRED'] = 'Укажите название �
 $MESS['RB_HALL_SERVICE_DEFAULT_TABLE_NAME'] = 'Стол #NUMBER#';
 $MESS['RB_HALL_SERVICE_BACKGROUND_UPLOAD_FAILED'] = 'Не удалось загрузить изображение фона (максимум 5 МБ).';
 $MESS['RB_HALL_SERVICE_BACKGROUND_TYPE'] = 'Поддерживаются только PNG, JPEG и WebP.';
-$MESS['RB_HALL_SERVICE_BACKGROUND_INVALID'] = 'Изображение фона не прошло проверку.';
+$MESS['RB_HALL_SERVICE_BACKGROUND_INVALID'] = 'Проверьте изображение фона. Ширина и высота не должны превышать 5000 пикселей.';
 $MESS['RB_HALL_SERVICE_BACKGROUND_SAVE_FAILED'] = 'Не удалось сохранить изображение фона.';

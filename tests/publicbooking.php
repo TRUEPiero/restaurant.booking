@@ -102,7 +102,7 @@ class Fixture
 
 copyAssets($source, $argv[1] . '/booking');
 foreach (['css', 'js'] as $dir) {
-    copyAssets(dirname(__DIR__) . '/include/' . $dir, $argv[1] . "/local/$dir/restaurant.booking");
+    copyAssets(dirname(__DIR__) . '/include/' . $dir, $argv[1] . "/local/$dir/truepiero.booking");
 }
 copy(__DIR__ . '/publicbooking.js', $argv[1] . '/checks.js');
 define('LANGUAGE_ID', $argv[2] ?? 'ru');

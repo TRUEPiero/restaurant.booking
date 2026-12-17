@@ -23,7 +23,7 @@ class ReservationSyncService
             try {
                 $route = $service::deliveryRoute($routes[$provider] ?? null, (int)($reservation['RESTAURANT_ID'] ?? 1));
             } catch (\Throwable $error) {
-                \AddMessage2Log('CRM_STATE_ERROR ' . $provider, 'restaurant.booking');
+                \AddMessage2Log('CRM_STATE_ERROR ' . $provider, 'truepiero.booking');
                 continue;
             }
             if ($route !== null) {
@@ -51,7 +51,7 @@ class ReservationSyncService
                 $handler($reservationId);
             } catch (\Throwable $error) {
                 IntegrationJournal::record($reservationId, $provider, 'queue', 0, 1, 'CRM_QUEUE_ERROR');
-                \AddMessage2Log('CRM_QUEUE_ERROR ' . $provider . ' reservation #' . $reservationId, 'restaurant.booking');
+                \AddMessage2Log('CRM_QUEUE_ERROR ' . $provider . ' reservation #' . $reservationId, 'truepiero.booking');
             }
         }
     }

@@ -10,17 +10,17 @@ require_once $_SERVER['DOCUMENT_ROOT']
     . '/bitrix/modules/main/include/prolog_admin_before.php';
 
 \CJSCore::RegisterExt('restaurant_booking_vue', [
-    'js' => '/local/js/restaurant.booking/vue.min.js',
+    'js' => '/local/js/truepiero.booking/vue.min.js',
 ]);
 \CJSCore::RegisterExt('restaurant_booking_konva', [
-    'js' => '/local/js/restaurant.booking/konva.min.js',
+    'js' => '/local/js/truepiero.booking/konva.min.js',
 ]);
 \CJSCore::RegisterExt('restaurant_booking_elements', [
     'js' => [
-        '/local/js/restaurant.booking/admin/elements/BaseElements.js',
-        '/local/js/restaurant.booking/admin/map-themes.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-themes.js'),
-        '/local/js/restaurant.booking/admin/elements/Table.js',
-        '/local/js/restaurant.booking/admin/elements/ElementFactory.js?v=' . filemtime(__DIR__ . '/../include/js/admin/elements/ElementFactory.js'),
+        '/local/js/truepiero.booking/admin/elements/BaseElements.js',
+        '/local/js/truepiero.booking/admin/map-themes.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-themes.js'),
+        '/local/js/truepiero.booking/admin/elements/Table.js',
+        '/local/js/truepiero.booking/admin/elements/ElementFactory.js?v=' . filemtime(__DIR__ . '/../include/js/admin/elements/ElementFactory.js'),
     ],
     'rel' => [
         'restaurant_booking_konva',
@@ -29,16 +29,16 @@ require_once $_SERVER['DOCUMENT_ROOT']
 
 \CJSCore::RegisterExt('restaurant_booking_editor', [
     'js' => [
-        '/local/js/restaurant.booking/admin/map-background.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-background.js'),
-        '/local/js/restaurant.booking/map-labels.js?v=' . filemtime(__DIR__ . '/../include/js/map-labels.js'),
-        '/local/js/restaurant.booking/admin/editor/scene.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/scene.js'),
-        '/local/js/restaurant.booking/admin/editor/selection.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/selection.js'),
-        '/local/js/restaurant.booking/admin/editor/room.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/room.js'),
-        '/local/js/restaurant.booking/admin/editor/commands.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/commands.js'),
-        '/local/js/restaurant.booking/admin/editor/layouts.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/layouts.js'),
-        '/local/js/restaurant.booking/admin/map-editor.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-editor.js'),
+        '/local/js/truepiero.booking/admin/map-background.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-background.js'),
+        '/local/js/truepiero.booking/map-labels.js?v=' . filemtime(__DIR__ . '/../include/js/map-labels.js'),
+        '/local/js/truepiero.booking/admin/editor/scene.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/scene.js'),
+        '/local/js/truepiero.booking/admin/editor/selection.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/selection.js'),
+        '/local/js/truepiero.booking/admin/editor/room.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/room.js'),
+        '/local/js/truepiero.booking/admin/editor/commands.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/commands.js'),
+        '/local/js/truepiero.booking/admin/editor/layouts.js?v=' . filemtime(__DIR__ . '/../include/js/admin/editor/layouts.js'),
+        '/local/js/truepiero.booking/admin/map-editor.js?v=' . filemtime(__DIR__ . '/../include/js/admin/map-editor.js'),
     ],
-    'css' => '/local/css/restaurant.booking/admin/map-editor.css',
+    'css' => '/local/css/truepiero.booking/admin/map-editor.css',
     'rel' => [
         'restaurant_booking_vue',
         'restaurant_booking_elements',
@@ -50,7 +50,7 @@ CJSCore::Init(['translit']);
 
 IncludeModuleLangFile(__FILE__);
 
-$access = Loader::includeModule('restaurant.booking') ? StaffAccess::current() : null;
+$access = Loader::includeModule('truepiero.booking') ? StaffAccess::current() : null;
 $restaurants = $access ? $access->restaurants(StaffAccess::DIRECTOR) : [];
 if (!$restaurants) {
     $APPLICATION->AuthForm(GetMessage('RB_ACCESS_DENIED'));
@@ -505,7 +505,7 @@ if ($message) {
                 <div class="hall-editor__canvas">
                     <div class="hall-editor__view-controls">
                         <button type="button" @click="zoomBy(1.2)" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_ZOOM_IN')) ?>">+</button>
-                        <button type="button" @click="zoomBy(1 / 1.2)" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_ZOOM_OUT')) ?>">−</button>
+                        <button type="button" @click="zoomBy(1 / 1.2)" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_ZOOM_OUT')) ?>">&minus;</button>
                         <button type="button" @click="centerMap" aria-label="<?= htmlspecialcharsbx(GetMessage('RB_CENTER_MAP')) ?>" title="<?= htmlspecialcharsbx(GetMessage('RB_CENTER_MAP')) ?>">
                             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
                                 <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -524,7 +524,7 @@ if ($message) {
                     <div v-show="!settingsCollapsed" id="hall-editor-settings-content" class="hall-editor__panel-content">
                         <dialog class="rb-profile-popup rb-layouts" ref="layouts" :aria-label="t('LAYOUTS')">
                             <header>{{ t('LAYOUTS') }}
-                                <button type="button" :aria-label="t('PROFILE_CLOSE')" @click="$refs.layouts.close()">×</button>
+                                <button type="button" :aria-label="t('PROFILE_CLOSE')" @click="$refs.layouts.close()">&times;</button>
                             </header>
                             <p class="rb-plan-note">{{ t('SAVED_ONLY') }}</p>
                             <label>{{ t('PLAN_NAME') }} <input type="text" maxlength="255" v-model="layoutName"></label>
@@ -548,7 +548,7 @@ if ($message) {
                                 <img :src="preview.image" :alt="t('PREVIEW')">
                                 <p>{{ t('ADDED') }} · {{ preview.added.join(', ') || '—' }}</p>
                                 <p>{{ t('REMOVED') }} · {{ preview.removed.join(', ') || '—' }}</p>
-                                <p>{{ t('LINKS') }} · {{ preview.transitions.join(', ') || '—' }} → {{ preview.targets.join(', ') || '—' }}</p>
+                                <p>{{ t('LINKS') }} · {{ preview.transitions.join(', ') || '—' }} &rarr; {{ preview.targets.join(', ') || '—' }}</p>
                                 <p v-if="preview.visits.length">{{ t('VISITS') }} · {{ preview.visits.join(', ') }}</p>
                                 <label class="rb-check" v-if="preview.visits.length">
                                     <input type="checkbox" v-model="planConfirmed"> {{ t('CONFIRM_PLAN') }}
@@ -609,7 +609,7 @@ if ($message) {
                             <button type="button" @click="$refs.profile.showModal()">{{ t('PROFILE') }}</button>
                             <dialog ref="profile" class="rb-profile-popup rb-table-profile" :aria-label="t('PROFILE')" @click.self="closeProfileOutside">
                                 <header>{{ t('PROFILE') }}
-                                    <button type="button" :aria-label="t('PROFILE_CLOSE')" @click="$refs.profile.close()">×</button>
+                                    <button type="button" :aria-label="t('PROFILE_CLOSE')" @click="$refs.profile.close()">&times;</button>
                                 </header>
                                 <iframe loading="lazy" :title="t('PROFILE')" :src="'booking_table_edit.php?profile=Y&amp;lang=<?= LANGUAGE_ID ?>&amp;ID=' + selected.tableId"></iframe>
                             </dialog>

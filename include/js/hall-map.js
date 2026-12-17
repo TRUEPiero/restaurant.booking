@@ -421,17 +421,17 @@
                 <slot name="loading"></slot>
                 <div :class="fixed ? 'rb-hostess-map-controls' : 'booking-map-controls'">
                     <button type="button" :class="{'rb-button': fixed}" :aria-label="t('ZOOM_IN')" @click="zoom(fixed ? 1.25 : 1.2)">+</button>
-                    <button type="button" :class="{'rb-button': fixed}" :aria-label="t('ZOOM_OUT')" @click="zoom(fixed ? 0.8 : 1 / 1.2)">−</button>
-                    <button type="button" :class="{'rb-button': fixed}" :aria-label="t(fixed ? 'RESET_VIEW' : 'CENTER')" @click="reset">⌖</button>
+                    <button type="button" :class="{'rb-button': fixed}" :aria-label="t('ZOOM_OUT')" @click="zoom(fixed ? 0.8 : 1 / 1.2)">\u2212</button>
+                    <button type="button" :class="{'rb-button': fixed}" :aria-label="t(fixed ? 'RESET_VIEW' : 'CENTER')" @click="reset">\u2316</button>
                 </div>
                 <div v-if="current" ref="card" role="dialog" :aria-label="current.name" :style="position"
                     :class="fixed ? 'rb-hostess-table-detail' : ['booking-table-dialog', {'booking-map-card': modal}]">
                     <div v-if="fixed || modal" :class="fixed ? 'rb-hostess-visit-heading' : 'booking-map-card__head'">
                         <strong>{{ current.name }}</strong>
-                        <button type="button" :class="{'rb-hostess-table-close': fixed}" :aria-label="t('CLOSE')" @click="$emit('close')">×</button>
+                        <button type="button" :class="{'rb-hostess-table-close': fixed}" :aria-label="t('CLOSE')" @click="$emit('close')">\u00d7</button>
                     </div>
                     <template v-else>
-                        <button type="button" class="booking-table-dialog__close" :aria-label="t('CLOSE')" @click="$emit('close')">×</button>
+                        <button type="button" class="booking-table-dialog__close" :aria-label="t('CLOSE')" @click="$emit('close')">\u00d7</button>
                         <strong>{{ current.name }}</strong>
                     </template>
                     <slot :table="current.source"></slot>

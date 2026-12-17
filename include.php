@@ -2,7 +2,7 @@
 
 use Bitrix\Main\Loader;
 
-Loader::registerAutoLoadClasses('restaurant.booking', array(
+Loader::registerAutoLoadClasses('truepiero.booking', array(
     'Restaurant\\Booking\\PublicBookingError' => 'lib/publicbookingerror.php',
     'Restaurant\\Booking\\BookingFailure' => 'lib/bookingfailure.php',
     'Restaurant\\Booking\\BookingValidationException' => 'lib/bookingfailure.php',

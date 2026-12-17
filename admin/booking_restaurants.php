@@ -6,14 +6,14 @@ use Restaurant\Booking\StaffAccess;
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 IncludeModuleLangFile(__FILE__);
-if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('restaurant.booking') <= 'D'
-    || !Loader::includeModule('restaurant.booking')) {
+if (!$USER->IsAdmin() || $APPLICATION->GetGroupRight('truepiero.booking') <= 'D'
+    || !Loader::includeModule('truepiero.booking')) {
     $APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
     return;
 }
 
 $listUrl = 'booking_restaurants.php?lang=' . LANGUAGE_ID;
-$settingsUrl = 'settings.php?mid=restaurant.booking&lang=' . LANGUAGE_ID . '&restaurant_id=';
+$settingsUrl = 'settings.php?mid=truepiero.booking&lang=' . LANGUAGE_ID . '&restaurant_id=';
 $editing = isset($_GET['ID']);
 $id = (int)($_GET['ID'] ?? 0);
 $data = ['ACTIVE' => 'N', 'NAME' => '', 'ADDRESS' => '',

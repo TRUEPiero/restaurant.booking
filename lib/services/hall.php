@@ -145,8 +145,8 @@ class HallService {
         $newBackgroundId = 0;
         if (($background['kind'] ?? '') === 'image') {
             $background['imageId'] = $layout ? (int)$background['imageId'] : $oldBackgroundId;
-            if (!empty($backgroundFile['name'])) {
-                $newBackgroundId = self::saveBackgroundFile($backgroundFile);
+            if ($backgroundFile && ($backgroundFile['error'] ?? null) !== UPLOAD_ERR_NO_FILE) {
+                $newBackgroundId = HallMedia::saveImage($backgroundFile, true);
                 $background['imageId'] = $newBackgroundId;
             }
             if (!$background['imageId']) {
@@ -246,29 +246,6 @@ class HallService {
             HallMedia::collect($oldBackgroundId);
         }
         return $hallId;
-    }
-
-    private static function saveBackgroundFile(array $file): int
-    {
-        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
-            || (int)($file['size'] ?? 0) > 5242880
-            || empty($file['tmp_name'])
-            || !is_uploaded_file($file['tmp_name'])) {
-            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_UPLOAD_FAILED'));
-        }
-        $image = getimagesize($file['tmp_name']);
-        if (!$image || !in_array($image['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)) {
-            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_TYPE'));
-        }
-        $error = \CFile::CheckImageFile($file, 5242880, 5000, 5000);
-        if ($error) {
-            throw new \DomainException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_INVALID'));
-        }
-        $fileId = (int)\CFile::SaveFile($file, 'restaurant.booking');
-        if ($fileId <= 0) {
-            throw new \RuntimeException(Loc::getMessage('RB_HALL_SERVICE_BACKGROUND_SAVE_FAILED'));
-        }
-        return $fileId;
     }
 
     private static function oldTableIds(array $map): array

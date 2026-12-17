@@ -40,7 +40,7 @@ final class StaffAccess
         while ($row = $memberships->Fetch()) {
             $groups[] = (int)$row['GROUP_ID'];
         }
-        if (!$groups || $APPLICATION->GetGroupRight('restaurant.booking', $groups) <= 'D'
+        if (!$groups || $APPLICATION->GetGroupRight('truepiero.booking', $groups) <= 'D'
             || !Application::getConnection()->isTableExists(StaffRoleTable::getTableName())) {
             return new self(false, []);
         }
